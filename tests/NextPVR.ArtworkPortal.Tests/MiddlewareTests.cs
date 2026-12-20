@@ -1,0 +1,1081 @@
+using System.Text;
+using System.Text.Json;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace NextPVR.ArtworkPortal.Tests;
+
+public static class MiddlewareTests
+{
+    public static void Register(List<(string Name, Func<Task> Fn)> tests)
+    {
+        tests.Add(("middleware.portal-path-filter", PortalPathFilter));
+        tests.Add(("middleware.redirects-and-login-bridge", RedirectsAndLoginBridge));
+        tests.Add(("middleware.static-assets", StaticAssets));
+        tests.Add(("middleware.api-me-and-auth", ApiMeAndAuth));
+        tests.Add(("middleware.api-csrf-origin", ApiCsrfOrigin));
+        tests.Add(("middleware.api-methods-and-unknown", ApiMethodsAndUnknown));
+        tests.Add(("middleware.api-reads", ApiReads));
+        tests.Add(("middleware.api-writes-and-limits", ApiWritesAndLimits));
+        tests.Add(("middleware.language", Language));
+    }
+
+    // ---------- test doubles ----------
+
+    private sealed class FakeSession : ISession
+    {
+        private readonly Dictionary<string, byte[]> _store = new(StringComparer.Ordinal);
+        public string Id { get; set; } = "test-session";
+        public bool IsAvailable => true;
+        public IEnumerable<string> Keys => _store.Keys;
+        public void Clear() => _store.Clear();
+        public Task CommitAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task LoadAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public void Remove(string key) => _store.Remove(key);
+        public void Set(string key, byte[] value) => _store[key] = value;
+        public bool TryGetValue(string key, out byte[] value) => _store.TryGetValue(key, out value!);
+    }
+
+    private sealed class FakeSessionFeature : ISessionFeature
+    {
+        public ISession Session { get; set; } = null!;
+    }
+
+#pragma warning disable ASPDEPR008 // test double implements the deprecated IWebHostBuilder interface used by HostingStartup
+    private sealed class FakeWebHostBuilder : IWebHostBuilder
+    {
+        public Action<IServiceCollection>? ConfigureServicesAction { get; private set; }
+        public IWebHost Build() => throw new NotSupportedException();
+        public IWebHostBuilder ConfigureAppConfiguration(Action<WebHostBuilderContext, IConfigurationBuilder> configureDelegate) => this;
+        public IWebHostBuilder ConfigureServices(Action<WebHostBuilderContext, IServiceCollection> configureServices) => this;
+        public IWebHostBuilder ConfigureServices(Action<IServiceCollection> configureServices)
+        {
+            ConfigureServicesAction = configureServices;
+            return this;
+        }
+        public string? GetSetting(string key) => null;
+        public IWebHostBuilder UseSetting(string key, string? value) => this;
+    }
+#pragma warning restore ASPDEPR008
+
+    // ---------- helpers ----------
+
+    private const string Show = "Mid Show_42424";
+
+    private sealed class Fixture
+    {
+        public required PortalConfig Config { get; init; }
+        public required PortalRuntime Runtime { get; init; }
+        public required byte[] Large { get; init; }
+    }
+
+    private static Fixture Build(string subdir, Dictionary<string, string?>? overrides = null)
+    {
+        var config = TestConfig.Make(TestEnv.PathOf(subdir), overrides ?? new Dictionary<string, string?> { ["MAX_UPLOAD_MB"] = "1" });
+        var large = TestImages.LargeJpg(80, 120);
+        File.WriteAllBytes(Path.Combine(config.ShowsDir, Show + ".jpg"), large);
+        File.WriteAllBytes(Path.Combine(config.ShowsDir, Show + ".fanart.jpg"), large);
+        TestConfig.WriteCatalog(config, Show, TestConfig.MinimalCatalog(config, Show, "poster", "fanart"));
+        var runtime = new PortalRuntime(config);
+        return new Fixture { Config = config, Runtime = runtime, Large = large };
+    }
+
+    private static FakeSession AuthedSession()
+    {
+        var s = new FakeSession();
+        s.Set("session_authkey", Encoding.UTF8.GetBytes("1"));
+        return s;
+    }
+
+    private static DefaultHttpContext Ctx(
+        string pathAndQuery,
+        string method = "GET",
+        FakeSession? session = null,
+        byte[]? body = null,
+        Action<DefaultHttpContext>? setup = null,
+        bool withSessionFeature = true)
+    {
+        var ctx = new DefaultHttpContext();
+        var q = pathAndQuery.IndexOf('?');
+        var path = q < 0 ? pathAndQuery : pathAndQuery[..q];
+        var qs = q < 0 ? "" : pathAndQuery[q..];
+        ctx.Request.Method = method;
+        ctx.Request.Path = path;
+        ctx.Request.QueryString = new QueryString(qs);
+        ctx.Request.Scheme = "http";
+        ctx.Request.Host = new HostString("npvr.test:8866");
+        ctx.Response.Body = new MemoryStream();
+        if (withSessionFeature)
+        {
+            ctx.Features.Set<ISessionFeature>(new FakeSessionFeature { Session = session ?? new FakeSession() });
+        }
+        if (body != null)
+        {
+            ctx.Request.Body = new MemoryStream(body);
+            ctx.Request.ContentLength = body.Length;
+        }
+        setup?.Invoke(ctx);
+        return ctx;
+    }
+
+    private static void Csrf(DefaultHttpContext ctx, string? origin = null)
+    {
+        ctx.Request.Headers["X-Portal-Action"] = "1";
+        if (origin != null) ctx.Request.Headers.Origin = origin;
+    }
+
+    private static byte[] BodyBytes(DefaultHttpContext ctx) => ((MemoryStream)ctx.Response.Body).ToArray();
+
+    private static string BodyText(DefaultHttpContext ctx) => Encoding.UTF8.GetString(BodyBytes(ctx));
+
+    private static JsonElement BodyJson(DefaultHttpContext ctx) => TestJson.Parse(BodyText(ctx));
+
+    private static async Task<DefaultHttpContext> SendAsync(PortalRuntime runtime, DefaultHttpContext ctx)
+    {
+        await PortalMiddleware.HandleAsync(ctx, runtime);
+        return ctx;
+    }
+
+    private static async Task<DefaultHttpContext> GetAsync(PortalRuntime runtime, string pathAndQuery, bool authed = true, string? lang = null)
+    {
+        var session = authed ? AuthedSession() : null;
+        return await SendAsync(runtime, Ctx(pathAndQuery, session: session, setup: c =>
+        {
+            if (lang != null) c.Request.Headers["X-Portal-Lang"] = lang;
+        }));
+    }
+
+    private static async Task<DefaultHttpContext> PostJsonAsync(PortalRuntime runtime, string pathAndQuery, string json, string? lang = "en", string? origin = null)
+    {
+        return await SendAsync(runtime, Ctx(pathAndQuery, method: "POST", session: AuthedSession(), body: Encoding.UTF8.GetBytes(json), setup: c =>
+        {
+            Csrf(c, origin);
+            if (lang != null) c.Request.Headers["X-Portal-Lang"] = lang;
+        }));
+    }
+
+    private static async Task<DefaultHttpContext> PostBytesAsync(PortalRuntime runtime, string pathAndQuery, byte[] body, string? lang = "en", string? origin = null)
+    {
+        return await SendAsync(runtime, Ctx(pathAndQuery, method: "POST", session: AuthedSession(), body: body, setup: c =>
+        {
+            Csrf(c, origin);
+            if (lang != null) c.Request.Headers["X-Portal-Lang"] = lang;
+        }));
+    }
+
+    private static void CheckJsonError(DefaultHttpContext ctx, int status, string message, string what, string? lang = null)
+    {
+        Check.Equal(status, ctx.Response.StatusCode, what + " status");
+        Check.Equal("application/json; charset=utf-8", ctx.Response.ContentType, what + " content-type");
+        Check.Equal("no-store", ctx.Response.Headers.CacheControl.ToString(), what + " cache-control");
+        var json = BodyJson(ctx);
+        Check.Equal(message, json.GetProperty("error").GetString(), what + " error message");
+        Check.Equal(1, json.EnumerateObject().Count(), what + " error has only 'error'");
+    }
+
+    private const string ExpectedCsp =
+        "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; " +
+        "script-src 'self'; connect-src 'self'; font-src 'self'; object-src 'none'; " +
+        "base-uri 'none'; frame-ancestors 'none'; form-action 'self'";
+
+    // ---------- tests ----------
+
+    private static Task PortalPathFilter()
+    {
+        // Path gate.
+        Check.True(PortalStartupFilter.IsPortalPath("/artwork-portal"), "/artwork-portal");
+        Check.True(PortalStartupFilter.IsPortalPath("/artwork-portal/"), "/artwork-portal/");
+        Check.True(PortalStartupFilter.IsPortalPath("/artwork-portal/index.html"), "index");
+        Check.True(PortalStartupFilter.IsPortalPath("/artwork-portal/api/me"), "api");
+        Check.False(PortalStartupFilter.IsPortalPath("/artwork-portalx"), "prefix only is not the portal");
+        Check.False(PortalStartupFilter.IsPortalPath("/other/artwork-portal"), "other prefix");
+        Check.False(PortalStartupFilter.IsPortalPath("/"), "root");
+        Check.False(PortalStartupFilter.IsPortalPath(""), "empty");
+        Check.False(PortalStartupFilter.IsPortalPath(null), "null");
+
+        // Hosting startup registers the runtime + startup filter.
+        var builder = new FakeWebHostBuilder();
+        new PortalHostingStartup().Configure(builder);
+        Check.True(builder.ConfigureServicesAction != null, "hosting startup calls ConfigureServices");
+        var services = new ServiceCollection();
+        builder.ConfigureServicesAction!(services);
+        var runtimeDesc = services.FirstOrDefault(d => d.ServiceType == typeof(PortalRuntime));
+        Check.True(runtimeDesc != null && runtimeDesc.Lifetime == ServiceLifetime.Singleton, "PortalRuntime registered as singleton");
+        using (var provider = services.BuildServiceProvider())
+        {
+            var filters = provider.GetServices<IStartupFilter>().ToArray();
+            Check.Equal(1, filters.Length, "one startup filter registered");
+            Check.True(filters[0] is PortalStartupFilter, "PortalStartupFilter registered");
+        }
+
+        // The filter runs NextPVR's pipeline first (next(app)), then appends the portal middleware.
+        var fixture = Build("filter");
+        using var sp = new ServiceCollection().AddSingleton(fixture.Runtime).BuildServiceProvider();
+        var app = new ApplicationBuilder(sp);
+        Action<IApplicationBuilder> next = a =>
+        {
+            a.Use(async (c, n) =>
+            {
+                c.Response.Headers["X-Next-Ran"] = "1";
+                if (c.Request.Path == "/index.html")
+                {
+                    c.Response.StatusCode = 299;
+                    return;
+                }
+                await n();
+            });
+        };
+        new PortalStartupFilter().Configure(next)(app);
+        var pipeline = app.Build();
+
+        // NextPVR-handled path: short-circuits before the portal middleware.
+        var c1 = Ctx("/index.html");
+        pipeline(c1).GetAwaiter().GetResult();
+        Check.Equal(299, c1.Response.StatusCode, "NextPVR pipeline short-circuit");
+        Check.Equal("1", c1.Response.Headers["X-Next-Ran"].ToString(), "NextPVR middleware ran");
+
+        // Unmatched NextPVR path: falls through to the appended portal middleware.
+        var c2 = Ctx("/artwork-portal/api/me", setup: c => c.RequestServices = sp);
+        c2.RequestServices = sp;
+        pipeline(c2).GetAwaiter().GetResult();
+        Check.Equal(200, c2.Response.StatusCode, "portal middleware handled /api/me");
+        Check.Equal("1", c2.Response.Headers["X-Next-Ran"].ToString(), "NextPVR ran before portal middleware");
+        Check.Equal(false, BodyJson(c2).GetProperty("authed").GetBoolean(), "unauthenticated me");
+
+        // Portal path with trailing redirect (no slash) is handled by the appended middleware too.
+        var c3 = Ctx("/artwork-portal", setup: c => c.RequestServices = sp);
+        pipeline(c3).GetAwaiter().GetResult();
+        Check.Equal(302, c3.Response.StatusCode, "portal root redirects");
+        Check.Equal("/artwork-portal/index.html", c3.Response.Headers.Location.ToString(), "portal root location");
+
+        // Lookalike path is not served by the portal (NextPVR pipeline ends with 404).
+        var c4 = Ctx("/artwork-portalx/api/me", setup: c => c.RequestServices = sp);
+        pipeline(c4).GetAwaiter().GetResult();
+        Check.Equal(404, c4.Response.StatusCode, "lookalike path not handled by portal");
+        return Task.CompletedTask;
+    }
+
+    private static async Task RedirectsAndLoginBridge()
+    {
+        var f = Build("redirects");
+
+        foreach (var path in new[] { "/artwork-portal", "/artwork-portal/" })
+        {
+            var ctx = await SendAsync(f.Runtime, Ctx(path));
+            Check.Equal(302, ctx.Response.StatusCode, $"{path} status");
+            Check.Equal("/artwork-portal/index.html", ctx.Response.Headers.Location.ToString(), $"{path} location");
+            Check.Equal("no-store", ctx.Response.Headers.CacheControl.ToString(), $"{path} cache-control");
+            Check.Equal(0, BodyBytes(ctx).Length, $"{path} no body");
+        }
+
+        // HEAD gets the same redirect headers.
+        var head = await SendAsync(f.Runtime, Ctx("/artwork-portal", method: "HEAD"));
+        Check.Equal(302, head.Response.StatusCode, "HEAD redirect status");
+        Check.Equal("/artwork-portal/index.html", head.Response.Headers.Location.ToString(), "HEAD redirect location");
+
+        // NextPVR's unauthenticated .html redirect points at relative "login.html?salt=...".
+        // From /artwork-portal/index.html that resolves to /artwork-portal/login.html, so the
+        // portal bounces it to NextPVR's real login page, keeping the query string.
+        var login = await SendAsync(f.Runtime, Ctx("/artwork-portal/login.html?salt=abc-123&x=1"));
+        Check.Equal(302, login.Response.StatusCode, "login bridge status");
+        Check.Equal("../login.html?salt=abc-123&x=1", login.Response.Headers.Location.ToString(), "login bridge location");
+        Check.Equal("no-store", login.Response.Headers.CacheControl.ToString(), "login bridge cache-control");
+        Check.Equal(0, BodyBytes(login).Length, "login bridge no body");
+
+        var loginNoQuery = await SendAsync(f.Runtime, Ctx("/artwork-portal/login.html"));
+        Check.Equal(302, loginNoQuery.Response.StatusCode, "login bridge no-query status");
+        Check.Equal("../login.html", loginNoQuery.Response.Headers.Location.ToString(), "login bridge no-query location");
+
+        // The bridge does not require a session and works for HEAD too.
+        var loginHead = await SendAsync(f.Runtime, Ctx("/artwork-portal/login.html?salt=z", method: "HEAD"));
+        Check.Equal(302, loginHead.Response.StatusCode, "login bridge HEAD status");
+        Check.Equal("../login.html?salt=z", loginHead.Response.Headers.Location.ToString(), "login bridge HEAD location");
+    }
+
+    private static async Task StaticAssets()
+    {
+        var f = Build("static");
+
+        var index = await SendAsync(f.Runtime, Ctx("/artwork-portal/index.html"));
+        Check.Equal(200, index.Response.StatusCode, "index status");
+        Check.Equal("text/html; charset=utf-8", index.Response.ContentType, "index content-type");
+        Check.Equal("no-cache", index.Response.Headers.CacheControl.ToString(), "index cache-control");
+        Check.Equal(ExpectedCsp, index.Response.Headers.ContentSecurityPolicy.ToString(), "index CSP");
+        Check.Equal("nosniff", index.Response.Headers["X-Content-Type-Options"].ToString(), "index nosniff");
+        Check.Equal("no-referrer", index.Response.Headers["Referrer-Policy"].ToString(), "index referrer-policy");
+        Check.Equal("DENY", index.Response.Headers["X-Frame-Options"].ToString(), "index frame-options");
+        var indexBytes = BodyBytes(index);
+        Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
+        var indexText = Encoding.UTF8.GetString(indexBytes);
+        Check.Contains("href=\"./style.css\"", indexText, "relative css");
+        Check.Contains("src=\"./app.js\"", indexText, "relative app.js");
+        Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
+        Check.Contains("href=\"./index.html\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
+
+        var assets = new (string Path, string ContentType)[]
+        {
+            ("/artwork-portal/style.css", "text/css; charset=utf-8"),
+            ("/artwork-portal/i18n.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/common.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/detail.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/app.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/favicon.svg", "image/svg+xml"),
+        };
+        foreach (var (path, contentType) in assets)
+        {
+            var ctx = await SendAsync(f.Runtime, Ctx(path));
+            Check.Equal(200, ctx.Response.StatusCode, path + " status");
+            Check.Equal(contentType, ctx.Response.ContentType, path + " content-type");
+            Check.Equal("no-cache", ctx.Response.Headers.CacheControl.ToString(), path + " cache-control");
+            Check.Equal("nosniff", ctx.Response.Headers["X-Content-Type-Options"].ToString(), path + " nosniff");
+            Check.True(BodyBytes(ctx).Length > 0, path + " body non-empty");
+            Check.Equal(0, ctx.Response.Headers.ContentSecurityPolicy.Count, path + " has no CSP header");
+            if (path.EndsWith(".js", StringComparison.Ordinal))
+            {
+                var text = BodyText(ctx);
+                Check.False(text.Contains("'/api/", StringComparison.Ordinal) || text.Contains("`/api/", StringComparison.Ordinal), path + " has no absolute /api/ calls");
+                Check.False(text.Contains("fetch('/api", StringComparison.Ordinal), path + " has no absolute fetch");
+            }
+        }
+
+        // app.js uses relative API endpoints + NextPVR's own logout service + no local password login.
+        var appJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js")));
+        Check.Contains("fetch('api/me'", appJs, "app.js relative api/me");
+        Check.Contains("../service?method=session.logout", appJs, "app.js NextPVR logout");
+        Check.Contains("showSession('session.required')", appJs, "app.js session notice");
+        Check.False(appJs.Contains("api/login", StringComparison.Ordinal) || appJs.Contains("api/logout", StringComparison.Ordinal), "app.js has no local auth API");
+        var detailJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/detail.js")));
+        Check.False(detailJs.Contains("heic", StringComparison.OrdinalIgnoreCase) || detailJs.Contains("heif", StringComparison.OrdinalIgnoreCase), "detail.js offers no HEIC/HEIF upload");
+        Check.Contains("accept=\"image/jpeg,image/png,image/webp,image/gif\"", detailJs, "detail.js accepted formats");
+
+        // HEAD on static assets: headers only.
+        var head = await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js", method: "HEAD"));
+        Check.Equal(200, head.Response.StatusCode, "static HEAD status");
+        Check.Equal("application/javascript; charset=utf-8", head.Response.ContentType, "static HEAD content-type");
+        Check.True((head.Response.ContentLength ?? 0) > 0, "static HEAD content-length");
+        Check.Equal(0, BodyBytes(head).Length, "static HEAD no body");
+
+        // Methods other than GET/HEAD are rejected for static files.
+        var post = await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js", method: "POST", body: new byte[] { 1 }));
+        Check.Equal(405, post.Response.StatusCode, "static POST status");
+        Check.Equal("text/plain; charset=utf-8", post.Response.ContentType, "static POST content-type");
+        Check.Equal("Method not allowed", BodyText(post), "static POST body");
+        Check.Equal("nosniff", post.Response.Headers["X-Content-Type-Options"].ToString(), "static POST nosniff");
+
+        // Unknown / nested / API-without-slash paths are plain 404s.
+        foreach (var path in new[] { "/artwork-portal/unknown.js", "/artwork-portal/assets/app.js", "/artwork-portal/api", "/artwork-portal/index.html/", "/artwork-portal/.env" })
+        {
+            var ctx = await SendAsync(f.Runtime, Ctx(path));
+            Check.Equal(404, ctx.Response.StatusCode, path + " status");
+            Check.Equal("text/plain; charset=utf-8", ctx.Response.ContentType, path + " content-type");
+            Check.Equal("Not found", BodyText(ctx), path + " body");
+        }
+
+        // Query strings do not affect asset lookup.
+        var q = await SendAsync(f.Runtime, Ctx("/artwork-portal/favicon.svg?v=2"));
+        Check.Equal(200, q.Response.StatusCode, "asset with query string");
+    }
+
+    private static async Task ApiMeAndAuth()
+    {
+        var f = Build("me");
+        var rt = f.Runtime;
+
+        // /api/me is public and only reports session state.
+        var meAnon = await SendAsync(rt, Ctx("/artwork-portal/api/me"));
+        Check.Equal(200, meAnon.Response.StatusCode, "me anon status");
+        Check.Equal("application/json; charset=utf-8", meAnon.Response.ContentType, "me content-type");
+        Check.Equal("no-store", meAnon.Response.Headers.CacheControl.ToString(), "me cache-control");
+        Check.Equal("nosniff", meAnon.Response.Headers["X-Content-Type-Options"].ToString(), "me nosniff");
+        Check.Equal("no-referrer", meAnon.Response.Headers["Referrer-Policy"].ToString(), "me referrer-policy");
+        Check.Equal("DENY", meAnon.Response.Headers["X-Frame-Options"].ToString(), "me frame-options");
+        Check.Equal((int)(meAnon.Response.ContentLength ?? -1), BodyBytes(meAnon).Length, "me content-length");
+        var meA = BodyJson(meAnon);
+        Check.Equal(false, meA.GetProperty("authed").GetBoolean(), "me anon authed");
+        Check.Equal(true, meA.GetProperty("configured").GetBoolean(), "me configured");
+
+        var meAuthed = await SendAsync(rt, Ctx("/artwork-portal/api/me", session: AuthedSession()));
+        Check.Equal(true, BodyJson(meAuthed).GetProperty("authed").GetBoolean(), "me authed");
+
+        // Empty session value is not a session.
+        var emptySession = new FakeSession();
+        emptySession.Set("session_authkey", Array.Empty<byte>());
+        var meEmpty = await SendAsync(rt, Ctx("/artwork-portal/api/me", session: emptySession));
+        Check.Equal(false, BodyJson(meEmpty).GetProperty("authed").GetBoolean(), "empty session value is not authed");
+
+        // Missing session feature (no UseSession) never throws; treated as unauthenticated.
+        var meNoSession = await SendAsync(rt, Ctx("/artwork-portal/api/me", withSessionFeature: false));
+        Check.Equal(200, meNoSession.Response.StatusCode, "me without session feature status");
+        Check.Equal(false, BodyJson(meNoSession).GetProperty("authed").GetBoolean(), "me without session feature authed");
+
+        // Protected endpoints require the NextPVR session.
+        var protectedGets = new[]
+        {
+            "/artwork-portal/api/status",
+            "/artwork-portal/api/shows",
+            "/artwork-portal/api/show?base=x",
+            "/artwork-portal/api/art?base=x&kind=poster",
+        };
+        foreach (var path in protectedGets)
+        {
+            var ctx = await SendAsync(rt, Ctx(path));
+            CheckJsonError(ctx, 401, "Authentification requise (session NextPVR)", "anon " + path);
+        }
+
+        var statusNoSession = await SendAsync(rt, Ctx("/artwork-portal/api/status", withSessionFeature: false));
+        CheckJsonError(statusNoSession, 401, "Authentification requise (session NextPVR)", "anon no session feature");
+
+        // Auth check happens before CSRF / body parsing on POST.
+        var anonPost = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", body: new byte[] { 1, 2 }));
+        CheckJsonError(anonPost, 401, "Authentification requise (session NextPVR)", "anon POST");
+
+        // Empty session value is not authenticated for protected endpoints either.
+        var emptyProtected = await SendAsync(rt, Ctx("/artwork-portal/api/status", session: emptySession));
+        CheckJsonError(emptyProtected, 401, "Authentification requise (session NextPVR)", "empty session value");
+
+        // Language variants of the 401 message.
+        var en = await SendAsync(rt, Ctx("/artwork-portal/api/status", setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(en, 401, "Authentication required (NextPVR session)", "en 401");
+
+        // Authenticated reads succeed.
+        var authed = await GetAsync(rt, "/artwork-portal/api/status");
+        Check.Equal(200, authed.Response.StatusCode, "authed status");
+        Check.Equal("no-store", authed.Response.Headers.CacheControl.ToString(), "status no-store");
+    }
+
+    private static async Task ApiCsrfOrigin()
+    {
+        var f = Build("csrf");
+        var rt = f.Runtime;
+
+        // Missing protection header.
+        var missing = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession()));
+        CheckJsonError(missing, 403, "Requête refusée (en-tête de protection manquant)", "missing CSRF (fr)");
+
+        var missingEn = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(missingEn, 403, "Request refused (missing protection header)", "missing CSRF (en)");
+
+        foreach (var bad in new[] { "0", "true", "yes", "1 ", " 1" })
+        {
+            var ctx = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+                setup: c => c.Request.Headers["X-Portal-Action"] = bad));
+            CheckJsonError(ctx, 403, "Requête refusée (en-tête de protection manquant)", $"CSRF header '{bad}'");
+        }
+
+        // Origin checks (only when the Origin header is present).
+        var badOrigins = new[]
+        {
+            "http://evil.test",
+            "http://npvr.test:8866.evil.test",
+            "http://npvr.test",
+            "https://npvr.test:9999",
+            "null",
+            "not a url",
+            "http://user@npvr.test:8866",
+            "http://npvr.test:8866, http://evil.test",
+        };
+        foreach (var origin in badOrigins)
+        {
+            var ctx = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(), setup: c =>
+            {
+                Csrf(c, origin);
+                c.Request.Headers["X-Portal-Lang"] = "en";
+            }));
+            if (origin == "http://user@npvr.test:8866")
+            {
+                // Uri.Authority excludes userinfo, so this is the same authority as the Host header.
+                Check.Equal(200, ctx.Response.StatusCode, "origin with userinfo has matching authority");
+                continue;
+            }
+            CheckJsonError(ctx, 403, "Origin not allowed", "origin " + origin);
+        }
+
+        var badOriginFr = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+            setup: c => Csrf(c, "http://evil.test")));
+        CheckJsonError(badOriginFr, 403, "Origine non autorisée", "bad origin (fr)");
+
+        // Matching origin (authority comparison is case-insensitive).
+        foreach (var origin in new[] { "http://npvr.test:8866", "https://NPVR.TEST:8866", "http://npvr.test:8866/", "http://user@npvr.test:8866" })
+        {
+            var ctx = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+                setup: c => Csrf(c, origin)));
+            Check.Equal(200, ctx.Response.StatusCode, "origin accepted " + origin);
+            Check.Equal(true, BodyJson(ctx).GetProperty("ok").GetBoolean(), "origin accepted ok " + origin);
+        }
+
+        // No Origin header at all (same-origin fetch in some browsers, curl, etc.) is fine with the CSRF header.
+        var noOrigin = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+            setup: c => Csrf(c)));
+        Check.Equal(200, noOrigin.Response.StatusCode, "no Origin accepted");
+
+        // CSRF failures prevent the mutation from running (no artwork created).
+        var png = TestImages.Png();
+        var blocked = await SendAsync(rt, Ctx($"/artwork-portal/api/art?base={Uri.EscapeDataString(Show)}&kind=banner", method: "POST", session: AuthedSession(), body: png));
+        CheckJsonError(blocked, 403, "Requête refusée (en-tête de protection manquant)", "upload without CSRF");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")), "upload blocked by CSRF created no file");
+        Check.False(Directory.Exists(f.Config.BackupDir), "upload blocked by CSRF created no backup");
+
+        // GET requests ignore Origin/CSRF.
+        var get = await SendAsync(rt, Ctx("/artwork-portal/api/status", session: AuthedSession(),
+            setup: c => c.Request.Headers.Origin = "http://evil.test"));
+        Check.Equal(200, get.Response.StatusCode, "GET ignores Origin");
+    }
+
+    private static async Task ApiMethodsAndUnknown()
+    {
+        var f = Build("methods");
+        var rt = f.Runtime;
+
+        var unknown = await GetAsync(rt, "/artwork-portal/api/unknown?x=1", lang: "en");
+        CheckJsonError(unknown, 404, "Unknown endpoint", "GET unknown (en)");
+
+        var unknownFr = await GetAsync(rt, "/artwork-portal/api/unknown");
+        CheckJsonError(unknownFr, 404, "Endpoint inconnu", "GET unknown (fr)");
+
+        var unknownNested = await GetAsync(rt, "/artwork-portal/api/status/extra", lang: "en");
+        CheckJsonError(unknownNested, 404, "Unknown endpoint", "GET nested");
+
+        var unknownPost = await PostJsonAsync(rt, "/artwork-portal/api/unknown", "{}");
+        CheckJsonError(unknownPost, 404, "Unknown endpoint", "POST unknown");
+
+        var mePost = await PostJsonAsync(rt, "/artwork-portal/api/me", "{}");
+        CheckJsonError(mePost, 404, "Unknown endpoint", "POST me");
+
+        // Unsupported methods: 405 for authenticated callers, 401 for anonymous ones.
+        foreach (var method in new[] { "PUT", "DELETE", "PATCH", "OPTIONS" })
+        {
+            var ctx = await SendAsync(rt, Ctx("/artwork-portal/api/status", method: method, session: AuthedSession(),
+                setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+            CheckJsonError(ctx, 405, "Method not allowed", method + " authed (en)");
+        }
+
+        var methodFr = await SendAsync(rt, Ctx("/artwork-portal/api/status", method: "DELETE", session: AuthedSession()));
+        CheckJsonError(methodFr, 405, "Méthode non autorisée", "DELETE authed (fr)");
+
+        // Unsupported methods do not run the endpoint (cache survives PUT /api/cache/clear).
+        Directory.CreateDirectory(Path.Combine(f.Config.CacheDir, "thumbs", "aa"));
+        var keep = Path.Combine(f.Config.CacheDir, "thumbs", "aa", "keep.jpg");
+        File.WriteAllBytes(keep, new byte[10]);
+        var put = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "PUT", session: AuthedSession(), setup: c => Csrf(c)));
+        CheckJsonError(put, 405, "Méthode non autorisée", "PUT cache clear");
+        Check.True(File.Exists(keep), "PUT cache/clear did not clear the cache");
+
+        var anonDelete = await SendAsync(rt, Ctx("/artwork-portal/api/status", method: "DELETE"));
+        CheckJsonError(anonDelete, 401, "Authentification requise (session NextPVR)", "DELETE anon");
+
+        // HEAD on JSON endpoints: status + headers, no body.
+        var headStatus = await SendAsync(rt, Ctx("/artwork-portal/api/status", method: "HEAD", session: AuthedSession(),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        Check.Equal(200, headStatus.Response.StatusCode, "HEAD status");
+        Check.Equal("application/json; charset=utf-8", headStatus.Response.ContentType, "HEAD status content-type");
+        Check.True((headStatus.Response.ContentLength ?? 0) > 100, "HEAD status content-length");
+        Check.Equal(0, BodyBytes(headStatus).Length, "HEAD status no body");
+
+        var headUnknown = await SendAsync(rt, Ctx("/artwork-portal/api/unknown", method: "HEAD", session: AuthedSession(),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        Check.Equal(404, headUnknown.Response.StatusCode, "HEAD unknown status");
+        Check.Equal("application/json; charset=utf-8", headUnknown.Response.ContentType, "HEAD unknown content-type");
+        Check.True((headUnknown.Response.ContentLength ?? 0) > 0, "HEAD unknown content-length");
+        Check.Equal(0, BodyBytes(headUnknown).Length, "HEAD unknown no body");
+
+        var headAnon = await SendAsync(rt, Ctx("/artwork-portal/api/status", method: "HEAD"));
+        Check.Equal(401, headAnon.Response.StatusCode, "HEAD anon status");
+        Check.Equal(0, BodyBytes(headAnon).Length, "HEAD anon no body");
+        Check.True((headAnon.Response.ContentLength ?? 0) > 0, "HEAD anon content-length");
+    }
+
+    private static async Task ApiReads()
+    {
+        var f = Build("reads");
+        var rt = f.Runtime;
+        var baseQ = Uri.EscapeDataString(Show);
+
+        // Status.
+        var status = await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en");
+        Check.Equal(200, status.Response.StatusCode, "status 200");
+        Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
+        Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
+        var sj = BodyJson(status);
+        Check.Equal("2.0.0", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
+        Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
+        Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
+        Check.Equal("/config/media/shows", sj.GetProperty("containerShows").GetString(), "status containerShows");
+        Check.Equal(1024L * 1024, sj.GetProperty("maxUploadBytes").GetInt64(), "status maxUploadBytes");
+        Check.Equal(2048L, sj.GetProperty("tinyBytes").GetInt64(), "status tinyBytes");
+        Check.Equal(0, sj.GetProperty("backups").GetProperty("count").GetInt32(), "status backups.count");
+        Check.Equal(0L, sj.GetProperty("backups").GetProperty("bytes").GetInt64(), "status backups.bytes");
+        Check.Equal(JsonValueKind.Null, sj.GetProperty("error").ValueKind, "status error null");
+        Check.True(sj.GetProperty("scannedAt").GetInt64() > 0, "status scannedAt");
+        var stats = sj.GetProperty("stats");
+        Check.Equal(1, stats.GetProperty("shows").GetInt32(), "stats.shows");
+        Check.Equal(2, stats.GetProperty("images").GetInt32(), "stats.images");
+        Check.Equal(1, stats.GetProperty("incomplete").GetInt32(), "stats.incomplete");
+        Check.Equal(0, stats.GetProperty("missingPoster").GetInt32(), "stats.missingPoster");
+        Check.Equal(0, stats.GetProperty("missingFanart").GetInt32(), "stats.missingFanart");
+        Check.Equal(1, stats.GetProperty("missingLandscape").GetInt32(), "stats.missingLandscape");
+        Check.Equal(1, stats.GetProperty("missingBanner").GetInt32(), "stats.missingBanner");
+        Check.Equal(0, stats.GetProperty("suspectShows").GetInt32(), "stats.suspectShows");
+        Check.Equal(0, stats.GetProperty("noCatalog").GetInt32(), "stats.noCatalog");
+        Check.Equal(2L * f.Large.Length, stats.GetProperty("totalBytes").GetInt64(), "stats.totalBytes");
+
+        // Scan cache: an external change is only picked up with refresh=1.
+        File.WriteAllBytes(Path.Combine(f.Config.ShowsDir, "Later_99999.jpg"), f.Large);
+        var cached = await GetAsync(rt, "/artwork-portal/api/status", lang: "en");
+        Check.Equal(1, BodyJson(cached).GetProperty("stats").GetProperty("shows").GetInt32(), "status cached scan");
+        var refreshed = await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en");
+        Check.Equal(2, BodyJson(refreshed).GetProperty("stats").GetProperty("shows").GetInt32(), "status refreshed scan");
+
+        // Shows list: filters, search, sort, pagination.
+        var shows = await GetAsync(rt, "/artwork-portal/api/shows?q=mid&filter=incomplete&sort=title&perPage=12&page=1", lang: "en");
+        Check.Equal(200, shows.Response.StatusCode, "shows 200");
+        var lj = BodyJson(shows);
+        Check.Equal(1, lj.GetProperty("total").GetInt32(), "shows total");
+        Check.Equal(1, lj.GetProperty("page").GetInt32(), "shows page");
+        Check.Equal(1, lj.GetProperty("pages").GetInt32(), "shows pages");
+        Check.Equal(12, lj.GetProperty("perPage").GetInt32(), "shows perPage");
+        Check.Equal("incomplete", lj.GetProperty("filter").GetString(), "shows filter");
+        Check.Equal("title", lj.GetProperty("sort").GetString(), "shows sort");
+        Check.Equal("mid", lj.GetProperty("q").GetString(), "shows q");
+        Check.Equal(2, lj.GetProperty("stats").GetProperty("shows").GetInt32(), "shows stats");
+        var item = lj.GetProperty("items")[0];
+        Check.Equal(Show, item.GetProperty("base").GetString(), "item base");
+        Check.Equal("Mid Show", item.GetProperty("title").GetString(), "item title");
+        Check.Equal(true, item.GetProperty("hasCatalog").GetBoolean(), "item hasCatalog");
+        Check.Equal(true, item.GetProperty("incomplete").GetBoolean(), "item incomplete");
+        Check.Equal("landscape", item.GetProperty("missing")[0].GetString(), "item missing[0]");
+        Check.Equal("banner", item.GetProperty("missing")[1].GetString(), "item missing[1]");
+        Check.Equal(0, item.GetProperty("missing").GetArrayLength() - 2, "item missing length");
+        Check.Equal(0, item.GetProperty("suspect").GetArrayLength(), "item suspect empty");
+        var poster = item.GetProperty("arts").GetProperty("poster");
+        Check.Equal(f.Large.Length, poster.GetProperty("size").GetInt64(), "item poster size");
+        Check.Equal(false, poster.GetProperty("suspect").GetBoolean(), "item poster suspect");
+        Check.False(poster.TryGetProperty("width", out _), "list items omit width (detail endpoint carries dimensions)");
+        Check.Equal(false, item.GetProperty("arts").TryGetProperty("landscape", out _), "item omits missing art");
+
+        var all = await GetAsync(rt, "/artwork-portal/api/shows", lang: "en");
+        Check.Equal(2, BodyJson(all).GetProperty("total").GetInt32(), "all shows total");
+        Check.Equal("all", BodyJson(all).GetProperty("filter").GetString(), "default filter");
+        Check.Equal("title", BodyJson(all).GetProperty("sort").GetString(), "default sort");
+        Check.Equal(48, BodyJson(all).GetProperty("perPage").GetInt32(), "default perPage");
+
+        var badFilter = await GetAsync(rt, "/artwork-portal/api/shows?filter=bogus", lang: "en");
+        CheckJsonError(badFilter, 400, "Unknown filter", "bad filter");
+        var badSort = await GetAsync(rt, "/artwork-portal/api/shows?sort=bogus", lang: "en");
+        CheckJsonError(badSort, 400, "Unknown sort", "bad sort");
+        var badFilterFr = await GetAsync(rt, "/artwork-portal/api/shows?filter=bogus");
+        CheckJsonError(badFilterFr, 400, "Filtre inconnu", "bad filter fr");
+
+        // Show detail.
+        var show = await GetAsync(rt, $"/artwork-portal/api/show?base={baseQ}", lang: "en");
+        Check.Equal(200, show.Response.StatusCode, "show 200");
+        var detail = BodyJson(show).GetProperty("show");
+        Check.Equal(Show, detail.GetProperty("base").GetString(), "detail base");
+        Check.Equal("Mid Show", detail.GetProperty("title").GetString(), "detail title");
+        Check.Equal(true, detail.GetProperty("catalog").GetProperty("exists").GetBoolean(), "detail catalog exists");
+        Check.Equal(true, detail.GetProperty("catalog").GetProperty("valid").GetBoolean(), "detail catalog valid");
+        Check.Equal("1.2", detail.GetProperty("catalog").GetProperty("info").GetProperty("version").GetString(), "detail catalog version");
+        Check.Equal(80, detail.GetProperty("arts").GetProperty("poster").GetProperty("width").GetInt32(), "detail poster width");
+        Check.Equal(false, detail.GetProperty("arts").GetProperty("landscape").GetProperty("exists").GetBoolean(), "detail landscape missing");
+        Check.Equal(1024L * 1024, detail.GetProperty("limits").GetProperty("maxUploadBytes").GetInt64(), "detail maxUploadBytes");
+        Check.Equal(2048L, detail.GetProperty("limits").GetProperty("tinyBytes").GetInt64(), "detail tinyBytes");
+
+        var showMissing = await GetAsync(rt, "/artwork-portal/api/show?base=Ghost", lang: "en");
+        CheckJsonError(showMissing, 404, "Show not found", "show not found");
+        var showNoBase = await GetAsync(rt, "/artwork-portal/api/show", lang: "en");
+        CheckJsonError(showNoBase, 404, "Show not found", "show without base");
+
+        // Artwork serving.
+        var art = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster", lang: "en");
+        Check.Equal(200, art.Response.StatusCode, "art 200");
+        Check.Equal("image/jpeg", art.Response.ContentType, "art content-type");
+        Check.Equal("private, no-cache", art.Response.Headers.CacheControl.ToString(), "art cache-control");
+        Check.Equal("nosniff", art.Response.Headers["X-Content-Type-Options"].ToString(), "art nosniff");
+        var etag = art.Response.Headers.ETag.ToString();
+        Check.True(etag.StartsWith('"') && etag.EndsWith('"') && etag.Length >= 10, "art etag quoted");
+        Check.True(BodyBytes(art).SequenceEqual(f.Large), "art body equals the file");
+        Check.Equal(f.Large.Length, (int)(art.Response.ContentLength ?? -1), "art content-length");
+
+        var notModified = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster", lang: "en");
+        var condCtx = Ctx($"/artwork-portal/api/art?base={baseQ}&kind=poster", session: AuthedSession(), setup: c => c.Request.Headers.IfNoneMatch = etag);
+        await SendAsync(rt, condCtx);
+        Check.Equal(304, condCtx.Response.StatusCode, "art 304");
+        Check.Equal(0, BodyBytes(condCtx).Length, "art 304 no body");
+        Check.Equal("image/jpeg", condCtx.Response.ContentType, "art 304 content-type");
+        Check.Equal(etag, condCtx.Response.Headers.ETag.ToString(), "art 304 etag");
+        Check.Equal(200, notModified.Response.StatusCode, "art without If-None-Match");
+
+        var versioned = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster&v=12345", lang: "en");
+        Check.Equal(200, versioned.Response.StatusCode, "art versioned 200");
+        Check.Equal("private, max-age=31536000, immutable", versioned.Response.Headers.CacheControl.ToString(), "art versioned cache-control");
+        Check.True(BodyBytes(versioned).SequenceEqual(f.Large), "art versioned body");
+
+        var emptyV = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster&v=", lang: "en");
+        Check.Equal("private, no-cache", emptyV.Response.Headers.CacheControl.ToString(), "empty v is not versioned");
+
+        var artHead = await SendAsync(rt, Ctx($"/artwork-portal/api/art?base={baseQ}&kind=poster", method: "HEAD", session: AuthedSession()));
+        Check.Equal(200, artHead.Response.StatusCode, "art HEAD 200");
+        Check.Equal(f.Large.Length, (int)(artHead.Response.ContentLength ?? -1), "art HEAD content-length");
+        Check.Equal(0, BodyBytes(artHead).Length, "art HEAD no body");
+        Check.Equal("image/jpeg", artHead.Response.ContentType, "art HEAD content-type");
+
+        // Thumbnail generated into the module cache, not NextPVR's thumbs folder.
+        var thumb = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster&thumb=1", lang: "en");
+        Check.Equal(200, thumb.Response.StatusCode, "thumb 200");
+        Check.Equal("image/jpeg", thumb.Response.ContentType, "thumb content-type");
+        var thumbBytes = BodyBytes(thumb);
+        Check.True(thumbBytes.Length > 100, "thumb body");
+        Check.True(ImageTools.DetectImage(thumbBytes) is { Jpeg: true }, "thumb is jpeg");
+        Check.True(thumbBytes.Length != etag.Length && thumb.Response.Headers.ETag.ToString() != etag, "thumb etag differs from full etag");
+        var tmpThumb = TestEnv.PathOf("thumb-check.jpg");
+        File.WriteAllBytes(tmpThumb, thumbBytes);
+        var thumbDims = ImageTools.ImageInfo(tmpThumb);
+        Check.True(thumbDims != null && thumbDims.Width == 80 && thumbDims.Height == 120, "thumb dims under 480 px cap are preserved");
+        var cachedThumbs = Directory.GetFiles(Path.Combine(f.Config.CacheDir, "thumbs"), "*.jpg", SearchOption.AllDirectories);
+        Check.Equal(1, cachedThumbs.Length, "thumb cached in module cache");
+        Check.Equal(0, Directory.GetFiles(f.Config.ThumbsDir, "*", SearchOption.AllDirectories).Length, "NextPVR thumbs dir untouched");
+
+        var thumb2 = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster&thumb=1", lang: "en");
+        Check.Equal(thumb.Response.Headers.ETag.ToString(), thumb2.Response.Headers.ETag.ToString(), "thumb etag stable");
+        Check.True(BodyBytes(thumb2).SequenceEqual(thumbBytes), "thumb bytes stable");
+
+        // Art errors.
+        var badKind = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=bogus", lang: "en");
+        CheckJsonError(badKind, 400, "Invalid artwork type", "art invalid kind");
+        var badKindFr = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=bogus");
+        CheckJsonError(badKindFr, 400, "Type d’artwork invalide", "art invalid kind fr");
+        var missingArt = await GetAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=landscape", lang: "en");
+        CheckJsonError(missingArt, 404, "Image not found", "art missing");
+        var missingBase = await GetAsync(rt, "/artwork-portal/api/art?base=Ghost&kind=poster", lang: "en");
+        CheckJsonError(missingBase, 404, "Image not found", "art unknown base");
+
+        // Cache clearing through the API.
+        var clear = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(), setup: c =>
+        {
+            Csrf(c);
+            c.Request.Headers["X-Portal-Lang"] = "en";
+        }));
+        Check.Equal(200, clear.Response.StatusCode, "cache clear 200");
+        var cj = BodyJson(clear);
+        Check.Equal(true, cj.GetProperty("ok").GetBoolean(), "cache clear ok");
+        Check.Equal(1, cj.GetProperty("removedFiles").GetInt32(), "cache clear removedFiles");
+        Check.Equal("library.cacheCleared", cj.GetProperty("messageKey").GetString(), "cache clear messageKey");
+        Check.Equal("Cache cleared (1 file deleted)", cj.GetProperty("message").GetString(), "cache clear message");
+        Check.Equal(0, Directory.GetFiles(Path.Combine(f.Config.CacheDir, "thumbs"), "*", SearchOption.AllDirectories).Length, "cache cleared");
+
+        var clearAgain = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(), setup: c => Csrf(c)));
+        var cj2 = BodyJson(clearAgain);
+        Check.Equal("library.cacheEmpty", cj2.GetProperty("messageKey").GetString(), "second cache clear messageKey");
+        Check.Equal("Cache déjà vide (0 fichier)", cj2.GetProperty("message").GetString(), "second cache clear message (fr default)");
+        Check.Equal(0, cj2.GetProperty("removedFiles").GetInt32(), "second cache clear removedFiles");
+    }
+
+    private static async Task ApiWritesAndLimits()
+    {
+        var f = Build("writes");
+        var rt = f.Runtime;
+        var baseQ = Uri.EscapeDataString(Show);
+
+        // 1. Upload PNG as a missing banner: converted to JPEG, catalog repaired, backup created.
+        var png = TestImages.Png(60, 40);
+        var added = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", png);
+        Check.Equal(200, added.Response.StatusCode, "upload add status");
+        Check.Equal("application/json; charset=utf-8", added.Response.ContentType, "upload add content-type");
+        Check.Equal("no-store", added.Response.Headers.CacheControl.ToString(), "upload add cache-control");
+        var aj = BodyJson(added);
+        Check.Equal(true, aj.GetProperty("ok").GetBoolean(), "upload add ok");
+        Check.Equal("mut.msgAdded", aj.GetProperty("messageKey").GetString(), "upload add messageKey");
+        Check.Equal("Image added", aj.GetProperty("message").GetString(), "upload add message");
+        Check.Equal(true, aj.GetProperty("catalogUpdated").GetBoolean(), "upload add catalogUpdated");
+        Check.Equal(JsonValueKind.Null, aj.GetProperty("warning").ValueKind, "upload add warning null");
+        var backupName = aj.GetProperty("backup").GetString();
+        Check.True(!string.IsNullOrEmpty(backupName), "upload add backup name");
+        var backupDir = Path.Combine(f.Config.BackupDir, backupName!);
+        Check.True(Directory.Exists(backupDir), "upload add backup dir exists");
+        Check.True(File.Exists(Path.Combine(backupDir, Show + "-catalog.xml")), "upload add old catalog backed up");
+        var manifest = TestJson.Parse(File.ReadAllText(Path.Combine(backupDir, "manifest.json")));
+        Check.Equal("upload", manifest.GetProperty("action").GetString(), "upload manifest action");
+        Check.Equal("upload", manifest.GetProperty("source").GetString(), "upload manifest source");
+        Check.Equal(Show, manifest.GetProperty("base").GetString(), "upload manifest base");
+        Check.Equal("banner", manifest.GetProperty("kind").GetString(), "upload manifest kind");
+
+        var bannerFile = Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg");
+        Check.True(File.Exists(bannerFile), "banner file created");
+        var bannerBytes = File.ReadAllBytes(bannerFile);
+        Check.True(ImageTools.DetectImage(bannerBytes) is { Jpeg: true }, "banner converted to jpeg");
+        Check.True(!bannerBytes.SequenceEqual(png), "banner bytes differ from uploaded png");
+        Check.Equal(60, ImageTools.ImageInfo(bannerFile)!.Width, "banner width");
+        Check.Equal(40, ImageTools.ImageInfo(bannerFile)!.Height, "banner height");
+        var catalogAfter = XmlCatalog.ParseCatalog(File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")));
+        Check.True(catalogAfter.Valid, "catalog valid after upload");
+        Check.Equal("/config/media/shows/" + Show + ".banner.jpg", catalogAfter.Info!.Banner, "catalog banner set");
+        var respShow = aj.GetProperty("show");
+        Check.Equal(Show, respShow.GetProperty("base").GetString(), "upload result show base");
+        Check.Equal(true, respShow.GetProperty("arts").GetProperty("banner").GetProperty("exists").GetBoolean(), "upload result show banner exists");
+        Check.Equal(60, respShow.GetProperty("arts").GetProperty("banner").GetProperty("width").GetInt32(), "upload result show banner width");
+        Check.Equal(2, Directory.GetFiles(f.Config.ShowsDir, ".portal-upload-*").Length == 0 ? 2 : 0, "no upload temp files");
+
+        // 2. Replace the poster with a JPEG: catalog unchanged, old poster backed up, bytes kept exact.
+        var newPoster = TestImages.Jpg(100, 150, seed: 77);
+        var replaced = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=poster", newPoster);
+        Check.Equal(200, replaced.Response.StatusCode, "upload replace status");
+        var rj = BodyJson(replaced);
+        Check.Equal("mut.msgReplaced", rj.GetProperty("messageKey").GetString(), "upload replace messageKey");
+        Check.Equal("Image replaced", rj.GetProperty("message").GetString(), "upload replace message");
+        Check.Equal(false, rj.GetProperty("catalogUpdated").GetBoolean(), "upload replace catalogUpdated false");
+        Check.Equal(JsonValueKind.Null, rj.GetProperty("warning").ValueKind, "upload replace warning null");
+        var replaceBackupName = rj.GetProperty("backup").GetString();
+        Check.True(!string.IsNullOrEmpty(replaceBackupName) && replaceBackupName != backupName, "upload replace backup name");
+        var replaceBackup = Path.Combine(f.Config.BackupDir, replaceBackupName!);
+        Check.True(File.ReadAllBytes(Path.Combine(replaceBackup, Show + ".jpg")).SequenceEqual(f.Large), "old poster backed up");
+        Check.Equal(Show + ".jpg", string.Join(",", TestJson.Parse(File.ReadAllText(Path.Combine(replaceBackup, "manifest.json"))).GetProperty("files").EnumerateArray().Select(e => e.GetString())), "replace manifest files");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(newPoster), "poster replaced with exact jpeg bytes");
+        Check.Equal(100, rj.GetProperty("show").GetProperty("arts").GetProperty("poster").GetProperty("width").GetInt32(), "upload replace result width");
+        Check.Equal(150, rj.GetProperty("show").GetProperty("arts").GetProperty("poster").GetProperty("height").GetInt32(), "upload replace result height");
+
+        // 3. French server message for the same replace path (fanart with a smaller JPEG).
+        var smallJpg = TestImages.Jpg(50, 70, seed: 78);
+        var fr = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=fanart", smallJpg, lang: "fr");
+        var frj = BodyJson(fr);
+        Check.Equal("mut.msgReplaced", frj.GetProperty("messageKey").GetString(), "upload fr messageKey");
+        Check.Equal("Image remplacée", frj.GetProperty("message").GetString(), "upload fr message");
+
+        // 4. Upload to a show without catalog: no catalog update, no backup, warning null.
+        File.WriteAllBytes(Path.Combine(f.Config.ShowsDir, "Plain_55555.jpg"), f.Large);
+        var plain = await PostBytesAsync(rt, $"/artwork-portal/api/art?base=Plain_55555&kind=banner", png);
+        Check.Equal(200, plain.Response.StatusCode, "upload no-catalog status");
+        var pj = BodyJson(plain);
+        Check.Equal(true, pj.GetProperty("ok").GetBoolean(), "upload no-catalog ok");
+        Check.Equal("mut.msgAdded", pj.GetProperty("messageKey").GetString(), "upload no-catalog messageKey");
+        Check.Equal(false, pj.GetProperty("catalogUpdated").GetBoolean(), "upload no-catalog catalogUpdated false");
+        Check.Equal(JsonValueKind.Null, pj.GetProperty("backup").ValueKind, "upload no-catalog backup null");
+        Check.Equal(JsonValueKind.Null, pj.GetProperty("warning").ValueKind, "upload no-catalog warning null");
+        Check.True(File.Exists(Path.Combine(f.Config.ShowsDir, "Plain_55555.banner.jpg")), "upload no-catalog banner created");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, "Plain_55555-catalog.xml")), "upload no-catalog did not invent a catalog");
+
+        // 5. Upload validation errors.
+        var badKind = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=bogus", png);
+        CheckJsonError(badKind, 400, "Invalid artwork type", "upload invalid kind");
+        var badKindFr = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=bogus", png, lang: "fr");
+        CheckJsonError(badKindFr, 400, "Type d’artwork invalide", "upload invalid kind fr");
+        var ghost = await PostBytesAsync(rt, $"/artwork-portal/api/art?base=Ghost&kind=banner", png);
+        CheckJsonError(ghost, 404, "Show not found", "upload unknown show");
+        var empty = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", Array.Empty<byte>());
+        CheckJsonError(empty, 400, "Empty or invalid file", "upload empty body");
+        var tinyGarbage = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", new byte[99]);
+        CheckJsonError(tinyGarbage, 400, "Empty or invalid file", "upload <100 bytes");
+        var garbage = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", new byte[200]);
+        CheckJsonError(garbage, 415, "Unrecognized format. Use JPEG, PNG, WebP or GIF.", "upload unrecognized");
+        var garbageFr = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", new byte[200], lang: "fr");
+        CheckJsonError(garbageFr, 415, "Format non reconnu. Utilisez JPEG, PNG, WebP ou GIF.", "upload unrecognized fr");
+        var fakeJpeg = new byte[300];
+        fakeJpeg[0] = 0xFF; fakeJpeg[1] = 0xD8; fakeJpeg[2] = 0xFF;
+        var corrupt = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", fakeJpeg);
+        CheckJsonError(corrupt, 415, "Unreadable or corrupted JPEG image", "upload corrupt jpeg");
+        var oneMb = 1024 * 1024;
+
+        // Declared Content-Length over the upload limit → 413 before reading.
+        var declaredCtx = Ctx($"/artwork-portal/api/art?base={baseQ}&kind=banner", method: "POST", session: AuthedSession(), body: png, setup: c =>
+        {
+            Csrf(c);
+            c.Request.Headers["X-Portal-Lang"] = "en";
+            c.Request.ContentLength = oneMb + 1;
+        });
+        await SendAsync(rt, declaredCtx);
+        CheckJsonError(declaredCtx, 413, "File too large (max 1 MB)", "upload declared too large");
+        Check.Equal("close", declaredCtx.Response.Headers.Connection.ToString(), "413 closes connection");
+
+        // Undeclared (streamed) body over the upload limit → 413.
+        var streamedCtx = Ctx($"/artwork-portal/api/art?base={baseQ}&kind=banner", method: "POST", session: AuthedSession(), body: new byte[oneMb + 1], setup: c =>
+        {
+            Csrf(c);
+            c.Request.Headers["X-Portal-Lang"] = "en";
+            c.Request.ContentLength = null;
+        });
+        await SendAsync(rt, streamedCtx);
+        CheckJsonError(streamedCtx, 413, "File too large (max 1 MB)", "upload streamed too large");
+        Check.Equal("close", streamedCtx.Response.Headers.Connection.ToString(), "413 streamed closes connection");
+
+        var declaredFr = Ctx($"/artwork-portal/api/art?base={baseQ}&kind=banner", method: "POST", session: AuthedSession(), body: png, setup: c =>
+        {
+            Csrf(c);
+            c.Request.ContentLength = oneMb + 1;
+        });
+        await SendAsync(rt, declaredFr);
+        CheckJsonError(declaredFr, 413, "Fichier trop volumineux (max 1 Mo)", "upload declared too large fr");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".landscape.jpg")), "failed uploads created no landscape");
+
+        // 6. URL import: input validation happens without touching the network.
+        var badUrl = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = Show, kind = "banner", url = "not a url" }));
+        CheckJsonError(badUrl, 400, "Invalid URL (example: https://example.com/poster.jpg)", "from-url invalid url");
+        var missingUrl = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = Show, kind = "banner" }));
+        CheckJsonError(missingUrl, 400, "Missing URL", "from-url missing url");
+        var ftpUrl = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = Show, kind = "banner", url = "ftp://example.test/a.jpg" }));
+        CheckJsonError(ftpUrl, 400, "Only http:// and https:// URLs are accepted", "from-url ftp");
+        var ghostUrl = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = "Ghost", kind = "banner", url = "https://example.test/a.jpg" }));
+        CheckJsonError(ghostUrl, 404, "Show not found", "from-url unknown show");
+        var badUrlKind = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = Show, kind = "bogus", url = "https://example.test/a.jpg" }));
+        CheckJsonError(badUrlKind, 400, "Invalid artwork type", "from-url invalid kind");
+        var numericUrl = await PostJsonAsync(rt, "/artwork-portal/api/art/from-url", $"{{\"base\":\"{Show}\",\"kind\":\"banner\",\"url\":123}}");
+        CheckJsonError(numericUrl, 400, "Missing URL", "from-url numeric url treated as missing");
+
+        // Invalid JSON and JSON body limits.
+        var badJson = await PostJsonAsync(rt, "/artwork-portal/api/catalog", "{not json");
+        CheckJsonError(badJson, 400, "Invalid JSON", "malformed json");
+        var badJsonFr = await PostJsonAsync(rt, "/artwork-portal/api/catalog", "{not json", lang: "fr");
+        CheckJsonError(badJsonFr, 400, "JSON invalide", "malformed json fr");
+        var arrayJson = await PostJsonAsync(rt, "/artwork-portal/api/catalog", "[1,2,3]");
+        CheckJsonError(arrayJson, 400, "Invalid action", "non-object json is treated as empty body");
+        var emptyJson = await PostBytesAsync(rt, "/artwork-portal/api/catalog", Array.Empty<byte>());
+        CheckJsonError(emptyJson, 400, "Invalid action", "empty json body");
+
+        var jsonLimit = 128 * 1024;
+        var bigJsonDeclared = Ctx("/artwork-portal/api/catalog", method: "POST", session: AuthedSession(), body: new byte[jsonLimit + 1], setup: c =>
+        {
+            Csrf(c);
+            c.Request.Headers["X-Portal-Lang"] = "en";
+        });
+        await SendAsync(rt, bigJsonDeclared);
+        CheckJsonError(bigJsonDeclared, 413, "Request body too large", "json declared too large");
+        Check.Equal("close", bigJsonDeclared.Response.Headers.Connection.ToString(), "json 413 closes connection");
+
+        var bigJsonStreamed = Ctx("/artwork-portal/api/catalog", method: "POST", session: AuthedSession(), body: new byte[jsonLimit + 1], setup: c =>
+        {
+            Csrf(c);
+            c.Request.Headers["X-Portal-Lang"] = "en";
+            c.Request.ContentLength = null;
+        });
+        await SendAsync(rt, bigJsonStreamed);
+        CheckJsonError(bigJsonStreamed, 413, "Request body too large", "json streamed too large");
+
+        var bigJsonFr = Ctx("/artwork-portal/api/catalog", method: "POST", session: AuthedSession(), body: new byte[jsonLimit + 1], setup: c => Csrf(c));
+        await SendAsync(rt, bigJsonFr);
+        CheckJsonError(bigJsonFr, 413, "Contenu trop volumineux", "json too large fr");
+
+        // 7. Delete artwork: file + catalog entry removed, backup created; response has no backup field.
+        await File.WriteAllTextAsync(Path.Combine(f.Config.ShowsDir, "Unrelated.txt"), "x");
+        var del = await PostJsonAsync(rt, "/artwork-portal/api/art/delete", JsonSerializer.Serialize(new { @base = Show, kind = "fanart" }));
+        Check.Equal(200, del.Response.StatusCode, "delete status");
+        var dj = BodyJson(del);
+        Check.Equal(true, dj.GetProperty("ok").GetBoolean(), "delete ok");
+        Check.Equal("mut.imageDeleted", dj.GetProperty("messageKey").GetString(), "delete messageKey");
+        Check.Equal("Image deleted (backup created)", dj.GetProperty("message").GetString(), "delete message");
+        Check.False(dj.TryGetProperty("backup", out _), "delete response has no backup field");
+        Check.Equal(false, dj.GetProperty("show").GetProperty("arts").GetProperty("fanart").GetProperty("exists").GetBoolean(), "delete result show fanart gone");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".fanart.jpg")), "fanart file deleted");
+        var catAfterDelete = XmlCatalog.ParseCatalog(File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")));
+        Check.True(catAfterDelete.Valid && catAfterDelete.Info!.Fanart == null, "catalog FanArt removed");
+        Check.Equal("/config/media/shows/" + Show + ".jpg", catAfterDelete.Info!.Poster, "catalog poster kept");
+        var deleteBackup = Directory.GetDirectories(f.Config.BackupDir).Select(d => (Dir: d, Manifest: TestJson.Parse(File.ReadAllText(Path.Combine(d, "manifest.json")))))
+            .First(x => x.Manifest.GetProperty("action").GetString() == "delete-art");
+        Check.True(File.Exists(Path.Combine(deleteBackup.Dir, Show + ".fanart.jpg")), "deleted fanart backed up");
+        Check.True(File.Exists(Path.Combine(deleteBackup.Dir, Show + "-catalog.xml")), "catalog backed up before delete");
+
+        var delAgain = await PostJsonAsync(rt, "/artwork-portal/api/art/delete", JsonSerializer.Serialize(new { @base = Show, kind = "fanart" }));
+        CheckJsonError(delAgain, 404, "No image to delete for this type", "delete again");
+        var delGhost = await PostJsonAsync(rt, "/artwork-portal/api/art/delete", JsonSerializer.Serialize(new { @base = "Ghost", kind = "poster" }));
+        CheckJsonError(delGhost, 404, "Show not found", "delete unknown show");
+        var delBadKind = await PostJsonAsync(rt, "/artwork-portal/api/art/delete", JsonSerializer.Serialize(new { @base = Show, kind = "bogus" }));
+        CheckJsonError(delBadKind, 400, "Invalid artwork type", "delete invalid kind");
+
+        // 8. catalog.xml actions.
+        var fixOk = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "fix" }));
+        Check.Equal(200, fixOk.Response.StatusCode, "catalog fix ok status");
+        var fj = BodyJson(fixOk);
+        Check.Equal("mut.catalogAlreadyOk", fj.GetProperty("messageKey").GetString(), "catalog fix ok messageKey");
+        Check.Equal("Catalog already consistent", fj.GetProperty("message").GetString(), "catalog fix ok message");
+        Check.Equal(0, fj.GetProperty("changes").GetArrayLength(), "catalog fix ok changes");
+
+        var createExisting = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "create" }));
+        CheckJsonError(createExisting, 409, "A catalog.xml already exists for this show", "catalog create existing");
+        var badAction = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "bogus" }));
+        CheckJsonError(badAction, 400, "Invalid action", "catalog invalid action");
+        var badActionFr = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "bogus" }), lang: "fr");
+        CheckJsonError(badActionFr, 400, "Action invalide", "catalog invalid action fr");
+        var catGhost = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = "Ghost", action = "fix" }));
+        CheckJsonError(catGhost, 404, "Show not found", "catalog unknown show");
+
+        var delCat = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "delete" }));
+        Check.Equal(200, delCat.Response.StatusCode, "catalog delete status");
+        var dcj = BodyJson(delCat);
+        Check.Equal("mut.catalogDeleted", dcj.GetProperty("messageKey").GetString(), "catalog delete messageKey");
+        Check.Equal("catalog.xml deleted — NextPVR will regenerate it", dcj.GetProperty("message").GetString(), "catalog delete message");
+        Check.Equal(false, dcj.GetProperty("show").GetProperty("catalog").GetProperty("exists").GetBoolean(), "catalog delete result exists false");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")), "catalog file deleted");
+
+        var delCatAgain = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "delete" }));
+        CheckJsonError(delCatAgain, 404, "No catalog.xml to delete", "catalog delete again");
+        var fixMissing = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "fix" }));
+        CheckJsonError(fixMissing, 404, "No catalog.xml to repair", "catalog fix missing");
+
+        var created = await PostJsonAsync(rt, "/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "create" }));
+        Check.Equal(200, created.Response.StatusCode, "catalog create status");
+        var crj = BodyJson(created);
+        Check.Equal("mut.catalogCreated", crj.GetProperty("messageKey").GetString(), "catalog create messageKey");
+        Check.Equal("Minimal catalog.xml created", crj.GetProperty("message").GetString(), "catalog create message");
+        Check.True(File.Exists(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")), "catalog file created");
+        var createdXml = XmlCatalog.ParseCatalog(File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")));
+        Check.True(createdXml.Valid, "created catalog is valid");
+        Check.Equal("1.2", createdXml.Info!.Version, "created catalog version");
+        Check.Equal("/config/media/shows/" + Show + ".jpg", createdXml.Info.Poster, "created catalog poster");
+        Check.True(createdXml.Info.Banner != null, "created catalog lists banner");
+        Check.True(createdXml.Info.Fanart == null, "created catalog omits deleted fanart");
+        Check.Equal(true, crj.GetProperty("show").GetProperty("catalog").GetProperty("exists").GetBoolean(), "catalog create result exists");
+
+        // 9. Backup stats reflect every backup created so far.
+        var status = await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en");
+        var backups = BodyJson(status).GetProperty("backups");
+        var backupDirs = Directory.GetDirectories(f.Config.BackupDir);
+        Check.Equal(backupDirs.Length, backups.GetProperty("count").GetInt32(), "backups count matches disk");
+        Check.True(backups.GetProperty("bytes").GetInt64() > 0, "backups bytes > 0");
+
+        // No temporary upload staging files left behind.
+        Check.Equal(0, Directory.GetFiles(f.Config.ShowsDir, ".portal-upload-*").Length, "no .portal-upload temp files");
+        var tmpDir = Path.Combine(f.Config.CacheDir, "tmp");
+        if (Directory.Exists(tmpDir)) Check.Equal(0, Directory.GetFiles(tmpDir).Length, "cache tmp dir empty");
+    }
+
+    private static async Task Language()
+    {
+        var f = Build("language");
+        var rt = f.Runtime;
+
+        async Task<string?> ErrorFor(Action<DefaultHttpContext>? setup)
+        {
+            var ctx = await SendAsync(rt, Ctx("/artwork-portal/api/show?base=Ghost", session: AuthedSession(), setup: setup));
+            Check.Equal(404, ctx.Response.StatusCode, "localized error status");
+            return BodyJson(ctx).GetProperty("error").GetString();
+        }
+
+        Check.Equal("Œuvre introuvable", await ErrorFor(null), "default language is French");
+        Check.Equal("Œuvre introuvable", await ErrorFor(c => c.Request.Headers["X-Portal-Lang"] = "fr"), "explicit fr");
+        Check.Equal("Show not found", await ErrorFor(c => c.Request.Headers["X-Portal-Lang"] = "en"), "explicit en");
+        Check.Equal("Show not found", await ErrorFor(c => c.Request.Headers["X-Portal-Lang"] = "EN-gb"), "explicit en-GB");
+        Check.Equal("Œuvre introuvable", await ErrorFor(c => c.Request.Headers["X-Portal-Lang"] = "fr-CA"), "explicit fr-CA");
+        Check.Equal("Show not found", await ErrorFor(c => c.Request.Headers.AcceptLanguage = "en-US,en;q=0.9"), "Accept-Language en");
+        Check.Equal("Œuvre introuvable", await ErrorFor(c => c.Request.Headers.AcceptLanguage = "de-DE,fr-CA;q=0.8"), "Accept-Language falls back to fr entry");
+        Check.Equal("Show not found", await ErrorFor(c => c.Request.Headers.AcceptLanguage = "de-DE,en;q=0.5"), "Accept-Language picks en entry");
+        Check.Equal("Œuvre introuvable", await ErrorFor(c => c.Request.Headers.AcceptLanguage = "de-DE"), "unknown Accept-Language → French default");
+        Check.Equal("Show not found", await ErrorFor(c =>
+        {
+            c.Request.Headers["X-Portal-Lang"] = "en";
+            c.Request.Headers.AcceptLanguage = "fr-CA";
+        }), "X-Portal-Lang wins over Accept-Language");
+
+        // Language applies inside mutation handlers too (validation error before any filesystem work).
+        var uploadFr = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={Uri.EscapeDataString(Show)}&kind=banner", new byte[200], lang: "fr");
+        CheckJsonError(uploadFr, 415, "Format non reconnu. Utilisez JPEG, PNG, WebP ou GIF.", "mutation language fr");
+        var uploadEn = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={Uri.EscapeDataString(Show)}&kind=banner", new byte[200], lang: "en");
+        CheckJsonError(uploadEn, 415, "Unrecognized format. Use JPEG, PNG, WebP or GIF.", "mutation language en");
+
+        // The language AsyncLocal must not leak from the explicit header path into the next request.
+        var after = await ErrorFor(null);
+        Check.Equal("Œuvre introuvable", after, "language scope restored after request");
+    }
+}

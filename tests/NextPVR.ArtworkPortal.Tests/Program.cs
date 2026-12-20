@@ -1,0 +1,15 @@
+namespace NextPVR.ArtworkPortal.Tests;
+
+public static class Program
+{
+    public static async Task<int> Main()
+    {
+        var tests = new List<(string Name, Func<Task> Fn)>();
+        ConfigAndCatalogTests.Register(tests);
+        ImageAndLibraryTests.Register(tests);
+        MutationsTests.Register(tests);
+        MiddlewareTests.Register(tests);
+        InstallerTests.Register(tests);
+        return await TestRunner.RunAsync(tests);
+    }
+}

@@ -1,0 +1,482 @@
+# NextPVR Artwork Portal — module NextPVR
+
+Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui ajoute un portail web de gestion des
+artworks directement dans le serveur web de NextPVR : parcourir la bibliothèque, remplacer ou
+ajouter affiches, fanarts, paysages et bannières, réparer les fichiers `catalog.xml` et vider le
+cache des miniatures depuis un navigateur — sans SSH, sans second service, sans second port et
+sans mot de passe supplémentaire.
+
+[English README](README.md)
+
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.0.0**.
+
+## Auto-hébergement uniquement
+
+Il n’existe **aucune instance partagée, centrale ou hébergée** de ce portail. Chaque utilisateur
+exécute le module à l’intérieur de son propre serveur NextPVR, avec sa propre configuration. Ce
+dépôt ne contient que le code source du module : aucune donnée de portail personnel, aucune page
+d’accueil ou tableau de bord personnel, et aucun raccourci ni tuile vers l’instance de quelqu’un
+d’autre.
+
+## Fonctionnalités
+
+- **Chargé dans NextPVR** : le portail est servi par le processus ASP.NET Core existant de NextPVR,
+  sur son port habituel (8866 par défaut), à l’adresse `/artwork-portal/index.html`. Pas de
+  Node.js, pas de conteneur supplémentaire, pas d’entrée de reverse proxy, pas de connexion
+  séparée.
+- **Réutilise la session NextPVR** : l’authentification est celle de l’interface web de NextPVR ;
+  le portail n’a ni stockage de mot de passe, ni API de connexion/déconnexion propre. Une visite
+  non authentifiée passe par la page de connexion de NextPVR puis revient au portail.
+- **Vue d’ensemble** : scan de `media/shows`, liste des œuvres avec affiche, fanart, paysage et
+  bannière, état du `catalog.xml`, artworks manquants et images suspectes (< 2 Ko).
+- **Filtres et recherche** : incomplètes, sans affiche, images suspectes, sans catalog ; recherche
+  insensible aux accents, tri par titre / problèmes / dernière modification, pagination.
+- **Remplacer / ajouter un artwork** : glisser-déposer, sélecteur de fichier ou import **depuis
+  une URL**. Les formats JPEG, PNG, WebP et GIF sont acceptés. Les JPEG envoyés sont conservés
+  tels quels ; les autres formats sont convertis automatiquement en JPEG. Les fichiers suivent la
+  nomenclature NextPVR (`<base>.jpg`, `<base>.fanart.jpg`, `<base>.landscape.jpg`,
+  `<base>.banner.jpg`) et sont écrits de façon atomique.
+- **Guide des tailles** : dimensions et ratios conseillés pour chaque type d’artwork, avec alerte
+  lorsqu’une image existante a un ratio inhabituel.
+- **Outils catalog.xml** : réparer les chemins, créer un catalog minimal s’il manque, le supprimer
+  pour que NextPVR le régénère.
+- **Cache des miniatures** : générées dans le cache du module (JPEG 480 px, jamais agrandies) ;
+  l’action « vider le cache » vide à la fois le dossier `thumbs` de NextPVR et le cache du module.
+- **Sauvegardes automatiques** : avant chaque upload, import URL, suppression d’artwork,
+  réparation du catalog qui modifie le fichier ou suppression du catalog, copie les fichiers
+  existants concernés (ancien artwork et/ou `catalog.xml` précédent) dans
+  `artwork-portal-backups/` avec un `manifest.json`.
+- **Sécurité** : API conditionnée à la session, en-tête CSRF + contrôle de l’`Origin` sur chaque
+  écriture, CSP stricte sur la page, `nosniff` / `no-referrer` / `X-Frame-Options: DENY` sur les
+  réponses de la page, des ressources statiques et de l’API JSON (les images d’artwork envoient
+  `nosniff`), ressources embarquées uniquement (aucun CDN).
+- **Interface bilingue (FR/EN)** : suit la langue du navigateur à la première visite, peut être
+  basculée à tout moment et mémorise le choix. Les messages d’erreur et de statut de l’API sont
+  localisés eux aussi.
+- **Zéro dépendance d’exécution supplémentaire** : utilise le runtime ASP.NET Core et SkiaSharp
+  4.153.1 fournis avec NextPVR pour les images ; l’interface est en HTML/CSS/JS embarqué, sans
+  étape de build.
+
+## Prérequis
+
+- **NextPVR v7.2** (testé avec l’image officielle `nextpvr/nextpvr_amd64:stable` exécutant
+  NextPVR 7.2.0, catalog.xml 1.2, .NET 10). Le dossier d’application de NextPVR doit contenir
+  `NextPVRServer.dll` et `NextPVRServer.deps.json`, et son `SkiaSharp.dll` intégré (4.153.1) doit
+  être présent — l’image officielle remplit ces conditions.
+- Une configuration NextPVR avec **accès en écriture** au dossier de données utilisateur (celui
+  qui contient `media/shows/` et `thumbs/`), pour l’utilisateur sous lequel NextPVR s’exécute.
+- Pour l’image Docker fournie : Docker avec support des conteneurs Linux `amd64` (l’image
+  officielle NextPVR est en `linux/amd64`).
+- Pour compiler ou installer en natif : le **SDK .NET 10** (build et `PortalInstaller`).
+
+NextPVR v7.2 n’offre pas d’API officielle de plugin ou d’extension web. Le module est chargé par
+le mécanisme de hosting startup d’ASP.NET Core
+(`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`) et nécessite que
+`NextPVRServer.deps.json` référence son assembly ; l’image Docker et `PortalInstaller` s’occupent
+des deux. Il ne remplace pas NextPVR et ne modifie ni ses pages ni ses assemblies.
+
+## Démarrage rapide avec Docker Compose
+
+Le `Dockerfile` dérive de l’image officielle NextPVR, copie `NextPVR.ArtworkPortal.dll`, patche
+`NextPVRServer.deps.json` et active le hosting startup.
+
+1. Clonez ou téléchargez ce dépôt et entrez dans son dossier.
+2. Modifiez `compose.yaml` :
+   - pointez le volume `/config` vers votre dossier de configuration NextPVR (le même dossier hôte
+     que NextPVR utilise comme `/config`, c’est-à-dire celui qui contient `media/shows/` et
+     `thumbs/`) ;
+   - mappez le port web sur lequel NextPVR est configuré (8866 par défaut ; `ports: ["8866:8866"]`) ;
+   - ajoutez vos montages/périphériques NextPVR habituels (enregistrements, tampon live TV,
+     tuners…) si besoin ; le fichier d’exemple est volontairement minimal.
+3. Construisez et démarrez :
+
+   ```sh
+   docker compose up -d --build
+   ```
+
+4. Ouvrez `http://<hôte-nextpvr>:8866/artwork-portal/index.html`.
+   NextPVR vous redirige vers sa page de connexion habituelle ; une fois connecté, vous arrivez
+   sur le portail.
+
+Ajoutez `/artwork-portal/index.html` à vos favoris : le module n’insère pas de lien dans les menus
+de NextPVR.
+
+### Utiliser l’image dans une pile NextPVR existante
+
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.0.0 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.0.0` au lieu de
+`nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
+vos ports et vos périphériques actuels. L’image ajoute seulement
+`/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
+`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`.
+
+Quand NextPVR publie une nouvelle image de base, reconstruisez (`docker compose build --pull`) :
+le build re-patche le fichier de dépendances par rapport à la nouvelle base. Pour dériver d’un
+autre tag, passez l’argument de build `NEXTPVR_IMAGE` (par défaut
+`nextpvr/nextpvr_amd64:stable`).
+
+### Port de NextPVR
+
+NextPVR continue d’écouter sur son propre port configuré (`WebServer/Port` dans ses réglages,
+8866 dans cet exemple). Le portail n’ajoute **aucun port** : il n’est accessible que là où
+l’interface web de NextPVR l’est.
+
+## Installation native
+
+Seule la DLL du module est ajoutée au dossier d’application de NextPVR ; le traitement des images
+utilise le SkiaSharp fourni avec NextPVR, donc rien d’autre n’est copié dans le dossier de
+l’application.
+
+```sh
+# 1. Construire le module -> dist/NextPVR.ArtworkPortal.dll
+./scripts/build-module.sh
+
+# 2. Construire l’outil de déploiement -> dist/installer/PortalInstaller.dll
+dotnet publish tools/PortalInstaller/PortalInstaller.csproj -c Release -o dist/installer
+
+# 3. Copier le module à côté de NextPVRServer.dll et patcher son fichier de dépendances
+dotnet dist/installer/PortalInstaller.dll install \
+  --source dist \
+  --app-dir /chemin/vers/nextpvr \
+  --deps /chemin/vers/nextpvr/NextPVRServer.deps.json
+```
+
+Démarrez ensuite NextPVR avec le hosting startup activé :
+
+```sh
+export ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal
+# démarrez NextPVR comme d’habitude (p. ex. dotnet /app/NextPVRServer.dll)
+```
+
+- Si vous utilisez déjà d’autres hosting startups, ajoutez le nom précédé d’un `;` (par exemple
+  `Other.Startup;NextPVR.ArtworkPortal`).
+- `PortalInstaller install` copie la DLL de façon atomique, patche `NextPVRServer.deps.json` de
+  manière idempotente et prévient si la variable d’environnement est absente.
+- `dotnet PortalInstaller.dll patch-deps --check --deps <fichier>` vérifie le patch sans rien
+  modifier : code de sortie `0` = déjà patché, `2` = patch nécessaire.
+- Le dossier de données utilisateur de NextPVR est résolu automatiquement :
+  `NEXTPVR_DATADIR_USERDATA` d’abord, puis l’utilitaire de réglages de NextPVR, puis
+  `NPVR_CONFIG`, `~/.NPVR-data`, `/config`, avec repli sur `~/.NPVR-data`. Vérifiez les lignes
+  `[artwork-portal]` des journaux après la première requête au portail ; définissez la variable
+  d’environnement si les chemins résolus ne correspondent pas à votre installation.
+
+## Configuration
+
+| Variable | Défaut | Rôle |
+|---|---|---|
+| `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES` | *(non définie ; `NextPVR.ArtworkPortal` dans l’image Docker)* | Obligatoire : demande à ASP.NET Core de charger le module dans NextPVR. |
+| `NEXTPVR_DATADIR_USERDATA` | valeur de NextPVR (`/config/` dans l’image officielle) | Dossier de données utilisateur de NextPVR. Le module lit/écrit `<dir>/media/shows`, `<dir>/thumbs`, `<dir>/artwork-portal-backups` et `<dir>/artwork-portal-cache`. |
+| `NPVR_CONFIG` | *(auto-détecté)* | Dossier de données utilisateur de repli quand `NEXTPVR_DATADIR_USERDATA` est absente et que NextPVR ne peut pas être interrogé. |
+| `NPVR_CONTAINER_SHOWS` | `<userData>/media/shows` | Préfixe écrit dans les entrées du `catalog.xml` (`/config/media/shows` dans l’image officielle). |
+| `NPVR_PUBLIC_URL` | `../index.html` | Cible du bouton « Ouvrir dans NextPVR », relative à `/artwork-portal/index.html` ou absolue. |
+| `PORTAL_LANG` | locale système (`LC_ALL`/`LC_MESSAGES`/`LANG`), sinon `en` | Langue (`fr` ou `en`) des lignes de journal du module. |
+| `MAX_UPLOAD_MB` | `25` | Taille maximale d’un upload ou d’un import par URL, en Mo. Minimum 1 ; décimales acceptées (p. ex. `2.5`). |
+| `BACKUP_KEEP` | `80` | Nombre de dossiers de sauvegarde conservés dans `artwork-portal-backups/`. Minimum 5. |
+
+La langue de l’interface web est distincte : elle suit le navigateur, est stockée dans le
+navigateur et peut être changée depuis la barre supérieure (ou l’écran de session). Les messages
+de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défaut.
+
+### Comprendre les chemins NextPVR
+
+- **Dossier de données utilisateur** : dossier de données de NextPVR. Avec l’image officielle, il
+  est monté sur `/config` et exposé par `NEXTPVR_DATADIR_USERDATA=/config/`. Tout ce que le module
+  écrit reste à l’intérieur :
+  - `media/shows/` — fichiers d’artworks (`*.jpg`) et `*-catalog.xml` (lecture/écriture) ;
+  - `thumbs/` — cache des miniatures de NextPVR (vidé par « vider le cache ») ;
+  - `artwork-portal-backups/` — sauvegardes automatiques ;
+  - `artwork-portal-cache/` — cache de miniatures du module et fichiers temporaires d’upload
+    (supprimable sans risque).
+- **`NPVR_CONTAINER_SHOWS`** est le chemin équivalent **tel que NextPVR le voit** ; il sert à
+  écrire les entrées `Poster` / `FanArt` / `Landscape` / `Banner` dans `catalog.xml`, par exemple
+  `<Poster>/config/media/shows/Ma Série_12345678.jpg</Poster>`. Avec une installation Docker
+  NextPVR standard, c’est `/config/media/shows` (la valeur par défaut).
+- Journal de démarrage : la première requête au portail affiche les chemins résolus dans la console
+  de NextPVR (`docker logs`) :
+
+  ```text
+  [artwork-portal] Artwork Portal module v2.0.0 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] NextPVR user data: /config
+  [artwork-portal] media/shows      : /config/media/shows
+  [artwork-portal] thumbs           : /config/thumbs
+  [artwork-portal] backups          : /config/artwork-portal-backups
+  [artwork-portal] cache            : /config/artwork-portal-cache
+  [artwork-portal] containerShows   : /config/media/shows
+  [artwork-portal] NextPVR link     : ../index.html
+  ```
+
+## Guide des tailles d’images
+
+| Artwork | Élément NextPVR | Nom de fichier | Taille idéale | Ratio | Minimum |
+|---|---|---|---|---|---|
+| Affiche | `Poster` | `<base>.jpg` | **680 × 1000 px** | Portrait 2:3 | 500 × 750 px |
+| Fanart | `FanArt` | `<base>.fanart.jpg` | **1920 × 1080 px** | 16:9 | 1280 × 720 px |
+| Paysage | `Landscape` | `<base>.landscape.jpg` | **1920 × 1080 px** | 16:9 | 1280 × 720 px |
+| Bannière | `Banner` | `<base>.banner.jpg` | **758 × 140 px** | Large ~5,4:1 | — |
+
+Les images d’autres dimensions restent acceptées, mais NextPVR peut les recadrer ou les déformer.
+Le portail affiche ces valeurs sur chaque emplacement et signale les images existantes au ratio
+inhabituel. Une œuvre est comptée comme **incomplète** quand son affiche, son fanart ou son paysage
+manque ; la bannière est signalée à part dans `missing` et dans les statistiques.
+
+## Fonctionnement
+
+### Intégration à NextPVR
+
+- `PortalHostingStartup` enregistre un singleton et un `IStartupFilter` ASP.NET Core qui enveloppe
+  le `Startup.Configure` de NextPVR. Le pipeline de NextPVR s’exécute d’abord (authentification,
+  session, fichiers statiques, MVC), puis le middleware du portail est ajouté et ne traite que les
+  chemins `/artwork-portal` et `/artwork-portal/*`. Tout le reste est le comportement NextPVR
+  inchangé.
+- `/artwork-portal` et `/artwork-portal/` redirigent vers `/artwork-portal/index.html`.
+- NextPVR redirige les requêtes `.html` non authentifiées vers un `login.html?salt=…` **relatif**,
+  qui depuis `/artwork-portal/index.html` pointerait à l’intérieur du portail. Le module
+  intercepte donc `/artwork-portal/login.html` et redirige vers `../login.html` (en conservant la
+  query string), pour que le navigateur arrive sur la vraie page de connexion NextPVR puis revienne
+  au portail après connexion.
+- Le portail utilise la session de NextPVR (`session_authkey`). Les appels API non authentifiés
+  reçoivent un `401` JSON ; la page affiche un avis de session avec un lien vers `./index.html`
+  pour déclencher le flux de connexion NextPVR. « Déconnexion » appelle le
+  `../service?method=session.logout` de NextPVR, efface le cookie `nextpvr_plc` dans le navigateur
+  et revient à l’index du portail.
+- Le dossier `thumbs` de NextPVR reste utilisé par NextPVR lui-même ; les miniatures du portail
+  vivent dans `artwork-portal-cache/thumbs` et ne touchent pas le dossier de NextPVR tant que vous
+  ne videz pas le cache.
+
+### Upload et import par URL
+
+- **Upload** : glisser-déposer sur un emplacement ou bouton dédié. 25 Mo maximum par défaut.
+- **Import depuis une URL** : c’est le serveur NextPVR qui télécharge l’image (http/https
+  uniquement, jusqu’à 5 redirections, délai total 25 s, même limite de taille, user agent
+  `NPVR-Artwork-Portal/2.0`), détecte le vrai format via la signature du fichier, la convertit en
+  JPEG si besoin, puis suit exactement le même pipeline qu’un upload.
+- **Formats** : JPEG, PNG, WebP, GIF. HEIC n’est pas accepté. Les envois sont identifiés par leur
+  signature binaire, pas par l’extension ni le `Content-Type` ; les fichiers vides, trop petits
+  (< 100 octets), non reconnus ou illisibles sont refusés avec une erreur `4xx` localisée.
+- **Les JPEG envoyés** conservent leurs octets exacts (après vérification de lisibilité et de
+  dimensions). Les autres formats sont décodés, l’orientation EXIF est appliquée, la transparence
+  est aplatie sur fond blanc, puis le résultat est encodé en JPEG qualité 92.
+- **Écriture atomique** : le fichier est préparé dans `media/shows` sous
+  `.portal-upload-<id>.tmp` puis renommé à sa place. Les fichiers temporaires sont nettoyés en cas
+  de succès comme d’échec.
+- **catalog.xml** : s’il existe un catalog valide, l’entrée `Poster` / `FanArt` / `Landscape` /
+  `Banner` correspondante est mise à jour vers `<NPVR_CONTAINER_SHOWS>/<fichier>`. Si le catalog
+  est absent, l’image est quand même enregistrée et aucun catalog n’est inventé ; l’API renvoie
+  `catalogUpdated: false` et l’interface affiche un avertissement (vous pouvez créer un catalog
+  minimal depuis la fiche). S’il est illisible, il n’est pas modifié et un avertissement est
+  renvoyé puis affiché.
+- **Import URL — remarque** : comme le serveur NextPVR télécharge n’importe quelle URL http/https,
+  il peut atteindre des hôtes de votre réseau local (SSRF). L’endpoint exige la session NextPVR et
+  les contrôles CSRF : ne donnez l’accès web à NextPVR qu’à des personnes de confiance ayant accès
+  à l’administration.
+
+### Miniatures et cache
+
+- L’endpoint `/api/art` sert les artworks en JPEG. Avec `thumb=1`, une miniature tenant dans
+  480 × 480 px (JPEG qualité 72, jamais agrandie) est créée à la demande sous
+  `artwork-portal-cache/thumbs` puis mise en cache.
+- Les réponses portent un `ETag` (`If-None-Match` → `304`). Sans `v`, `Cache-Control` vaut
+  `private, no-cache` ; avec un paramètre `v` non vide, il vaut
+  `private, max-age=31536000, immutable`.
+- **Vider le cache des miniatures** (bouton dans l’en-tête ou `POST /api/cache/clear`) supprime
+  récursivement les fichiers du dossier `thumbs/` de NextPVR et de
+  `artwork-portal-cache/thumbs/`, puis indique le nombre de fichiers et d’octets libérés. Les
+  artworks dans `media/shows/` ne sont jamais touchés.
+
+### Sauvegardes
+
+Avant chaque upload, import URL, suppression d’artwork, réparation du catalog qui modifie le
+fichier ou suppression du catalog, le module crée
+`<userData>/artwork-portal-backups/<horodatage>-<action>-<œuvre>-<suffixe>/` et y écrit un
+`manifest.json` décrivant l’opération :
+
+| Action | Quand | Champs supplémentaires du manifest |
+|---|---|---|
+| `upload` | envoi d’image (ajout ou remplacement) | `kind`, `source` (`upload`), `previousFile`, `newFile`, `previousSize`, `newSize` |
+| `import-url` | image importée depuis une URL | idem, avec `source: "url"` |
+| `delete-art` | suppression d’un artwork | `kind`, `deleted` |
+| `fix-catalog` | réparation de `catalog.xml` avec changements | `changes` (p. ex. `["+ Landscape"]`) |
+| `delete-catalog` | suppression de `catalog.xml` | — |
+
+La création d’un catalog absent écrit un nouveau fichier de façon atomique et ne crée pas de
+dossier de sauvegarde, puisque aucun fichier existant n’est remplacé.
+
+Chaque dossier contient les fichiers qui existaient avant la modification (ancien artwork et/ou
+`catalog.xml` précédent, éventuellement aucun ; le tableau `files` les liste) ainsi que
+`manifest.json` avec `time` (UTC), `action`, `base` et `files`. Seuls les `BACKUP_KEEP` dossiers les
+plus récents sont conservés ; les plus anciens sont élagués après chaque nouvelle sauvegarde. Les
+sauvegardes vivent dans le dossier de données utilisateur de NextPVR, qui les ignore. La
+restauration est manuelle : recopiez les fichiers sauvegardés dans `media/shows/` (y compris
+`<œuvre>-catalog.xml` s’il est présent).
+
+### catalog.xml
+
+- **Réparer les chemins** : réaligne `Poster` / `Landscape` / `FanArt` / `Banner` sur les fichiers
+  d’artworks présents, ajoute les entrées manquantes et retire les entrées locales orphelines (une
+  entrée pointant vers un chemin local dont le fichier a disparu). Les autres éléments et
+  métadonnées ne sont pas modifiés. Le résultat liste chaque changement (`+ Élément`,
+  `~ Élément`, `- Élément`).
+- **Créer un catalog minimal** (s’il manque) : `<Catalog>` avec `<Version>1.2</Version>` et une
+  entrée pour chaque fichier d’artwork présent, dans l’ordre affiche, paysage, fanart, bannière.
+  Aucune métadonnée de titre, description, genre ou épisode n’est créée.
+- **Supprimer** : retire le fichier après sauvegarde pour que NextPVR le régénère au prochain
+  accès ; les fichiers d’artworks locaux restent en place.
+
+### Sécurité
+
+- **Authentification** : uniquement la session NextPVR ; le module ne stocke aucun mot de passe et
+  n’expose aucun endpoint local de connexion/déconnexion. Il n’est accessible que là où le serveur
+  web de NextPVR l’est, et sous les mêmes réglages d’accès distant que NextPVR.
+- **Garde de l’API** : tous les endpoints sauf `GET /api/me` (qui indique seulement
+  `{ authed, configured }`) renvoient un `401` JSON sans session NextPVR valide.
+- **CSRF** : chaque `POST` de l’API exige l’en-tête `X-Portal-Action: 1` ; si un en-tête `Origin`
+  est présent, son autorité doit être égale au `Host` de la requête (insensible à la casse).
+  En-tête absent ou non concordant → `403`. L’interface du navigateur envoie l’en-tête
+  automatiquement.
+- **En-têtes** : `index.html` porte une Content Security Policy stricte (`default-src 'self';
+  img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src
+  'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';
+  form-action 'self'`). Les réponses de la page, des ressources statiques et de l’API JSON
+  envoient `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer` et
+  `X-Frame-Options: DENY` ; les images servies par `/api/art` envoient
+  `X-Content-Type-Options: nosniff`. Les redirections utilisent `Cache-Control: no-store`. Les
+  ressources statiques et la page utilisent `Cache-Control: no-cache` ; les réponses JSON
+  `Cache-Control: no-store`. Les réponses `413` ferment la connexion. Toutes les ressources de
+  l’UI (HTML, CSS, JS, SVG) sont embarquées dans le module : aucun CDN, aucune police ni script
+  externe.
+- **Limites des requêtes** : corps JSON limités à 128 Kio ; uploads et images distantes limités à
+  `MAX_UPLOAD_MB` (25 Mo par défaut). Les lectures API et les ressources statiques n’acceptent que
+  `GET`/`HEAD`, les écritures API que `POST` ; les autres méthodes renvoient `405`.
+- Placez l’interface web de NextPVR derrière HTTPS (reverse proxy, VPN ou tunnel) en accès
+  distant, et ne l’exposez pas en HTTP clair sur Internet.
+
+## API
+
+Tous les endpoints sont sous `/artwork-portal`. Sauf `GET /api/me`, ils exigent la session
+NextPVR. Les endpoints `POST` exigent aussi `X-Portal-Action: 1`, et un `Origin` concordant
+lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }` localisés selon
+`X-Portal-Lang` (`fr`/`en`), puis `Accept-Language`, avec `fr` par défaut.
+
+| Méthode | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/me` | `{ authed, configured }` (public ; indique seulement l’état de session). |
+| `GET` | `/api/status` | Statistiques, chemins, limites, statistiques de sauvegardes (`?refresh=1` pour rescanner). |
+| `GET` | `/api/shows` | Liste paginée (`q`, `filter`, `sort`, `page`, `perPage` 12–96, `refresh=1`). |
+| `GET` | `/api/show?base=…` | Détail artworks et catalog d’une œuvre. |
+| `GET` | `/api/art?base=…&kind=…` | Image d’un artwork (`thumb=1` pour une miniature 480 px, `v=…` pour un cache immuable). |
+| `POST` | `/api/art?base=…&kind=…` | Envoi d’une image (corps binaire brut). |
+| `POST` | `/api/art/from-url` | `{ "base": "…", "kind": "…", "url": "https://…" }`. |
+| `POST` | `/api/art/delete` | `{ "base": "…", "kind": "…" }`. |
+| `POST` | `/api/catalog` | `{ "base": "…", "action": "fix" \| "create" \| "delete" }`. |
+| `POST` | `/api/cache/clear` | Vide `thumbs/` de NextPVR et le cache de miniatures du module. |
+
+- `kind` vaut `poster`, `fanart`, `landscape` ou `banner`.
+- Valeurs de `filter` : `all` (défaut), `incomplete`, `no-poster`, `suspect`, `no-catalog`,
+  `complete` ; `sort` : `title` (défaut), `updated`, `issues`. Les valeurs inconnues renvoient
+  `400`.
+- Codes de statut utilisés : `200`, `304` (art), `400` (validation / JSON invalide / filtre
+  invalide), `401` (pas de session NextPVR), `403` (CSRF/origine), `404` (œuvre, artwork, catalog
+  ou endpoint inconnu), `405` (méthode), `409` (catalog déjà présent / illisible), `413` (trop
+  volumineux), `415` (image non reconnue ou illisible), `502` (échec d’URL distante), `503`
+  (dossier shows inaccessible).
+- Exemple de réponse de `POST /api/art` : `ok`, `show`, `message`, `messageKey`,
+  `catalogUpdated`, `warning`, `backup` (nom du dossier ou `null`). `POST /api/art/delete` renvoie
+  `ok`, `show`, `message`, `messageKey`. `POST /api/catalog` renvoie `ok`, `show`, `message`,
+  `messageKey`, `changes` (pour `fix`) et `messageVars` quand le message est pluralisé.
+
+## Limites
+
+- **Intégration non officielle** : NextPVR v7.2 n’expose pas d’API de plugin pour ajouter des pages
+  à son interface web. Le module s’appuie sur le hosting startup d’ASP.NET Core, un patch
+  idempotent de `NextPVRServer.deps.json` et le SkiaSharp 4.153.1 fourni par NextPVR. Une mise à
+  jour majeure de NextPVR peut nécessiter de reconstruire l’image Docker ou de relancer
+  `PortalInstaller`.
+- **Pas d’entrée dans les menus NextPVR** : ouvrez `/artwork-portal/index.html` directement
+  (ajoutez-le à vos favoris).
+- **Contexte admin unique** : toute personne pouvant se connecter à l’interface web de NextPVR
+  peut utiliser le portail ; il n’y a pas de rôles par utilisateur.
+- **Formats** : JPEG, PNG, WebP et GIF uniquement ; HEIC n’est pas pris en charge. Les artworks
+  enregistrés sont toujours en `.jpg`, comme NextPVR l’attend.
+- **Portée de la réparation `catalog.xml`** : les quatre éléments d’artwork et les entrées locales
+  orphelines uniquement ; les autres métadonnées ne sont pas touchées.
+- **Import URL** : le serveur NextPVR peut atteindre des hôtes http/https de son réseau (SSRF) ;
+  acceptable uniquement si l’accès web à NextPVR est réservé à des administrateurs de confiance.
+- **Plateforme** : l’image fournie est Linux `amd64` (héritée de
+  `nextpvr/nextpvr_amd64:stable`).
+- **Aucun service hébergé** : voir [Auto-hébergement uniquement](#auto-hébergement-uniquement).
+
+## Dépannage
+
+- **`/artwork-portal/index.html` renvoie 404 / rien dans les journaux** : le module n’est pas
+  chargé. Vérifiez que `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES` contient `NextPVR.ArtworkPortal` dans
+  l’environnement de NextPVR, que `NextPVR.ArtworkPortal.dll` est à côté de `NextPVRServer.dll` et
+  que `NextPVRServer.deps.json` est patché
+  (`dotnet PortalInstaller.dll patch-deps --check --deps …`). Redémarrez NextPVR après correction.
+  Les lignes `[artwork-portal]` ne s’affichent qu’à la première requête au portail, car le runtime
+  est créé paresseusement.
+- **Mauvais dossiers dans le journal `[artwork-portal]`** : définissez
+  `NEXTPVR_DATADIR_USERDATA` (par exemple `/config/`) et redémarrez. Les œuvres viennent de
+  `<userData>/media/shows` ; les fichiers doivent suivre la nomenclature NextPVR (`.jpg` /
+  `-catalog.xml`).
+- **Boucle de connexion ou retour à la connexion NextPVR** : ouvrez le portail sur le même
+  hôte/port et le même schéma que l’interface web de NextPVR, autorisez le cookie de session
+  NextPVR, et gardez `/login.html` à la racine web de NextPVR (le pont de connexion du portail
+  redirige vers `../login.html`). Si un reverse proxy réécrit chemins ou hôtes, assurez-vous que
+  `/artwork-portal/…` et `/login.html` restent sur la même origine.
+- **`403` sur les écritures** : les appels API directs exigent `X-Portal-Action: 1` (et un `Origin`
+  correspondant au `Host` lorsqu’il est envoyé). Un reverse proxy qui change le `Host` sans changer
+  l’`Origin` provoque ce refus.
+- **`413`** : fichier ou image distante supérieure à `MAX_UPLOAD_MB`.
+- **`415`** : image qui n’est pas JPEG/PNG/WebP/GIF, corrompue, ou décodage JPEG impossible.
+- **Échec d’import URL (`502`)** : le message indique la raison localisée (hôte introuvable,
+  connexion refusée, problème de certificat TLS, statut HTTP distant, trop de redirections,
+  délai dépassé…). Rappelez-vous que c’est le conteneur/le serveur NextPVR qui effectue le
+  téléchargement : DNS, réseau et TLS doivent fonctionner de son côté.
+- **Permission refusée** : l’utilisateur du processus NextPVR doit pouvoir écrire dans son dossier
+  de données utilisateur (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
+- **Images obsolètes dans NextPVR** : utilisez « Vider le cache thumbs » (ou `POST
+  /api/cache/clear`) puis laissez NextPVR recharger l’œuvre.
+- **Port incorrect dans Docker Compose** : mappez le port configuré dans NextPVR (`WebServer/Port`,
+  8866 par défaut) ; le portail n’a pas de port séparé.
+
+## Développement
+
+```sh
+./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
+./scripts/test.sh           # lance la suite de tests (33 tests, sans framework externe)
+docker build -t nextpvr-artwork-portal:2.0.0 .
+```
+
+Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou
+`DOTNET_BIN=/chemin/vers/dotnet`). La suite de tests fonctionne sans NextPVR ni Docker et couvre la
+résolution et les replis de configuration, la lecture/édition de `catalog.xml`, la
+détection/dimensions/conversion/miniatures d’images (SkiaSharp), le scan/filtre/tri/pagination/
+détail/sert des artworks/vidage du cache de la bibliothèque, les mutations (upload, conversion,
+mise à jour des catalog, sauvegardes, import URL avec redirections et correspondance des raisons
+réseau, suppression, actions catalog, élagage des sauvegardes), le middleware (enregistrement du
+hosting startup, startup filter, redirections et pont de connexion, ressources statiques et CSP,
+authentification, CSRF/Origin, méthodes, lectures, écritures et limites, choix de langue) et
+l’installateur (idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est
+également validée de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures,
+import URL, suppression, actions catalog, sauvegardes et déconnexion).
+
+```text
+src/NextPVR.ArtworkPortal/          module chargé dans NextPVR
+  HostingStartup.cs                 IHostingStartup, startup filter, routeur, auth/CSRF, ressources statiques
+  LibraryService.cs                 scan, recherche/filtres/pagination, envoi artworks/miniatures, vidage du cache
+  MutationsService.cs               upload, import URL, suppression, actions catalog, sauvegardes
+  ImageTools.cs                     détection par signature, dimensions, conversion JPEG, miniatures
+  XmlCatalog.cs                     lecture et édition de catalog.xml
+  PortalConfig.cs                   résolution données/chemins/limites et journal de démarrage
+  I18n.cs / PortalLog.cs            messages serveur FR/EN et journalisation
+  PortalUtil.cs / HttpError.cs      utilitaires et type d’erreur
+  wwwroot/                          interface bilingue embarquée (HTML/CSS/JS, sans build)
+tools/PortalInstaller/              CLI install + patch-deps et patcheur de deps
+tests/NextPVR.ArtworkPortal.Tests/  lanceur de tests et suites de tests
+scripts/                            build-module.sh, test.sh
+Dockerfile / compose.yaml           image NextPVR dérivée et exemple de pile Compose
+```
+
+## Licence
+
+MIT — voir [LICENSE](LICENSE).

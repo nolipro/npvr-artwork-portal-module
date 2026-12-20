@@ -1,0 +1,25 @@
+# Build output
+bin/
+obj/
+dist/
+artifacts/
+TestResults/
+*.trx
+
+# Local runtime data / backups (never commit personal NextPVR data)
+data/
+cache/
+backups/
+artwork-portal-backups/
+*.log
+
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# OS / editor files
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

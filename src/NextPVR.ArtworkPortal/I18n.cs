@@ -1,0 +1,292 @@
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
+
+namespace NextPVR.ArtworkPortal;
+
+/// <summary>
+/// Server-side messages (API errors, mutation messages, logs) in French and English.
+/// The current request language flows through an AsyncLocal, like the original portal.
+/// </summary>
+public static class PortalI18n
+{
+    public const string DefaultLang = "fr";
+
+    private static readonly AsyncLocal<string?> Current = new();
+
+    private static readonly Dictionary<string, Dictionary<string, string>> Messages = new(StringComparer.Ordinal)
+    {
+        ["fr"] = new(StringComparer.Ordinal)
+        {
+            // Logs
+            ["log.bytes"] = "octets",
+            ["log.lastFileDeleted"] = "(dernier fichier supprimé)",
+            ["log.moduleLoaded"] = "Module Artwork Portal v{version} chargé dans NextPVR (catalog 1.2)",
+            ["log.userDataDir"] = "données NextPVR : {dir}",
+            ["log.showsDir"] = "media/shows     : {dir}",
+            ["log.thumbsDir"] = "thumbs          : {dir}",
+            ["log.backupDir"] = "sauvegardes     : {dir}",
+            ["log.cacheDir"] = "cache           : {dir}",
+            ["log.containerShows"] = "containerShows  : {dir}",
+            ["log.nextpvrUrl"] = "lien NextPVR    : {url}",
+
+            // HTTP errors
+            ["http.tooLarge"] = "Contenu trop volumineux",
+            ["http.aborted"] = "Requête interrompue",
+            ["http.invalidJson"] = "JSON invalide",
+            ["http.csrfMissing"] = "Requête refusée (en-tête de protection manquant)",
+            ["http.badOrigin"] = "Origine non autorisée",
+            ["http.authRequired"] = "Authentification requise (session NextPVR)",
+            ["error.internal"] = "Erreur interne du serveur",
+            ["error.unknownEndpoint"] = "Endpoint inconnu",
+            ["error.methodNotAllowed"] = "Méthode non autorisée",
+
+            // Library
+            ["library.showsInaccessible"] = "Dossier media/shows inaccessible ({dir}) : {code}",
+            ["library.unknownFilter"] = "Filtre inconnu",
+            ["library.unknownSort"] = "Tri inconnu",
+            ["library.showNotFound"] = "Œuvre introuvable",
+            ["library.catalogReadError"] = "Lecture impossible",
+            ["library.invalidArtKind"] = "Type d’artwork invalide",
+            ["library.imageNotFound"] = "Image introuvable",
+            ["library.cacheCleared"] = "Cache vidé ({files} fichier{s} supprimé{s})",
+            ["library.cacheEmpty"] = "Cache déjà vide (0 fichier)",
+
+            // Util
+            ["util.catalogEmpty"] = "Fichier vide",
+            ["util.catalogBadTags"] = "Balises <Catalog> manquantes ou fichier tronqué",
+            ["util.catalogNoVersion"] = "<Version> manquante",
+            ["util.convertFailed"] = "Impossible de convertir cette image en JPEG (fichier corrompu ou format non pris en charge)",
+
+            // Mutations
+            ["mut.invalidKind"] = "Type d’artwork invalide",
+            ["mut.fileTooLarge"] = "Fichier trop volumineux (max {mb} Mo)",
+            ["mut.fileEmptyInvalid"] = "Fichier vide ou invalide",
+            ["mut.formatUnrecognized"] = "Format non reconnu. Utilisez JPEG, PNG, WebP ou GIF.",
+            ["mut.jpegUnreadable"] = "Image JPEG illisible ou corrompue",
+            ["mut.catalogUnreadableWarning"] = "Image enregistrée, mais catalog.xml est illisible et n’a pas été modifié.",
+            ["mut.msgReplacedUrl"] = "Image remplacée depuis l’URL",
+            ["mut.msgAddedUrl"] = "Image ajoutée depuis l’URL",
+            ["mut.msgReplaced"] = "Image remplacée",
+            ["mut.msgAdded"] = "Image ajoutée",
+            ["mut.urlMissing"] = "URL manquante",
+            ["mut.urlTooLong"] = "URL trop longue",
+            ["mut.urlInvalid"] = "URL invalide (exemple : https://exemple.com/affiche.jpg)",
+            ["mut.urlProtocol"] = "Seules les URL http:// et https:// sont acceptées",
+            ["mut.downloadFailed"] = "Téléchargement impossible : {reason}",
+            ["mut.redirectNoTarget"] = "Redirection distante sans destination",
+            ["mut.tooManyRedirects"] = "Trop de redirections",
+            ["mut.redirectInvalid"] = "Redirection distante invalide",
+            ["mut.redirectProtocol"] = "Redirection vers un protocole non autorisé",
+            ["mut.remoteStatus"] = "Le serveur distant a répondu {status}",
+            ["mut.remoteTooLarge"] = "Image distante trop volumineuse (max {mb} Mo)",
+            ["mut.downloadInterrupted"] = "Téléchargement interrompu : {reason}",
+            ["mut.downloadedEmpty"] = "Fichier téléchargé vide",
+            ["mut.notImage"] = "L’URL ne pointe pas vers une image reconnue (JPEG, PNG, WebP ou GIF)",
+            ["mut.downloadedTooSmall"] = "Image téléchargée vide ou trop petite",
+            ["mut.noImageToDelete"] = "Aucune image à supprimer pour ce type",
+            ["mut.imageDeleted"] = "Image supprimée (sauvegarde créée)",
+            ["mut.invalidAction"] = "Action invalide",
+            ["mut.noCatalogToDelete"] = "Aucun catalog.xml à supprimer",
+            ["mut.catalogDeleted"] = "catalog.xml supprimé — NextPVR le régénérera",
+            ["mut.catalogExists"] = "Un catalog.xml existe déjà pour cette œuvre",
+            ["mut.catalogCreated"] = "catalog.xml minimal créé",
+            ["mut.noCatalogToFix"] = "Aucun catalog.xml à réparer",
+            ["mut.catalogUnreadable"] = "catalog.xml est illisible. Supprimez-le pour que NextPVR le régénère.",
+            ["mut.catalogFixed"] = "Catalog réparé ({count} modification{s})",
+            ["mut.catalogAlreadyOk"] = "Catalog déjà cohérent",
+
+            // Network reasons
+            ["net.timeout25"] = "délai dépassé (25 s)",
+            ["net.timeout"] = "délai dépassé",
+            ["net.badPort"] = "port non autorisé",
+            ["net.refused"] = "connexion refusée",
+            ["net.notFound"] = "hôte introuvable",
+            ["net.reset"] = "connexion réinitialisée",
+            ["net.dnsTemp"] = "DNS temporairement indisponible",
+            ["net.hostUnreachable"] = "hôte injoignable",
+            ["net.netUnreachable"] = "réseau injoignable",
+            ["net.certExpired"] = "certificat TLS expiré",
+            ["net.certSelfSigned"] = "certificat TLS auto-signé",
+            ["net.certInvalid"] = "certificat TLS invalide",
+            ["net.certAltName"] = "certificat TLS ne correspondant pas à l’hôte",
+            ["net.generic"] = "erreur réseau",
+        },
+        ["en"] = new(StringComparer.Ordinal)
+        {
+            // Logs
+            ["log.bytes"] = "bytes",
+            ["log.lastFileDeleted"] = "(last file deleted)",
+            ["log.moduleLoaded"] = "Artwork Portal module v{version} loaded inside NextPVR (catalog 1.2)",
+            ["log.userDataDir"] = "NextPVR user data: {dir}",
+            ["log.showsDir"] = "media/shows      : {dir}",
+            ["log.thumbsDir"] = "thumbs           : {dir}",
+            ["log.backupDir"] = "backups          : {dir}",
+            ["log.cacheDir"] = "cache            : {dir}",
+            ["log.containerShows"] = "containerShows   : {dir}",
+            ["log.nextpvrUrl"] = "NextPVR link     : {url}",
+
+            // HTTP errors
+            ["http.tooLarge"] = "Request body too large",
+            ["http.aborted"] = "Request aborted",
+            ["http.invalidJson"] = "Invalid JSON",
+            ["http.csrfMissing"] = "Request refused (missing protection header)",
+            ["http.badOrigin"] = "Origin not allowed",
+            ["http.authRequired"] = "Authentication required (NextPVR session)",
+            ["error.internal"] = "Internal server error",
+            ["error.unknownEndpoint"] = "Unknown endpoint",
+            ["error.methodNotAllowed"] = "Method not allowed",
+
+            // Library
+            ["library.showsInaccessible"] = "media/shows folder inaccessible ({dir}): {code}",
+            ["library.unknownFilter"] = "Unknown filter",
+            ["library.unknownSort"] = "Unknown sort",
+            ["library.showNotFound"] = "Show not found",
+            ["library.catalogReadError"] = "Unable to read",
+            ["library.invalidArtKind"] = "Invalid artwork type",
+            ["library.imageNotFound"] = "Image not found",
+            ["library.cacheCleared"] = "Cache cleared ({files} file{s} deleted)",
+            ["library.cacheEmpty"] = "Cache already empty (0 files)",
+
+            // Util
+            ["util.catalogEmpty"] = "Empty file",
+            ["util.catalogBadTags"] = "Missing <Catalog> tags or truncated file",
+            ["util.catalogNoVersion"] = "Missing <Version>",
+            ["util.convertFailed"] = "Unable to convert this image to JPEG (corrupted file or unsupported format)",
+
+            // Mutations
+            ["mut.invalidKind"] = "Invalid artwork type",
+            ["mut.fileTooLarge"] = "File too large (max {mb} MB)",
+            ["mut.fileEmptyInvalid"] = "Empty or invalid file",
+            ["mut.formatUnrecognized"] = "Unrecognized format. Use JPEG, PNG, WebP or GIF.",
+            ["mut.jpegUnreadable"] = "Unreadable or corrupted JPEG image",
+            ["mut.catalogUnreadableWarning"] = "Image saved, but catalog.xml is unreadable and was not modified.",
+            ["mut.msgReplacedUrl"] = "Image replaced from URL",
+            ["mut.msgAddedUrl"] = "Image added from URL",
+            ["mut.msgReplaced"] = "Image replaced",
+            ["mut.msgAdded"] = "Image added",
+            ["mut.urlMissing"] = "Missing URL",
+            ["mut.urlTooLong"] = "URL too long",
+            ["mut.urlInvalid"] = "Invalid URL (example: https://example.com/poster.jpg)",
+            ["mut.urlProtocol"] = "Only http:// and https:// URLs are accepted",
+            ["mut.downloadFailed"] = "Download failed: {reason}",
+            ["mut.redirectNoTarget"] = "Remote redirect without a destination",
+            ["mut.tooManyRedirects"] = "Too many redirects",
+            ["mut.redirectInvalid"] = "Invalid remote redirect",
+            ["mut.redirectProtocol"] = "Redirect to a disallowed protocol",
+            ["mut.remoteStatus"] = "Remote server responded {status}",
+            ["mut.remoteTooLarge"] = "Remote image too large (max {mb} MB)",
+            ["mut.downloadInterrupted"] = "Download interrupted: {reason}",
+            ["mut.downloadedEmpty"] = "Downloaded file is empty",
+            ["mut.notImage"] = "The URL does not point to a recognized image (JPEG, PNG, WebP or GIF)",
+            ["mut.downloadedTooSmall"] = "Downloaded image is empty or too small",
+            ["mut.noImageToDelete"] = "No image to delete for this type",
+            ["mut.imageDeleted"] = "Image deleted (backup created)",
+            ["mut.invalidAction"] = "Invalid action",
+            ["mut.noCatalogToDelete"] = "No catalog.xml to delete",
+            ["mut.catalogDeleted"] = "catalog.xml deleted — NextPVR will regenerate it",
+            ["mut.catalogExists"] = "A catalog.xml already exists for this show",
+            ["mut.catalogCreated"] = "Minimal catalog.xml created",
+            ["mut.noCatalogToFix"] = "No catalog.xml to repair",
+            ["mut.catalogUnreadable"] = "catalog.xml is unreadable. Delete it so NextPVR can regenerate it.",
+            ["mut.catalogFixed"] = "Catalog repaired ({count} change{s})",
+            ["mut.catalogAlreadyOk"] = "Catalog already consistent",
+
+            // Network reasons
+            ["net.timeout25"] = "timed out (25 s)",
+            ["net.timeout"] = "timed out",
+            ["net.badPort"] = "port not allowed",
+            ["net.refused"] = "connection refused",
+            ["net.notFound"] = "host not found",
+            ["net.reset"] = "connection reset",
+            ["net.dnsTemp"] = "DNS temporarily unavailable",
+            ["net.hostUnreachable"] = "host unreachable",
+            ["net.netUnreachable"] = "network unreachable",
+            ["net.certExpired"] = "expired TLS certificate",
+            ["net.certSelfSigned"] = "self-signed TLS certificate",
+            ["net.certInvalid"] = "invalid TLS certificate",
+            ["net.certAltName"] = "TLS certificate does not match host",
+            ["net.generic"] = "network error",
+        },
+    };
+
+    private static readonly Regex VarPattern = new(@"\{(\w+)\}", RegexOptions.Compiled);
+
+    public static string? Normalize(string? raw)
+    {
+        var s = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (s.StartsWith("en", StringComparison.Ordinal)) return "en";
+        if (s.StartsWith("fr", StringComparison.Ordinal)) return "fr";
+        return null;
+    }
+
+    public static string ResolveSystem()
+    {
+        return Normalize(Environment.GetEnvironmentVariable("PORTAL_LANG"))
+            ?? Normalize(Environment.GetEnvironmentVariable("LC_ALL"))
+            ?? Normalize(Environment.GetEnvironmentVariable("LC_MESSAGES"))
+            ?? Normalize(Environment.GetEnvironmentVariable("LANG"))
+            ?? "en";
+    }
+
+    public static string ResolveRequest(HttpContext ctx)
+    {
+        var explicitLang = Normalize(ctx.Request.Headers["X-Portal-Lang"].ToString());
+        if (explicitLang != null) return explicitLang;
+        var accept = ctx.Request.Headers.AcceptLanguage.ToString();
+        if (!string.IsNullOrWhiteSpace(accept))
+        {
+            foreach (var part in accept.Split(','))
+            {
+                var token = part.Split(';')[0].Trim();
+                var lang = Normalize(token);
+                if (lang != null) return lang;
+            }
+        }
+        return DefaultLang;
+    }
+
+    public static string CurrentLang => Current.Value ?? DefaultLang;
+
+    public static IDisposable UseLanguage(string lang)
+    {
+        var prev = Current.Value;
+        Current.Value = Normalize(lang) ?? DefaultLang;
+        return new Scope(prev);
+    }
+
+    private sealed class Scope : IDisposable
+    {
+        private readonly string? _previous;
+        public Scope(string? previous) => _previous = previous;
+        public void Dispose() => Current.Value = _previous;
+    }
+
+    public static string T(string key, IReadOnlyDictionary<string, object?>? vars = null)
+        => Translate(CurrentLang, key, vars);
+
+    public static string Translate(string lang, string key, IReadOnlyDictionary<string, object?>? vars = null)
+    {
+        var table = Messages.TryGetValue(lang, out var l) ? l : Messages["en"];
+        if (!table.TryGetValue(key, out var template))
+        {
+            if (!Messages["en"].TryGetValue(key, out template)
+                && !Messages["fr"].TryGetValue(key, out template))
+            {
+                return key;
+            }
+        }
+        if (vars == null || vars.Count == 0) return template;
+        return VarPattern.Replace(template, m =>
+        {
+            var k = m.Groups[1].Value;
+            return vars.TryGetValue(k, out var value) && value != null ? Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture) ?? m.Value : m.Value;
+        });
+    }
+
+    public static Dictionary<string, object?> Vars(params (string Key, object? Value)[] pairs)
+    {
+        var d = new Dictionary<string, object?>(StringComparer.Ordinal);
+        foreach (var (key, value) in pairs) d[key] = value;
+        return d;
+    }
+}

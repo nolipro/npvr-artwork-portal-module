@@ -1,0 +1,29 @@
+services:
+  nextpvr:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      # args:
+      #   NEXTPVR_IMAGE: nextpvr/nextpvr_amd64:stable
+    image: nextpvr-artwork-portal:2.0.0
+    restart: unless-stopped
+    ports:
+      # NextPVR web server port (configured in NextPVR; 8866 by default).
+      - "8866:8866"
+    environment:
+      # NextPVR user-data directory inside the container. The module stores backups and
+      # thumbnails under it, and reads media/shows from it.
+      NEXTPVR_DATADIR_USERDATA: /config/
+      # Optional module settings (defaults shown in README.md):
+      # MAX_UPLOAD_MB: "25"
+      # BACKUP_KEEP: "80"
+      # NPVR_CONTAINER_SHOWS: /config/media/shows
+      # NPVR_PUBLIC_URL: ../index.html
+      # PORTAL_LANG: en
+    volumes:
+      # Must be your NextPVR config directory (the folder containing media/shows/ and thumbs/).
+      - ./nextpvr-config:/config
+      # Add the rest of your NextPVR setup as needed: recordings, live TV buffer, tuner devices...
+      # - ./recordings:/recordings
+    # devices:
+    #   - /dev/dri:/dev/dri

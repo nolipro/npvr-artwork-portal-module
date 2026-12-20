@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <AssemblyName>NextPVR.ArtworkPortal</AssemblyName>
+    <RootNamespace>NextPVR.ArtworkPortal</RootNamespace>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <InformationalVersion>2.0.0</InformationalVersion>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <EnableDefaultContentItems>false</EnableDefaultContentItems>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <!-- SkiaSharp is shipped by NextPVR itself (/app/SkiaSharp.dll and its native assets).
+         Compile against the same version, but never copy runtime/native assets into the module. -->
+    <PackageReference Include="SkiaSharp" Version="4.153.1">
+      <ExcludeAssets>runtime</ExcludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="wwwroot/index.html" LogicalName="NextPVR.ArtworkPortal.wwwroot.index.html" />
+    <EmbeddedResource Include="wwwroot/style.css" LogicalName="NextPVR.ArtworkPortal.wwwroot.style.css" />
+    <EmbeddedResource Include="wwwroot/favicon.svg" LogicalName="NextPVR.ArtworkPortal.wwwroot.favicon.svg" />
+    <EmbeddedResource Include="wwwroot/i18n.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.i18n.js" />
+    <EmbeddedResource Include="wwwroot/common.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.common.js" />
+    <EmbeddedResource Include="wwwroot/detail.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.detail.js" />
+    <EmbeddedResource Include="wwwroot/app.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.app.js" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="NextPVR.ArtworkPortal.Tests" />
+  </ItemGroup>
+
+</Project>
