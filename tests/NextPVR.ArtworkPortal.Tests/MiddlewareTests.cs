@@ -602,7 +602,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.0.0", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.1.0", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");

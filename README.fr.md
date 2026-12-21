@@ -8,7 +8,15 @@ sans mot de passe supplémentaire.
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.0.0**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.1.0**.
+
+### Nouveautés de la 2.1.0
+
+- **Miniatures corrigées** : les miniatures d’artworks portrait et paysage affichent désormais
+  l’image entière redimensionnée au lieu d’une zone recadrée/zoomée en haut à gauche.
+- **Accès depuis l’interface NextPVR** : une tuile générique **Artwork Portal** apparaît sur la
+  page d’accueil de NextPVR et un lien **Artwork Portal** est ajouté à sa barre de navigation
+  supérieure à l’exécution (aucun fichier de NextPVR n’est modifié sur disque).
 
 ## Auto-hébergement uniquement
 
@@ -27,6 +35,10 @@ d’autre.
 - **Réutilise la session NextPVR** : l’authentification est celle de l’interface web de NextPVR ;
   le portail n’a ni stockage de mot de passe, ni API de connexion/déconnexion propre. Une visite
   non authentifiée passe par la page de connexion de NextPVR puis revient au portail.
+- **Accès dans l’interface NextPVR** : ajoute une tuile générique **Artwork Portal** sur la page
+  d’accueil de NextPVR et un lien **Artwork Portal** avant **Help** dans sa barre de navigation
+  supérieure en transformant les réponses HTML/JS en mémoire — aucun fichier de NextPVR n’est
+  modifié sur disque.
 - **Vue d’ensemble** : scan de `media/shows`, liste des œuvres avec affiche, fanart, paysage et
   bannière, état du `catalog.xml`, artworks manquants et images suspectes (< 2 Ko).
 - **Filtres et recherche** : incomplètes, sans affiche, images suspectes, sans catalog ; recherche
@@ -73,7 +85,9 @@ NextPVR v7.2 n’offre pas d’API officielle de plugin ou d’extension web. Le
 le mécanisme de hosting startup d’ASP.NET Core
 (`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`) et nécessite que
 `NextPVRServer.deps.json` référence son assembly ; l’image Docker et `PortalInstaller` s’occupent
-des deux. Il ne remplace pas NextPVR et ne modifie ni ses pages ni ses assemblies.
+des deux. Il ne remplace pas NextPVR et ne modifie aucun fichier de NextPVR sur disque : la tuile
+et le lien de navigation Artwork Portal sont insérés dans les réponses de la page d’accueil et du
+script d’en-tête en mémoire. Les assemblies de NextPVR ne sont pas modifiées.
 
 ## Démarrage rapide avec Docker Compose
 
@@ -98,13 +112,14 @@ Le `Dockerfile` dérive de l’image officielle NextPVR, copie `NextPVR.ArtworkP
    NextPVR vous redirige vers sa page de connexion habituelle ; une fois connecté, vous arrivez
    sur le portail.
 
-Ajoutez `/artwork-portal/index.html` à vos favoris : le module n’insère pas de lien dans les menus
-de NextPVR.
+Vous pouvez aussi vous connecter à l’interface web de NextPVR et utiliser la tuile
+**Artwork Portal** sur la page d’accueil ou le lien **Artwork Portal** dans la barre de navigation
+supérieure. L’adresse directe (`/artwork-portal/index.html`) reste disponible pour les favoris.
 
 ### Utiliser l’image dans une pile NextPVR existante
 
-Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.0.0 .`), puis faites
-pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.0.0` au lieu de
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.1.0 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.1.0` au lieu de
 `nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
 vos ports et vos périphériques actuels. L’image ajoute seulement
 `/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
@@ -195,7 +210,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   de NextPVR (`docker logs`) :
 
   ```text
-  [artwork-portal] Artwork Portal module v2.0.0 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.1.0 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -391,8 +406,11 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   idempotent de `NextPVRServer.deps.json` et le SkiaSharp 4.153.1 fourni par NextPVR. Une mise à
   jour majeure de NextPVR peut nécessiter de reconstruire l’image Docker ou de relancer
   `PortalInstaller`.
-- **Pas d’entrée dans les menus NextPVR** : ouvrez `/artwork-portal/index.html` directement
-  (ajoutez-le à vos favoris).
+- **Intégration aux menus NextPVR** : ajoutée à l’exécution en repérant des marqueurs de la page
+  d’accueil (`<page_header>`) et du script d’en-tête partagé (`nav-help`) de NextPVR v7.2. Elle ne
+  modifie aucun fichier NextPVR sur disque ; une évolution majeure de l’interface NextPVR peut
+  nécessiter une mise à jour du module, ou vous pouvez ouvrir `/artwork-portal/index.html`
+  directement (ajoutez-le à vos favoris).
 - **Contexte admin unique** : toute personne pouvant se connecter à l’interface web de NextPVR
   peut utiliser le portail ; il n’y a pas de rôles par utilisateur.
 - **Formats** : JPEG, PNG, WebP et GIF uniquement ; HEIC n’est pas pris en charge. Les artworks
@@ -443,26 +461,30 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
-./scripts/test.sh           # lance la suite de tests (33 tests, sans framework externe)
-docker build -t nextpvr-artwork-portal:2.0.0 .
+./scripts/test.sh           # lance la suite de tests (37 tests, sans framework externe)
+docker build -t nextpvr-artwork-portal:2.1.0 .
 ```
 
 Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou
 `DOTNET_BIN=/chemin/vers/dotnet`). La suite de tests fonctionne sans NextPVR ni Docker et couvre la
 résolution et les replis de configuration, la lecture/édition de `catalog.xml`, la
-détection/dimensions/conversion/miniatures d’images (SkiaSharp), le scan/filtre/tri/pagination/
-détail/sert des artworks/vidage du cache de la bibliothèque, les mutations (upload, conversion,
-mise à jour des catalog, sauvegardes, import URL avec redirections et correspondance des raisons
-réseau, suppression, actions catalog, élagage des sauvegardes), le middleware (enregistrement du
-hosting startup, startup filter, redirections et pont de connexion, ressources statiques et CSP,
-authentification, CSRF/Origin, méthodes, lectures, écritures et limites, choix de langue) et
-l’installateur (idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est
-également validée de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures,
-import URL, suppression, actions catalog, sauvegardes et déconnexion).
+détection/dimensions/conversion/miniatures d’images (SkiaSharp, y compris le rendu complet des
+quadrants), le scan/filtre/tri/pagination/détail/sert des artworks/vidage du cache de la
+bibliothèque, les mutations (upload, conversion, mise à jour des catalog, sauvegardes, import URL
+avec redirections et correspondance des raisons réseau, suppression, actions catalog, élagage des
+sauvegardes), le middleware (enregistrement du hosting startup, startup filter, redirections et
+pont de connexion, ressources statiques et CSP, authentification, CSRF/Origin, méthodes,
+lectures, écritures et limites, choix de langue), l’intégration à l’interface NextPVR (tuile
+d’accueil et lien de navigation, idempotence, capture des réponses avec compression et gestion du
+cache conditionnel) et l’installateur
+(idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est également validée
+de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures, import URL,
+suppression, actions catalog, sauvegardes et déconnexion).
 
 ```text
 src/NextPVR.ArtworkPortal/          module chargé dans NextPVR
   HostingStartup.cs                 IHostingStartup, startup filter, routeur, auth/CSRF, ressources statiques
+  NextPvrUi.cs                      injection à l’exécution de la tuile d’accueil et du lien de navigation
   LibraryService.cs                 scan, recherche/filtres/pagination, envoi artworks/miniatures, vidage du cache
   MutationsService.cs               upload, import URL, suppression, actions catalog, sauvegardes
   ImageTools.cs                     détection par signature, dimensions, conversion JPEG, miniatures

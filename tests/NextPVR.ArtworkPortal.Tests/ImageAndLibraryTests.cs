@@ -128,6 +128,27 @@ public static class ImageAndLibraryTests
         Check.Equal(320, thumbDims.Height, "thumbnail height");
         Check.True(ImageTools.DetectImage(File.ReadAllBytes(dst)) is { Jpeg: true }, "thumbnail is jpeg");
 
+        // The whole image must be scaled into the thumbnail, not a cropped top-left corner.
+        var quadrants = TestEnv.PathOf("thumbs-src", "quadrants.jpg");
+        File.WriteAllBytes(quadrants, TestImages.FourQuadrantsJpg());
+        var quadThumb = TestEnv.PathOf("thumbs-src", "quadrants-thumb.jpg");
+        Check.True(ImageTools.CreateThumbnail(quadrants, quadThumb), "quadrant thumbnail created");
+        var quadDims = ImageTools.ImageInfo(quadThumb);
+        Check.Equal(320, quadDims!.Width, "quadrant thumbnail width");
+        Check.Equal(480, quadDims.Height, "quadrant thumbnail height");
+        using (var decoded = SKBitmap.Decode(quadThumb))
+        {
+            Check.True(decoded != null, "decode quadrant thumbnail");
+            var tl = decoded!.GetPixel(80, 120);
+            var tr = decoded.GetPixel(240, 120);
+            var bl = decoded.GetPixel(80, 360);
+            var br = decoded.GetPixel(240, 360);
+            Check.True(tl.Red > 180 && tl.Green < 90 && tl.Blue < 90, $"top-left should be red, got {tl}");
+            Check.True(tr.Blue > 180 && tr.Red < 90 && tr.Green < 90, $"top-right should be blue, got {tr}");
+            Check.True(bl.Green > 90 && bl.Red < 90 && bl.Blue < 90, $"bottom-left should be green, got {bl}");
+            Check.True(br.Red > 180 && br.Green > 180 && br.Blue < 90, $"bottom-right should be yellow, got {br}");
+        }
+
         var small = TestEnv.PathOf("thumbs-src", "small.png");
         File.WriteAllBytes(small, TestImages.Png(60, 40));
         var smallThumb = TestEnv.PathOf("thumbs-src", "small-thumb.jpg");
@@ -413,7 +434,7 @@ public static class ImageAndLibraryTests
         var json = detail.ToJson();
         var jsonText = JsonSerializer.Serialize(json);
         using var doc = JsonDocument.Parse(jsonText);
-        Check.Equal("2.0.0", PortalInfo.Version, "module version");
+        Check.Equal("2.1.0", PortalInfo.Version, "module version");
         Check.Equal("../index.html", doc.RootElement.GetProperty("nextpvrUrl").GetString());
         Check.Equal("/config/media/shows", doc.RootElement.GetProperty("containerShows").GetString());
         Check.Equal("1.2", doc.RootElement.GetProperty("catalog").GetProperty("info").GetProperty("version").GetString());

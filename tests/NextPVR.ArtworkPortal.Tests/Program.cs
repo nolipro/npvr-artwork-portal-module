@@ -10,6 +10,7 @@ public static class Program
         MutationsTests.Register(tests);
         MiddlewareTests.Register(tests);
         InstallerTests.Register(tests);
+        UiIntegrationTests.Register(tests);
         return await TestRunner.RunAsync(tests);
     }
 }

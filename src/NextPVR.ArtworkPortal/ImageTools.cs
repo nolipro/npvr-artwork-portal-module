@@ -123,7 +123,7 @@ public static class ImageTools
                 else
                 {
                     var sampling = new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear);
-                    canvas.DrawBitmap(source, new SKRect(0, 0, dw, dh), new SKRect(0, 0, w, h), sampling, null);
+                    canvas.DrawBitmap(source, new SKRect(0, 0, w, h), new SKRect(0, 0, dw, dh), sampling, null);
                 }
             }
 

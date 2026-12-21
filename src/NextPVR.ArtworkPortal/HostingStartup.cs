@@ -37,6 +37,9 @@ public sealed class PortalStartupFilter : IStartupFilter
     {
         return app =>
         {
+            // Runs before NextPVR's own pipeline and only buffers the home page / header script
+            // responses so a generic Artwork Portal tile and nav link can be added in memory.
+            app.UseNextPvrUiIntegration();
             next(app);
             app.Use(async (ctx, nextMw) =>
             {

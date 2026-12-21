@@ -117,6 +117,28 @@ public static class TestImages
         return bytes;
     }
 
+    /// <summary>Portrait JPEG with four solid quadrants: red/blue on top, green/yellow below.</summary>
+    public static byte[] FourQuadrantsJpg(int width = 400, int height = 600)
+    {
+        using var bitmap = new SKBitmap(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Premul));
+        using var canvas = new SKCanvas(bitmap);
+        var hw = width / 2;
+        var hh = height / 2;
+        using var paint = new SKPaint { Style = SKPaintStyle.Fill };
+        paint.Color = SKColors.Red;
+        canvas.DrawRect(0, 0, hw, hh, paint);
+        paint.Color = SKColors.Blue;
+        canvas.DrawRect(hw, 0, width - hw, hh, paint);
+        paint.Color = SKColors.Green;
+        canvas.DrawRect(0, hh, hw, height - hh, paint);
+        paint.Color = SKColors.Yellow;
+        canvas.DrawRect(hw, hh, width - hw, height - hh, paint);
+        using var image = SKImage.FromBitmap(bitmap);
+        using var data = image.Encode(SKEncodedImageFormat.Jpeg, 95);
+        if (data == null) throw new InvalidOperationException("SkiaSharp could not encode quadrants");
+        return data.ToArray();
+    }
+
     public static byte[] TinyJpg()
     {
         var bytes = Noise(SKEncodedImageFormat.Jpeg, 8, 8, seed: 51, quality: 10);

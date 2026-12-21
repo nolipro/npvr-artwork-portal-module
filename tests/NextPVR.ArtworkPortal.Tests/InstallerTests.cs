@@ -129,7 +129,7 @@ public static class InstallerTests
         Check.Equal(original, File.ReadAllText(deps), "check does not modify file");
 
         var out1 = new StringWriter();
-        var rc1 = Cli.Run(["patch-deps", "--deps", deps, "--version", "2.0.0"], out1, err);
+        var rc1 = Cli.Run(["patch-deps", "--deps", deps, "--version", "2.1.0"], out1, err);
         Check.Equal(0, rc1, "patch rc");
         Check.Contains("Patched", out1.ToString());
         var once = File.ReadAllText(deps);
@@ -171,13 +171,13 @@ public static class InstallerTests
             Environment.SetEnvironmentVariable("ASPNETCORE_HOSTINGSTARTUPASSEMBLIES", "NextPVR.ArtworkPortal");
             var output = new StringWriter();
             var err = new StringWriter();
-            var rc = Cli.Run(["install", "--source", srcDir, "--app-dir", appDir, "--version", "2.0.0"], output, err);
+            var rc = Cli.Run(["install", "--source", srcDir, "--app-dir", appDir, "--version", "2.1.0"], output, err);
             Check.Equal(0, rc, "install rc: " + err);
             Check.True(File.ReadAllBytes(Path.Combine(appDir, "NextPVR.ArtworkPortal.dll")).SequenceEqual(dllBytes), "dll copied");
             var depsText = File.ReadAllText(depsPath);
-            Check.Contains("/2.0.0", depsText);
+            Check.Contains("/2.1.0", depsText);
             using var doc = JsonDocument.Parse(depsText);
-            Check.True(doc.RootElement.GetProperty("libraries").TryGetProperty("NextPVR.ArtworkPortal/2.0.0", out _), "deps patched by install");
+            Check.True(doc.RootElement.GetProperty("libraries").TryGetProperty("NextPVR.ArtworkPortal/2.1.0", out _), "deps patched by install");
             Check.Contains("Installed", output.ToString());
             Check.Contains("includes NextPVR.ArtworkPortal", output.ToString());
             Check.False(output.ToString().Contains("WARNING", StringComparison.Ordinal), "no warning when env is set");

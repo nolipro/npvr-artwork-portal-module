@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Run the module test suite (config, catalog, images, library, mutations, middleware, installer).
+# Run the module test suite (config, catalog, images, library, mutations, middleware, NextPVR UI integration, installer).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
