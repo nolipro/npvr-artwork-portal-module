@@ -8,15 +8,25 @@ sans mot de passe supplémentaire.
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.1.0**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.1.1**.
 
-### Nouveautés de la 2.1.0
+### Nouveautés de la 2.1.1
 
+- **Tuile d’accueil NextPVR corrigée** : les styles de la tuile sont injectés dans le `<head>`
+  (hors de la racine `#app` de Vue, qui supprime les blocs `<style>`), et le SVG de la tuile a des
+  dimensions intrinsèques : l’icône ne s’étend plus en une énorme image bleue plein écran.
+- **Ressources contournant le cache Cloudflare/reverse proxy** : la page injectée référence
+  `components/page-header.js?v=…` et le portail référence CSS/JS versionnés ; le HTML/JS transformé
+  et les ressources statiques du portail envoient aussi `no-store` +
+  `CDN-Cache-Control` / `Cloudflare-CDN-Cache-Control: no-store` pour qu’un cache de bord ou de
+  navigateur obsolète ne masque plus le lien de navigation ni les nouvelles miniatures.
 - **Miniatures corrigées** : les miniatures d’artworks portrait et paysage affichent désormais
   l’image entière redimensionnée au lieu d’une zone recadrée/zoomée en haut à gauche.
 - **Accès depuis l’interface NextPVR** : une tuile générique **Artwork Portal** apparaît sur la
-  page d’accueil de NextPVR et un lien **Artwork Portal** est ajouté à sa barre de navigation
-  supérieure à l’exécution (aucun fichier de NextPVR n’est modifié sur disque).
+  page d’accueil de NextPVR, un lien **Artwork Portal** est ajouté à sa barre de navigation
+  supérieure et une entrée compacte icône/libellé **Artwork Portal** est insérée dans le menu de
+  gauche de la page Settings — le tout à l’exécution (aucun fichier de NextPVR n’est modifié sur
+  disque).
 
 ## Auto-hébergement uniquement
 
@@ -36,9 +46,10 @@ d’autre.
   le portail n’a ni stockage de mot de passe, ni API de connexion/déconnexion propre. Une visite
   non authentifiée passe par la page de connexion de NextPVR puis revient au portail.
 - **Accès dans l’interface NextPVR** : ajoute une tuile générique **Artwork Portal** sur la page
-  d’accueil de NextPVR et un lien **Artwork Portal** avant **Help** dans sa barre de navigation
-  supérieure en transformant les réponses HTML/JS en mémoire — aucun fichier de NextPVR n’est
-  modifié sur disque.
+  d’accueil de NextPVR, un lien **Artwork Portal** avant **Help** dans sa barre de navigation
+  supérieure et une entrée **Artwork Portal** avant **Logout** dans le menu de gauche de Settings
+  en transformant les réponses HTML/JS en mémoire — aucun fichier de NextPVR n’est modifié sur
+  disque.
 - **Vue d’ensemble** : scan de `media/shows`, liste des œuvres avec affiche, fanart, paysage et
   bannière, état du `catalog.xml`, artworks manquants et images suspectes (< 2 Ko).
 - **Filtres et recherche** : incomplètes, sans affiche, images suspectes, sans catalog ; recherche
@@ -118,8 +129,8 @@ supérieure. L’adresse directe (`/artwork-portal/index.html`) reste disponible
 
 ### Utiliser l’image dans une pile NextPVR existante
 
-Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.1.0 .`), puis faites
-pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.1.0` au lieu de
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.1.1 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.1.1` au lieu de
 `nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
 vos ports et vos périphériques actuels. L’image ajoute seulement
 `/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
@@ -210,7 +221,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   de NextPVR (`docker logs`) :
 
   ```text
-  [artwork-portal] Artwork Portal module v2.1.0 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.1.1 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -452,6 +463,12 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   téléchargement : DNS, réseau et TLS doivent fonctionner de son côté.
 - **Permission refusée** : l’utilisateur du processus NextPVR doit pouvoir écrire dans son dossier
   de données utilisateur (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
+- **Tuile/lien absents ou ancienne interface derrière Cloudflare/un CDN** : la version 2.1.1
+  utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si l’ancienne
+  réponse est encore en cache côté edge ou navigateur, purgez le cache de la zone pour l’hôte ou
+  forcez un rechargement complet (Ctrl/Cmd+Shift+R) ; sinon vérifiez que le proxy transmet
+  `/index.html`, `/components/page-header.js` et `/artwork-portal/*` à NextPVR sans remplacer
+  leurs en-têtes de cache.
 - **Images obsolètes dans NextPVR** : utilisez « Vider le cache thumbs » (ou `POST
   /api/cache/clear`) puis laissez NextPVR recharger l’œuvre.
 - **Port incorrect dans Docker Compose** : mappez le port configuré dans NextPVR (`WebServer/Port`,
@@ -461,8 +478,8 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
-./scripts/test.sh           # lance la suite de tests (37 tests, sans framework externe)
-docker build -t nextpvr-artwork-portal:2.1.0 .
+./scripts/test.sh           # lance la suite de tests (38 tests, sans framework externe)
+docker build -t nextpvr-artwork-portal:2.1.1 .
 ```
 
 Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou
@@ -475,8 +492,8 @@ avec redirections et correspondance des raisons réseau, suppression, actions ca
 sauvegardes), le middleware (enregistrement du hosting startup, startup filter, redirections et
 pont de connexion, ressources statiques et CSP, authentification, CSRF/Origin, méthodes,
 lectures, écritures et limites, choix de langue), l’intégration à l’interface NextPVR (tuile
-d’accueil et lien de navigation, idempotence, capture des réponses avec compression et gestion du
-cache conditionnel) et l’installateur
+d’accueil, lien de navigation et entrée du menu de gauche de Settings, idempotence, capture des
+réponses avec compression et gestion du cache conditionnel) et l’installateur
 (idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est également validée
 de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures, import URL,
 suppression, actions catalog, sauvegardes et déconnexion).

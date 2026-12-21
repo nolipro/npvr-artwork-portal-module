@@ -16,11 +16,18 @@ public static class NextPvrUi
 {
     private const string TileAnchor = "<page_header></page_header>";
     private const string TileMarker = "artwork-portal-tile";
+    private const string StyleAnchor = "</head>";
+    private const string PageHeaderScriptTag = "<script src=\"components/page-header.js\"></script>";
     private const string HeaderAnchor = "<li id=\"nav-help\" class=\"nav-item\">";
     private const string HeaderMarker = "id=\"nav-artwork-portal\"";
+    private const string SettingsMarker = "id=\"nav-artwork-portal-settings\"";
+    private const string LogoutMarker = "id=\"logout\"";
+    private const string TileLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
 
-    private const string TileFragment = """
-<style>
+    // Vue compiles #app's innerHTML as its template and drops <style> blocks that live inside
+    // #app, so the tile styles must stay in <head> (outside the Vue root element).
+    private const string StyleFragment = """
+<style id="artwork-portal-tile-style">
   .artwork-portal-tile-wrap { margin: 4px 0 22px; }
   .artwork-portal-tile {
     display: inline-flex; align-items: center; gap: 14px; max-width: 520px; padding: 13px 16px;
@@ -41,10 +48,13 @@ public static class NextPvrUi
   .artwork-portal-tile-text small { margin-top: 3px; color: #93a3c0; font-size: .8rem; }
   .artwork-portal-tile-arrow { margin-left: 6px; color: #93a3c0; font-size: 1.1rem; }
 </style>
+""";
+
+    private static readonly string TileFragment = $$"""
 <div class="artwork-portal-tile-wrap">
-  <a class="artwork-portal-tile" href="artwork-portal/index.html" aria-label="Artwork Portal">
+  <a class="artwork-portal-tile" href="{{TileLink}}" aria-label="Artwork Portal">
     <span class="artwork-portal-tile-logo" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 14l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="M8 21h8"/></svg>
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 14l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="M8 21h8"/></svg>
     </span>
     <span class="artwork-portal-tile-text">
       <strong>Artwork Portal</strong>
@@ -55,9 +65,15 @@ public static class NextPvrUi
 </div>
 """;
 
-    private const string NavItem =
+    private static readonly string NavItem =
         "<li id=\"nav-artwork-portal\" class=\"nav-item\">" +
-        "<a class=\"nav-link\" href=\"artwork-portal/index.html\">Artwork Portal</a></li>";
+        $"<a class=\"nav-link\" href=\"{TileLink}\">Artwork Portal</a></li>";
+
+    private static readonly string SettingsItem =
+        "<li>" +
+        $"<a id=\"nav-artwork-portal-settings\" href=\"{TileLink}\">" +
+        "<i class=\"fa fa-image fa-fw sidebar-icon\"></i>" +
+        "<span class=\"sidebar-label\">Artwork Portal</span></a></li>";
 
     private enum Target
     {
@@ -120,10 +136,7 @@ public static class NextPvrUi
                     output = transformed;
                     ctx.Response.ContentLength = output.Length;
                     ctx.Response.Headers.ContentLength = output.Length;
-                    ctx.Response.Headers.CacheControl = "no-cache";
-                    ctx.Response.Headers.Remove("ETag");
-                    ctx.Response.Headers.Remove("Last-Modified");
-                    ctx.Response.Headers.Remove("Content-Encoding");
+                    ApplyNoCacheHeaders(ctx.Response);
                 }
             }
 
@@ -149,12 +162,44 @@ public static class NextPvrUi
     internal static byte[] TransformHtml(byte[] body)
     {
         var text = Encoding.UTF8.GetString(body);
-        if (text.Contains(TileMarker, StringComparison.Ordinal)) return body;
-        var idx = text.IndexOf(TileAnchor, StringComparison.Ordinal);
-        if (idx < 0) return body;
-        var insertAt = idx + TileAnchor.Length;
-        var updated = text[..insertAt] + "\n" + TileFragment + text[insertAt..];
-        return Encoding.UTF8.GetBytes(updated);
+        var updated = text;
+        var changed = false;
+
+        if (!updated.Contains(TileMarker, StringComparison.Ordinal))
+        {
+            var tileIdx = updated.IndexOf(TileAnchor, StringComparison.Ordinal);
+            if (tileIdx >= 0)
+            {
+                updated = updated.Insert(tileIdx + TileAnchor.Length, "\n" + TileFragment);
+                var headIdx = updated.IndexOf(StyleAnchor, StringComparison.Ordinal);
+                if (headIdx >= 0)
+                    updated = updated.Insert(headIdx, StyleFragment + "\n");
+                changed = true;
+            }
+        }
+
+        if (!updated.Contains(SettingsMarker, StringComparison.Ordinal))
+        {
+            var logoutIdx = updated.IndexOf(LogoutMarker, StringComparison.Ordinal);
+            if (logoutIdx >= 0)
+            {
+                var liIdx = updated.LastIndexOf("<li>", logoutIdx, StringComparison.Ordinal);
+                if (liIdx >= 0)
+                {
+                    updated = updated.Insert(liIdx, SettingsItem + "\n                        ");
+                    changed = true;
+                }
+            }
+        }
+
+        var versionedScript = $"<script src=\"components/page-header.js?v={PortalInfo.Version}\"></script>";
+        if (updated.Contains(PageHeaderScriptTag, StringComparison.Ordinal))
+        {
+            updated = updated.Replace(PageHeaderScriptTag, versionedScript, StringComparison.Ordinal);
+            changed = true;
+        }
+
+        return changed ? Encoding.UTF8.GetBytes(updated) : body;
     }
 
     internal static byte[] TransformPageHeader(byte[] body)
@@ -171,11 +216,25 @@ public static class NextPvrUi
     {
         if (!HttpMethods.IsGet(request.Method)) return Target.None;
         var path = request.Path.Value ?? "";
-        if (path.Equals("/index.html", StringComparison.OrdinalIgnoreCase) || path == "/")
+        if (path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)
+            || path.Equals("/settings.html", StringComparison.OrdinalIgnoreCase)
+            || path == "/")
             return Target.Html;
         if (path.Equals("/components/page-header.js", StringComparison.OrdinalIgnoreCase))
             return Target.PageHeaderJs;
         return Target.None;
+    }
+
+    private static void ApplyNoCacheHeaders(HttpResponse response)
+    {
+        response.Headers.CacheControl = "no-store, no-cache, must-revalidate, max-age=0";
+        response.Headers.Pragma = "no-cache";
+        response.Headers.Expires = "0";
+        response.Headers["CDN-Cache-Control"] = "no-store";
+        response.Headers["Cloudflare-CDN-Cache-Control"] = "no-store";
+        response.Headers.Remove("ETag");
+        response.Headers.Remove("Last-Modified");
+        response.Headers.Remove("Content-Encoding");
     }
 
     private static bool MatchesContentType(Target target, string contentType)

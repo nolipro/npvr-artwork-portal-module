@@ -303,7 +303,9 @@ public static class MiddlewareTests
         var index = await SendAsync(f.Runtime, Ctx("/artwork-portal/index.html"));
         Check.Equal(200, index.Response.StatusCode, "index status");
         Check.Equal("text/html; charset=utf-8", index.Response.ContentType, "index content-type");
-        Check.Equal("no-cache", index.Response.Headers.CacheControl.ToString(), "index cache-control");
+        Check.Contains("no-store", index.Response.Headers.CacheControl.ToString(), "index cache-control");
+        Check.Equal("no-store", index.Response.Headers["CDN-Cache-Control"].ToString(), "index CDN cache-control");
+        Check.Equal("no-store", index.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "index Cloudflare cache-control");
         Check.Equal(ExpectedCsp, index.Response.Headers.ContentSecurityPolicy.ToString(), "index CSP");
         Check.Equal("nosniff", index.Response.Headers["X-Content-Type-Options"].ToString(), "index nosniff");
         Check.Equal("no-referrer", index.Response.Headers["Referrer-Policy"].ToString(), "index referrer-policy");
@@ -311,10 +313,10 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css\"", indexText, "relative css");
-        Check.Contains("src=\"./app.js\"", indexText, "relative app.js");
+        Check.Contains("href=\"./style.css?v=2.1.1\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.1.1\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.1.1\"", indexText, "reconnect link retriggers NextPVR login");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
         var assets = new (string Path, string ContentType)[]
@@ -331,7 +333,8 @@ public static class MiddlewareTests
             var ctx = await SendAsync(f.Runtime, Ctx(path));
             Check.Equal(200, ctx.Response.StatusCode, path + " status");
             Check.Equal(contentType, ctx.Response.ContentType, path + " content-type");
-            Check.Equal("no-cache", ctx.Response.Headers.CacheControl.ToString(), path + " cache-control");
+            Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), path + " cache-control");
+            Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), path + " Cloudflare cache-control");
             Check.Equal("nosniff", ctx.Response.Headers["X-Content-Type-Options"].ToString(), path + " nosniff");
             Check.True(BodyBytes(ctx).Length > 0, path + " body non-empty");
             Check.Equal(0, ctx.Response.Headers.ContentSecurityPolicy.Count, path + " has no CSP header");
@@ -602,7 +605,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.1.0", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.1.1", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");

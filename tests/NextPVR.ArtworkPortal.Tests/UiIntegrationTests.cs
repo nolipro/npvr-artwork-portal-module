@@ -12,6 +12,7 @@ public static class UiIntegrationTests
     public static void Register(List<(string Name, Func<Task> Fn)> tests)
     {
         tests.Add(("ui.tile-transform", TileTransform));
+        tests.Add(("ui.settings-sidebar-transform", SettingsSidebarTransform));
         tests.Add(("ui.page-header-transform", PageHeaderTransform));
         tests.Add(("ui.response-capture-transform", ResponseCaptureTransform));
         tests.Add(("ui.response-capture-compression-cache", ResponseCaptureWithCompressionAndCache));
@@ -19,18 +20,50 @@ public static class UiIntegrationTests
 
     private static Task TileTransform()
     {
-        var html = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div></body></html>");
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>NextPVR</title></head><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var once = NextPvrUi.TransformHtml(html);
         var text = Encoding.UTF8.GetString(once);
         Check.Contains("artwork-portal-tile", text, "tile markup injected");
-        Check.Contains("href=\"artwork-portal/index.html\"", text, "tile link target");
+        Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "\"", text, "tile link target");
         var headerAt = text.IndexOf("<page_header></page_header>", StringComparison.Ordinal);
-        var tileAt = text.IndexOf("artwork-portal-tile-wrap", StringComparison.Ordinal);
+        var tileAt = text.IndexOf("<div class=\"artwork-portal-tile-wrap\">", StringComparison.Ordinal);
         var storageAt = text.IndexOf("<h4>Available Storage</h4>", StringComparison.Ordinal);
         Check.True(headerAt >= 0 && tileAt > headerAt && storageAt > tileAt, "tile placed between header and page content");
 
+        // Vue compiles #app's innerHTML as its template and discards <style> blocks inside #app;
+        // the tile style must live in <head>, and the SVG must have intrinsic dimensions.
+        var appAt = text.IndexOf("<div id=\"app\"", StringComparison.Ordinal);
+        var styleAt = text.IndexOf("id=\"artwork-portal-tile-style\"", StringComparison.Ordinal);
+        var headEndAt = text.IndexOf("</head>", StringComparison.Ordinal);
+        Check.True(styleAt > 0 && styleAt < headEndAt && styleAt < appAt, "tile styles placed in head outside Vue app");
+        Check.Contains("<svg width=\"24\" height=\"24\"", text, "tile SVG has intrinsic size");
+        Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "page-header script cache-busted");
+
         var twice = NextPvrUi.TransformHtml(once);
         Check.True(twice.AsSpan().SequenceEqual(once), "tile transform is idempotent");
+
+        var unrelated = Encoding.UTF8.GetBytes("<html><body>no marker</body></html>");
+        Check.True(NextPvrUi.TransformHtml(unrelated).AsSpan().SequenceEqual(unrelated), "unrelated HTML unchanged");
+        return Task.CompletedTask;
+    }
+
+    private static Task SettingsSidebarTransform()
+    {
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"><nav id=\"sidebar\"><ul class=\"list-unstyled components\"><li><a id=\"showEPG\" href=\"#\"><span class=\"sidebar-label\">Guide</span></a></li><li><a id=\"logout\" href=\"#\"><span class=\"sidebar-label\">Logout</span></a></li></ul></nav></div><script src=\"components/page-header.js\"></script></body></html>");
+        var once = NextPvrUi.TransformHtml(html);
+        var text = Encoding.UTF8.GetString(once);
+        Check.Contains("id=\"nav-artwork-portal-settings\"", text, "settings link injected");
+        Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "\"", text, "settings link target");
+        var linkAt = text.IndexOf("id=\"nav-artwork-portal-settings\"", StringComparison.Ordinal);
+        var logoutAt = text.IndexOf("id=\"logout\"", StringComparison.Ordinal);
+        Check.True(linkAt > 0 && logoutAt > linkAt, "settings link placed before Logout");
+        Check.Contains("fa-fw sidebar-icon", text, "settings link icon");
+        Check.Contains("<span class=\"sidebar-label\">Artwork Portal</span>", text, "settings link label for collapsed rail");
+        Check.False(text.Contains("artwork-portal-tile-wrap", StringComparison.Ordinal), "home tile not injected into settings page");
+        Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "settings script cache-busted");
+
+        var twice = NextPvrUi.TransformHtml(once);
+        Check.True(twice.AsSpan().SequenceEqual(once), "settings transform is idempotent");
 
         var unrelated = Encoding.UTF8.GetBytes("<html><body>no marker</body></html>");
         Check.True(NextPvrUi.TransformHtml(unrelated).AsSpan().SequenceEqual(unrelated), "unrelated HTML unchanged");
@@ -43,7 +76,7 @@ public static class UiIntegrationTests
         var once = NextPvrUi.TransformPageHeader(js);
         var text = Encoding.UTF8.GetString(once);
         Check.Contains("id=\"nav-artwork-portal\"", text, "nav item injected");
-        Check.Contains("href=\"artwork-portal/index.html\"", text, "nav link target");
+        Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "\"", text, "nav link target");
         var navAt = text.IndexOf("nav-artwork-portal", StringComparison.Ordinal);
         var helpAt = text.IndexOf("<li id=\"nav-help\"", StringComparison.Ordinal);
         Check.True(navAt > 0 && helpAt > navAt, "nav item placed before Help");
@@ -87,7 +120,8 @@ public static class UiIntegrationTests
         Check.Equal(200, ctx.Response.StatusCode, "status preserved");
         Check.Contains("artwork-portal-tile", text, "captured HTML transformed");
         Check.Equal(Encoding.UTF8.GetByteCount(text), (int)(ctx.Response.ContentLength ?? -1), "content length updated");
-        Check.Equal("no-cache", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
+        Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
+        Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
 
         // Non-target paths pass through untouched.
         var passthrough = new DefaultHttpContext();
@@ -144,7 +178,8 @@ public static class UiIntegrationTests
         Check.Equal("", ctx.Response.Headers.ContentEncoding.ToString(), "response sent uncompressed");
         Check.Equal("", ctx.Response.Headers.ETag.ToString(), "stale etag removed");
         Check.Contains("artwork-portal-tile", Encoding.UTF8.GetString(original.Memory.ToArray()), "tile injected despite compression/cache headers");
-        Check.Equal("no-cache", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
+        Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
+        Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
     }
 
     private sealed class MemoryBodyFeature : IHttpResponseBodyFeature

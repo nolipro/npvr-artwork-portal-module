@@ -7,15 +7,24 @@ browser — without SSH, a second service, a second port, or another password.
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.1.0**.
+> The web interface is available in **French and English**. Module version: **2.1.1**.
 
-### What's new in 2.1.0
+### What's new in 2.1.1
 
+- **Fixed NextPVR home tile rendering**: the tile styles are injected into the page `<head>`
+  (outside Vue's `#app` root, where Vue drops `<style>` elements) and the tile SVG carries
+  intrinsic dimensions, so the icon no longer expands into a full-page blue placeholder.
+- **Cache-busted assets through Cloudflare/reverse proxies**: the injected page references
+  `components/page-header.js?v=…` and the portal references versioned CSS/JS URLs; transformed
+  HTML/JS and portal static assets also send `no-store` + `CDN-Cache-Control` /
+  `Cloudflare-CDN-Cache-Control: no-store` headers so stale edge/browser caches do not hide the
+  navigation link or new thumbnails.
 - **Fixed thumbnails**: portrait and landscape artwork thumbnails now scale the whole image
   instead of showing a cropped/zoomed top-left region.
-- **NextPVR web UI entry**: a generic **Artwork Portal** tile now appears on NextPVR's home page
-  and an **Artwork Portal** link is added to NextPVR's top navigation bar at runtime (no NextPVR
-  file is modified on disk).
+- **NextPVR web UI entry**: a generic **Artwork Portal** tile now appears on NextPVR's home page,
+  an **Artwork Portal** link is added to NextPVR's top navigation bar, and a compact **Artwork
+  Portal** icon/label entry is inserted in the left sidebar of NextPVR's Settings page — all at
+  runtime (no NextPVR file is modified on disk).
 
 ## Self-hosted only
 
@@ -32,9 +41,10 @@ shortcut/tile to someone else's instance.
 - **Reuses NextPVR's session**: authentication is NextPVR's own web login; the portal has no
   password store and no login/logout API of its own. Unauthenticated page visits go through
   NextPVR's login page and return to the portal.
-- **NextPVR web UI entry**: adds a generic **Artwork Portal** tile to NextPVR's home page and an
-  **Artwork Portal** link before **Help** in its top navigation bar by transforming the HTML/JS
-  responses in memory — no NextPVR file is edited on disk.
+- **NextPVR web UI entry**: adds a generic **Artwork Portal** tile to NextPVR's home page, an
+  **Artwork Portal** link before **Help** in its top navigation bar, and an **Artwork Portal**
+  entry before **Logout** in the Settings left sidebar by transforming the HTML/JS responses in
+  memory — no NextPVR file is edited on disk.
 - **Library overview**: scans `media/shows` and lists every show with its poster, fanart, landscape
   and banner, `catalog.xml` state, missing artwork and suspicious images (< 2 KB).
 - **Filters and search**: incomplete, no poster, suspicious images, no catalog; accent-insensitive
@@ -106,8 +116,8 @@ or the **Artwork Portal** link in the top navigation bar. The direct URL
 
 ### Use the image in an existing NextPVR stack
 
-Build the image once (`docker build -t nextpvr-artwork-portal:2.1.0 .`) and point your existing
-NextPVR service to `image: nextpvr-artwork-portal:2.1.0` instead of `nextpvr/nextpvr_amd64:stable`,
+Build the image once (`docker build -t nextpvr-artwork-portal:2.1.1 .`) and point your existing
+NextPVR service to `image: nextpvr-artwork-portal:2.1.1` instead of `nextpvr/nextpvr_amd64:stable`,
 keeping your existing entrypoint, environment, volumes, ports and devices. The image only adds
 `/app/NextPVR.ArtworkPortal.dll`, updates `/app/NextPVRServer.deps.json` and sets
 `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`.
@@ -192,7 +202,7 @@ switched from the top bar (or the session screen). API messages follow `X-Portal
   (`docker logs`):
 
   ```text
-  [artwork-portal] Artwork Portal module v2.1.0 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.1.1 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -414,6 +424,11 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   its side.
 - **Permission denied**: NextPVR's process user needs write access to its user-data folder
   (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
+- **Missing tile/nav link or old UI behind Cloudflare/a CDN**: version 2.1.1 uses versioned
+  asset URLs and `no-store` CDN headers. If the old response is still cached by the edge or
+  browser, purge the zone cache for the hostname or force a hard reload (Ctrl/Cmd+Shift+R);
+  otherwise check that the proxy forwards `/index.html`, `/components/page-header.js` and
+  `/artwork-portal/*` to NextPVR without replacing their cache headers.
 - **Stale images in NextPVR**: use "Clear thumbnail cache" (or `POST /api/cache/clear`) and let
   NextPVR reload the show.
 - **Port mismatch in Docker Compose**: map the port configured in NextPVR (`WebServer/Port`,
@@ -423,8 +438,8 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 
 ```sh
 ./scripts/build-module.sh   # builds dist/NextPVR.ArtworkPortal.dll (prints SHA-256)
-./scripts/test.sh           # runs the test suite (37 tests, no external test framework)
-docker build -t nextpvr-artwork-portal:2.1.0 .
+./scripts/test.sh           # runs the test suite (38 tests, no external test framework)
+docker build -t nextpvr-artwork-portal:2.1.1 .
 ```
 
 Both scripts need the .NET 10 SDK (`dotnet` on `PATH`, or `DOTNET_BIN=/path/to/dotnet`). The test
@@ -435,8 +450,8 @@ serving/cache clearing, mutations (upload, conversion, catalog updates, backups,
 redirects and network reason mapping, delete, catalog actions, backup pruning), middleware
 (hosting startup registration, startup filter, redirects and login bridge, static assets and CSP,
 auth, CSRF/Origin, methods, reads, writes and limits, language selection), NextPVR UI integration
-(home tile and navigation link transforms, idempotence, response capture with compression and
-conditional-cache handling) and the installer
+(home tile, navigation link and settings sidebar transforms, idempotence, response capture
+with compression and conditional-cache handling) and the installer
 (`patch-deps` idempotency/upgrades, `install` CLI). The Docker image is also validated end-to-end
 against NextPVR 7.2.0 (login flow, uploads, thumbnails, URL import, deletion, catalog actions,
 backups and logout).

@@ -225,7 +225,11 @@ public static class PortalMiddleware
         ctx.Response.StatusCode = StatusCodes.Status200OK;
         ctx.Response.ContentType = asset.ContentType;
         ctx.Response.ContentLength = asset.Body.Length;
-        ctx.Response.Headers.CacheControl = "no-cache";
+        ctx.Response.Headers.CacheControl = "no-store, no-cache, must-revalidate, max-age=0";
+        ctx.Response.Headers.Pragma = "no-cache";
+        ctx.Response.Headers.Expires = "0";
+        ctx.Response.Headers["CDN-Cache-Control"] = "no-store";
+        ctx.Response.Headers["Cloudflare-CDN-Cache-Control"] = "no-store";
         if (asset.IsIndex)
         {
             ctx.Response.Headers.ContentSecurityPolicy = ContentSecurityPolicy;
