@@ -107,7 +107,7 @@ public static class UiIntegrationTests
         var logoutAt = text.IndexOf("id=\"logout\"", StringComparison.Ordinal);
         Check.True(themeAt > 0 && linkAt > themeAt && logoutAt > linkAt, "theme entry placed before Artwork Portal and Logout");
         Check.Contains("fa fa-palette fa-fw sidebar-icon", text, "theme entry icon");
-        Check.Contains("<span class=\"sidebar-label\">Thème</span>", text, "theme entry localized label for collapsed rail");
+        Check.Contains("<span class=\"sidebar-label\" data-ap-en=\"Theme\" data-ap-fr=\"Thème\">Thème</span>", text, "theme entry localized label for collapsed rail");
         Check.Contains("fa-fw sidebar-icon", text, "settings link icon");
         Check.Contains("<span class=\"sidebar-label\">Artwork Portal</span>", text, "settings link label for collapsed rail");
         Check.False(text.Contains("artwork-portal-tile-wrap", StringComparison.Ordinal), "home tile not injected into settings page");
@@ -134,7 +134,12 @@ public static class UiIntegrationTests
         Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"false\"", text, "original button inactive");
         Check.Contains("class=\"btn btn-primary\" data-ap-theme-choice=\"artwork\"", text, "active button uses primary style");
         Check.Contains("id=\"nav-artwork-theme-settings\"", text, "sidebar theme entry injected");
-        Check.Contains("<span class=\"sidebar-label\">Theme</span>", text, "theme sidebar label in English");
+        Check.Contains("<span class=\"sidebar-label\" data-ap-en=\"Theme\" data-ap-fr=\"Thème\">Theme</span>", text, "theme sidebar label in English");
+        Check.Contains("data-ap-en=\"NextPVR interface theme\" data-ap-fr=\"Thème de l’interface NextPVR\"", text, "panel heading carries both languages");
+        Check.Contains("data-ap-error-en=\"Could not save the theme. Please try again.\" data-ap-error-fr=\"Impossible d’enregistrer le thème. Réessayez.\"", text, "panel error carries both languages");
+        Check.Contains("preferredLanguage", text, "theme script follows NextPVR's preferred UI language");
+        Check.Contains("data-ap-en", text, "theme script consumes English labels");
+        Check.Contains("data-ap-fr", text, "theme script consumes French labels");
         Check.Contains("NextPVR interface theme", text, "localized panel heading");
         Check.Contains("NextPVR original", text, "original theme option label");
         Check.Contains("id=\"nextpvr-settings-theme-script\"", text, "panel script injected");
@@ -149,6 +154,7 @@ public static class UiIntegrationTests
             themeChoice: PortalTheme.Original, themeEnvForced: false, lang: "fr"));
         Check.False(original.Contains("nextpvr-theme", StringComparison.Ordinal), "original choice removes theme stylesheet");
         Check.Contains("data-ap-theme=\"original\"", original, "original choice reflected on panel");
+        Check.Contains("data-ap-en=\"NextPVR original\" data-ap-fr=\"NextPVR d’origine\"", original, "original option carries both languages");
         Check.Contains("data-ap-env-forced=\"false\"", original, "user choice is not env forced");
         Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"true\"", original, "original button active");
         Check.Contains("data-ap-theme-choice=\"artwork\" aria-pressed=\"false\"", original, "artwork button inactive");

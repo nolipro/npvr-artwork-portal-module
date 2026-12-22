@@ -51,32 +51,38 @@ public static class NextPvrUi
     private static string BuildThemeSettingsItem(string lang)
     {
         var label = HtmlEscape(PortalI18n.Translate(lang, "theme.menuLabel"));
+        var en = HtmlEscape(PortalI18n.Translate("en", "theme.menuLabel"));
+        var fr = HtmlEscape(PortalI18n.Translate("fr", "theme.menuLabel"));
         return "<li>" +
             "<a id=\"nav-artwork-theme-settings\" href=\"#\">" +
             "<i class=\"fa fa-palette fa-fw sidebar-icon\"></i>" +
-            $"<span class=\"sidebar-label\">{label}</span></a></li>";
+            $"<span class=\"sidebar-label\" data-ap-en=\"{en}\" data-ap-fr=\"{fr}\">{label}</span></a></li>";
     }
 
     private static string BuildThemePanel(string chosen, bool envForced, string lang)
     {
         string T(string key) => HtmlEscape(PortalI18n.Translate(lang, key));
+        // Both languages are embedded so the client script can follow NextPVR's own UI language
+        // (localStorage.preferredLanguage), which is chosen in the browser and unknown server-side.
+        string A(string key) =>
+            $"data-ap-en=\"{HtmlEscape(PortalI18n.Translate("en", key))}\" data-ap-fr=\"{HtmlEscape(PortalI18n.Translate("fr", key))}\"";
         var artworkActive = chosen == PortalTheme.Artwork;
         var disabled = envForced ? " disabled" : "";
         var forcedNotice = envForced
-            ? $"    <p class=\"text-warning mt-3 mb-0\">{T("theme.envForced")}</p>\n"
+            ? $"    <p class=\"text-warning mt-3 mb-0\" {A("theme.envForced")}>{T("theme.envForced")}</p>\n"
             : "";
         return $$"""
-<div id="contentArtworkTheme" class="content" style="display: none" data-ap-theme="{{chosen}}" data-ap-env-forced="{{(envForced ? "true" : "false")}}" data-ap-error="{{T("theme.saveError")}}">
-    <h5>{{T("theme.heading")}}</h5>
-    <p class="text-secondary">{{T("theme.description")}}</p>
+<div id="contentArtworkTheme" class="content" style="display: none" data-ap-theme="{{chosen}}" data-ap-env-forced="{{(envForced ? "true" : "false")}}" data-ap-error="{{T("theme.saveError")}}" data-ap-error-en="{{HtmlEscape(PortalI18n.Translate("en", "theme.saveError"))}}" data-ap-error-fr="{{HtmlEscape(PortalI18n.Translate("fr", "theme.saveError"))}}">
+    <h5 {{A("theme.heading")}}>{{T("theme.heading")}}</h5>
+    <p class="text-secondary" {{A("theme.description")}}>{{T("theme.description")}}</p>
     <div style="display: flex; flex-wrap: wrap; gap: 12px;">
         <button type="button" class="btn {{(artworkActive ? "btn-primary" : "btn-secondary")}}" data-ap-theme-choice="artwork" aria-pressed="{{(artworkActive ? "true" : "false")}}" style="white-space: normal; text-align: left; max-width: 320px;"{{disabled}}>
-            <i class="fa fa-palette fa-fw"></i> <strong>{{T("theme.artworkTitle")}}</strong><br>
-            <small>{{T("theme.artworkDesc")}}</small>
+            <i class="fa fa-palette fa-fw"></i> <strong {{A("theme.artworkTitle")}}>{{T("theme.artworkTitle")}}</strong><br>
+            <small {{A("theme.artworkDesc")}}>{{T("theme.artworkDesc")}}</small>
         </button>
         <button type="button" class="btn {{(!artworkActive ? "btn-primary" : "btn-secondary")}}" data-ap-theme-choice="original" aria-pressed="{{(!artworkActive ? "true" : "false")}}" style="white-space: normal; text-align: left; max-width: 320px;"{{disabled}}>
-            <i class="fa fa-undo fa-fw"></i> <strong>{{T("theme.originalTitle")}}</strong><br>
-            <small>{{T("theme.originalDesc")}}</small>
+            <i class="fa fa-undo fa-fw"></i> <strong {{A("theme.originalTitle")}}>{{T("theme.originalTitle")}}</strong><br>
+            <small {{A("theme.originalDesc")}}>{{T("theme.originalDesc")}}</small>
         </button>
     </div>
 {{forcedNotice}}    <p id="apThemeMessage" class="mt-2 mb-0" role="status"></p>
@@ -90,6 +96,35 @@ public static class NextPvrUi
     var ACTIVE = "btn-primary";
     var IDLE = "btn-secondary";
     function panel() { return document.getElementById("contentArtworkTheme"); }
+    // NextPVR keeps its UI language in localStorage.preferredLanguage: missing or "Default"
+    // means the original English menus. The Theme entry follows that: English menus -> English,
+    // any other menu language -> French, as requested.
+    function uiLang() {
+        try {
+            var preferred = window.localStorage ? window.localStorage.getItem("preferredLanguage") : null;
+            if (preferred == null) return "en";
+            preferred = String(preferred).replace(/^\s+|\s+$/g, "").toLowerCase();
+            return (preferred === "" || preferred === "default" || preferred === "english") ? "en" : "fr";
+        } catch (e) {
+            return null;
+        }
+    }
+    function applyLanguage() {
+        var lang = uiLang();
+        if (!lang) return null;
+        var nodes = document.querySelectorAll("[data-ap-en][data-ap-fr]");
+        for (var i = 0; i < nodes.length; i++) {
+            var value = nodes[i].getAttribute("data-ap-" + lang);
+            if (value != null) nodes[i].textContent = value;
+        }
+        var p = panel();
+        if (p) {
+            p.setAttribute("lang", lang);
+            var err = p.getAttribute("data-ap-error-" + lang);
+            if (err != null) p.setAttribute("data-ap-error", err);
+        }
+        return lang;
+    }
     function applyActive(theme) {
         var p = panel();
         if (!p) return;
@@ -147,6 +182,7 @@ public static class NextPvrUi
         }
         var p = panel();
         if (p) applyActive(p.getAttribute("data-ap-theme") || "artwork");
+        applyLanguage();
         if (window.__apThemeSettingsWired) return;
         window.__apThemeSettingsWired = true;
         if (typeof window.showTab === "function" && !window.showTab.__apThemeWrapped) {
@@ -192,6 +228,8 @@ public static class NextPvrUi
         }
         var p = panel();
         if (p) applyActive(p.getAttribute("data-ap-theme") || "artwork");
+        // Re-apply after NextPVR's translatePage() has run on load.
+        applyLanguage();
     });
 })();
 </script>
