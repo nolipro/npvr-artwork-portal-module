@@ -128,7 +128,8 @@ a:focus {
 .text-danger { color: var(--ap-bad) !important; }
 .text-info { color: var(--ap-info) !important; }
 
-.bg-light {
+/* Keep NextPVR's genre/category colours (genre.css .gc_* classes) intact. */
+.bg-light:not([class*="gc_"]) {
   background-color: var(--ap-panel) !important;
   border-color: var(--ap-line-soft) !important;
 }
@@ -664,17 +665,25 @@ th.sortable:hover {
 .recording-list-item,
 .device-list-item,
 .channel-list-item {
-  background: var(--ap-panel) !important;
   color: var(--ap-text) !important;
   border: 1px solid var(--ap-line-soft);
   border-radius: var(--ap-radius-sm);
 }
 
-.listing-item:hover,
-.small-item:hover,
-.recording-list-item:hover,
-.device-list-item:hover,
-.channel-list-item:hover {
+/* Channel cards can carry a NextPVR genre colour (genre.css .gc_*): let it show. */
+.small-item:not([class*="gc_"]),
+.listing-item:not([class*="gc_"]),
+.recording-list-item:not([class*="gc_"]),
+.device-list-item:not([class*="gc_"]),
+.channel-list-item:not([class*="gc_"]) {
+  background: var(--ap-panel) !important;
+}
+
+.listing-item:not([class*="gc_"]):hover,
+.small-item:not([class*="gc_"]):hover,
+.recording-list-item:not([class*="gc_"]):hover,
+.device-list-item:not([class*="gc_"]):hover,
+.channel-list-item:not([class*="gc_"]):hover {
   background: var(--ap-panel-2) !important;
   border-color: var(--ap-line);
 }
@@ -886,14 +895,17 @@ ul ul a {
 }
 
 .guide-listing {
-  background-color: var(--ap-panel-2) !important;
   color: var(--ap-text) !important;
   border-radius: 5px;
 }
 
-.guide-listing-airing-now {
+/* NextPVR's genre.css adds a .gc_* class per category; only theme listings without one. */
+.guide-listing:not([class*="gc_"]) {
+  background-color: var(--ap-panel-2) !important;
+}
+
+.guide-listing-airing-now:not([class*="gc_"]) {
   background-color: rgba(45, 212, 191, .18) !important;
-  color: #d7fff8 !important;
 }
 
 div .guide-listing-scheduled {

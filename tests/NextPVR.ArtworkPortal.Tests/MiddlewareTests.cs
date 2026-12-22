@@ -313,10 +313,10 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.2.0\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.2.0\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.2.1\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.2.1\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.2.0\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.2.1\"", indexText, "reconnect link retriggers NextPVR login");
         Check.False(indexText.Contains("target=\"_blank\"", StringComparison.Ordinal), "no new-window links in portal page");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
@@ -356,6 +356,13 @@ public static class MiddlewareTests
         Check.Contains(".card-login", themeCss, "theme styles NextPVR login");
         Check.Contains("#sidebar", themeCss, "theme styles NextPVR settings sidebar");
         Check.Contains(".guide-listing", themeCss, "theme styles NextPVR guide");
+        Check.Contains(".guide-listing:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on guide listings");
+        Check.Contains(".guide-listing-airing-now:not([class*=\"gc_\"])", themeCss, "genre colour also wins on airing-now listings");
+        Check.Contains(".bg-light:not([class*=\"gc_\"])", themeCss, "theme bg-light override does not clobber genre colours");
+        Check.Contains(".channel-list-item:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on channel cards");
+        Check.False(themeCss.Contains(".guide-listing {\n  background-color", StringComparison.Ordinal), "no unconditional guide-listing background");
+        Check.False(themeCss.Contains(".guide-listing-airing-now {\n  background-color", StringComparison.Ordinal), "no unconditional airing-now background");
+        Check.False(themeCss.Contains(".bg-light {\n  background-color", StringComparison.Ordinal), "no unconditional bg-light background");
         Check.False(themeCss.Contains("@import", StringComparison.OrdinalIgnoreCase), "theme has no imports");
         Check.False(themeCss.Contains("url(http", StringComparison.OrdinalIgnoreCase), "theme has no remote assets");
         Check.False(themeCss.Contains("artwork-portal/", StringComparison.OrdinalIgnoreCase), "theme does not target portal pages");
@@ -619,7 +626,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.2.0", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.2.1", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");

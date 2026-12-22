@@ -16,7 +16,7 @@ public static class DepsPatcher
     public const string ModuleName = "NextPVR.ArtworkPortal";
     public const string ModuleDll = ModuleName + ".dll";
     public const string ServerName = "NextPVRServer";
-    public const string DefaultVersion = "2.2.0";
+    public const string DefaultVersion = "2.2.1";
 
     private static readonly Regex VersionPattern = new(@"^[0-9A-Za-z][0-9A-Za-z.+-]*$", RegexOptions.Compiled);
     private static readonly JsonSerializerOptions WriteOptions = new()
