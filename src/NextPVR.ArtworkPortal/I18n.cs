@@ -28,6 +28,8 @@ public static class PortalI18n
             ["log.cacheDir"] = "cache           : {dir}",
             ["log.containerShows"] = "containerShows  : {dir}",
             ["log.nextpvrUrl"] = "lien NextPVR    : {url}",
+            ["log.themeEnabled"] = "thème NextPVR  : activé (palette Artwork Portal)",
+            ["log.themeDisabled"] = "thème NextPVR  : désactivé (thème d’origine)",
 
             // HTTP errors
             ["http.tooLarge"] = "Contenu trop volumineux",
@@ -124,6 +126,8 @@ public static class PortalI18n
             ["log.cacheDir"] = "cache            : {dir}",
             ["log.containerShows"] = "containerShows   : {dir}",
             ["log.nextpvrUrl"] = "NextPVR link     : {url}",
+            ["log.themeEnabled"] = "NextPVR theme    : enabled (Artwork Portal palette)",
+            ["log.themeDisabled"] = "NextPVR theme    : disabled (original theme)",
 
             // HTTP errors
             ["http.tooLarge"] = "Request body too large",

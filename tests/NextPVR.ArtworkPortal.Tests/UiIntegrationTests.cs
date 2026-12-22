@@ -12,9 +12,12 @@ public static class UiIntegrationTests
     public static void Register(List<(string Name, Func<Task> Fn)> tests)
     {
         tests.Add(("ui.index-transform", IndexTransform));
+        tests.Add(("ui.theme-injection", ThemeInjection));
+        tests.Add(("ui.theme-disabled", ThemeDisabled));
         tests.Add(("ui.settings-sidebar-transform", SettingsSidebarTransform));
         tests.Add(("ui.page-header-transform", PageHeaderTransform));
         tests.Add(("ui.response-capture-transform", ResponseCaptureTransform));
+        tests.Add(("ui.response-capture-theme-disabled", ResponseCaptureThemeDisabled));
         tests.Add(("ui.response-capture-compression-cache", ResponseCaptureWithCompressionAndCache));
     }
 
@@ -25,6 +28,8 @@ public static class UiIntegrationTests
         var text = Encoding.UTF8.GetString(once);
         Check.False(text.Contains("artwork-portal-tile", StringComparison.Ordinal), "no home-page tile injected");
         Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "page-header script cache-busted");
+        Check.Contains(ThemeLink, text, "theme link injected");
+        Check.True(text.IndexOf(ThemeLink, StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal), "theme link placed in head");
 
         var twice = NextPvrUi.TransformHtml(once);
         Check.True(twice.AsSpan().SequenceEqual(once), "index transform is idempotent");
@@ -32,6 +37,59 @@ public static class UiIntegrationTests
         var unrelated = Encoding.UTF8.GetBytes("<html><body>no marker</body></html>");
         Check.True(NextPvrUi.TransformHtml(unrelated).AsSpan().SequenceEqual(unrelated), "unrelated HTML unchanged");
         return Task.CompletedTask;
+    }
+
+    private static string ThemeLink =>
+        "<link id=\"nextpvr-theme\" rel=\"stylesheet\" href=\"artwork-portal/theme-nextpvr.css?v=" + PortalInfo.Version + "\">";
+
+    private static Task ThemeInjection()
+    {
+        // Every root-level page with a head gets the theme link, whatever its name.
+        var page = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>TV Guide</title></head><body><div id=\"app\"></div></body></html>");
+        var once = NextPvrUi.TransformHtml(page);
+        var text = Encoding.UTF8.GetString(once);
+        Check.Equal(1, CountOccurrences(text, ThemeLink), "theme link injected once");
+        Check.True(text.IndexOf(ThemeLink, StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal), "theme link placed before </head>");
+        Check.True(NextPvrUi.TransformHtml(once).AsSpan().SequenceEqual(once), "theme injection is idempotent");
+
+        // Case-insensitive head closing tag and BOM-bearing pages still work.
+        var upper = Encoding.UTF8.GetBytes("\uFEFF<html><head></HEAD><body></body></html>");
+        var upperText = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(upper));
+        Check.Contains(ThemeLink, upperText, "theme link injected before uppercase </HEAD>");
+
+        // Pages without a head are left untouched rather than corrupted.
+        var noHead = Encoding.UTF8.GetBytes("<html><body><page_header></page_header></body></html>");
+        Check.True(NextPvrUi.TransformHtml(noHead).AsSpan().SequenceEqual(noHead), "page without head unchanged");
+        return Task.CompletedTask;
+    }
+
+    private static Task ThemeDisabled()
+    {
+        var page = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>TV Guide</title></head><body><div id=\"app\"></div><script src=\"components/page-header.js\"></script></body></html>");
+        var text = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(page, themeEnabled: false));
+        Check.False(text.Contains("nextpvr-theme", StringComparison.Ordinal), "no theme link when disabled");
+        Check.False(text.Contains("theme-nextpvr.css", StringComparison.Ordinal), "no theme stylesheet when disabled");
+        Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "header script still cache-busted when disabled");
+
+        // Sidebar and script transforms keep working with the theme off.
+        var settings = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><ul><li><a id=\"logout\" href=\"#\">Logout</a></li></ul><script src=\"components/page-header.js\"></script></body></html>");
+        var settingsText = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(settings, themeEnabled: false));
+        Check.Contains("id=\"nav-artwork-portal-settings\"", settingsText, "sidebar link still injected when theme disabled");
+        Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", settingsText, "script still versioned when theme disabled");
+        Check.False(settingsText.Contains("nextpvr-theme", StringComparison.Ordinal), "settings page has no theme link when disabled");
+        return Task.CompletedTask;
+    }
+
+    private static int CountOccurrences(string text, string needle)
+    {
+        var count = 0;
+        var idx = 0;
+        while ((idx = text.IndexOf(needle, idx, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            idx += needle.Length;
+        }
+        return count;
     }
 
     private static Task SettingsSidebarTransform()
@@ -78,7 +136,7 @@ public static class UiIntegrationTests
 
     private static async Task ResponseCaptureTransform()
     {
-        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\"><page_header></page_header><h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>NextPVR</title></head><body><div id=\"app\"><page_header></page_header><h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var file = TestEnv.PathOf("ui-index.html");
         File.WriteAllBytes(file, content);
 
@@ -95,35 +153,83 @@ public static class UiIntegrationTests
         });
         var pipeline = app.Build();
 
-        var ctx = new DefaultHttpContext();
-        ctx.Request.Method = "GET";
-        ctx.Request.Path = "/index.html";
-        var original = new MemoryBodyFeature();
-        ctx.Features.Set<IHttpResponseBodyFeature>(original);
-        ctx.RequestServices = sp;
-        await pipeline(ctx);
+        async Task<(DefaultHttpContext Ctx, MemoryBodyFeature Body)> RunAsync(string path, string method = "GET")
+        {
+            var request = new DefaultHttpContext();
+            request.Request.Method = method;
+            request.Request.Path = path;
+            var body = new MemoryBodyFeature();
+            request.Features.Set<IHttpResponseBodyFeature>(body);
+            request.RequestServices = sp;
+            await pipeline(request);
+            return (request, body);
+        }
 
+        var (ctx, original) = await RunAsync("/index.html");
         var text = Encoding.UTF8.GetString(original.Memory.ToArray());
         Check.Equal(200, ctx.Response.StatusCode, "status preserved");
         Check.Contains("components/page-header.js?v=" + PortalInfo.Version, text, "captured HTML transformed");
+        Check.Contains(ThemeLink, text, "theme link injected into captured HTML");
         Check.Equal(Encoding.UTF8.GetByteCount(text), (int)(ctx.Response.ContentLength ?? -1), "content length updated");
         Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
         Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
 
-        // Non-target paths pass through untouched.
-        var passthrough = new DefaultHttpContext();
-        passthrough.Request.Method = "GET";
-        passthrough.Request.Path = "/other.html";
-        var other = new MemoryBodyFeature();
-        passthrough.Features.Set<IHttpResponseBodyFeature>(other);
-        passthrough.RequestServices = sp;
-        await pipeline(passthrough);
-        Check.True(other.Memory.ToArray().AsSpan().SequenceEqual(content), "other path response passed through untouched");
+        // Any other root-level NextPVR page is captured and themed too (e.g. TV Guide).
+        var (guideCtx, guideBody) = await RunAsync("/guide.html");
+        var guideText = Encoding.UTF8.GetString(guideBody.Memory.ToArray());
+        Check.Contains(ThemeLink, guideText, "theme link injected into guide page");
+        Check.Contains("no-store", guideCtx.Response.Headers.CacheControl.ToString(), "guide page cache-control set");
+
+        // Non-target paths pass through untouched: portal pages, nested pages, non-HTML, non-GET.
+        foreach (var (path, method) in new[]
+                 {
+                     ("/artwork-portal/index.html", "GET"),
+                     ("/nested/page.html", "GET"),
+                     ("/guide.css", "GET"),
+                     ("/index.html", "HEAD"),
+                 })
+        {
+            var (_, body) = await RunAsync(path, method);
+            Check.True(body.Memory.ToArray().AsSpan().SequenceEqual(content), $"{method} {path} passed through untouched");
+        }
+    }
+
+    private static async Task ResponseCaptureThemeDisabled()
+    {
+        var config = TestConfig.Make(TestEnv.Root, new Dictionary<string, string?> { ["NPVR_THEME"] = "off" });
+        Check.False(config.ThemeEnabled, "NPVR_THEME=off disables the theme in config");
+        var runtime = new PortalRuntime(config);
+        var sp = new ServiceCollection().AddSingleton(runtime).BuildServiceProvider();
+
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><ul><li><a id=\"logout\" href=\"#\">Logout</a></li></ul><script src=\"components/page-header.js\"></script></body></html>");
+        var app = new ApplicationBuilder(sp);
+        app.UseNextPvrUiIntegration();
+        app.Run(async ctx =>
+        {
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "text/html; charset=utf-8";
+            await ctx.Response.Body.WriteAsync(content, ctx.RequestAborted);
+        });
+        var pipeline = app.Build();
+
+        var ctx = new DefaultHttpContext { RequestServices = sp };
+        ctx.Request.Method = "GET";
+        ctx.Request.Path = "/settings.html";
+        var original = new MemoryBodyFeature();
+        ctx.Features.Set<IHttpResponseBodyFeature>(original);
+        await pipeline(ctx);
+
+        var text = Encoding.UTF8.GetString(original.Memory.ToArray());
+        Check.False(text.Contains("nextpvr-theme", StringComparison.Ordinal), "no theme link when NPVR_THEME=off");
+        Check.False(text.Contains("theme-nextpvr.css", StringComparison.Ordinal), "no theme stylesheet when NPVR_THEME=off");
+        Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "header script still cache-busted when theme disabled");
+        Check.Contains("id=\"nav-artwork-portal-settings\"", text, "settings sidebar link still injected when theme disabled");
+        Check.Equal(Encoding.UTF8.GetByteCount(text), (int)(ctx.Response.ContentLength ?? -1), "content length updated when theme disabled");
     }
 
     private static async Task ResponseCaptureWithCompressionAndCache()
     {
-        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>NextPVR</title></head><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddOptions();
@@ -164,7 +270,9 @@ public static class UiIntegrationTests
         Check.True(sawStrippedHeaders, "conditional and encoding headers stripped before NextPVR");
         Check.Equal("", ctx.Response.Headers.ContentEncoding.ToString(), "response sent uncompressed");
         Check.Equal("", ctx.Response.Headers.ETag.ToString(), "stale etag removed");
-        Check.Contains("components/page-header.js?v=" + PortalInfo.Version, Encoding.UTF8.GetString(original.Memory.ToArray()), "transform applied despite compression/cache headers");
+        var compressedText = Encoding.UTF8.GetString(original.Memory.ToArray());
+        Check.Contains("components/page-header.js?v=" + PortalInfo.Version, compressedText, "transform applied despite compression/cache headers");
+        Check.Contains(ThemeLink, compressedText, "theme link applied despite compression/cache headers");
         Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
         Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
     }

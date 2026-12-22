@@ -313,16 +313,17 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.1.2\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.1.2\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.2.0\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.2.0\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.1.2\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.2.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.False(indexText.Contains("target=\"_blank\"", StringComparison.Ordinal), "no new-window links in portal page");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
         var assets = new (string Path, string ContentType)[]
         {
             ("/artwork-portal/style.css", "text/css; charset=utf-8"),
+            ("/artwork-portal/theme-nextpvr.css", "text/css; charset=utf-8"),
             ("/artwork-portal/i18n.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/common.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/detail.js", "application/javascript; charset=utf-8"),
@@ -347,6 +348,17 @@ public static class MiddlewareTests
                 Check.False(text.Contains("fetch('/api", StringComparison.Ordinal), path + " has no absolute fetch");
             }
         }
+
+        // Theme stylesheet carries the Artwork Portal palette and stays self-contained.
+        var themeCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/theme-nextpvr.css")));
+        Check.Contains("--ap-accent: #f5a524", themeCss, "theme amber accent");
+        Check.Contains("--ap-bg: #0a0f1a", themeCss, "theme navy background");
+        Check.Contains(".card-login", themeCss, "theme styles NextPVR login");
+        Check.Contains("#sidebar", themeCss, "theme styles NextPVR settings sidebar");
+        Check.Contains(".guide-listing", themeCss, "theme styles NextPVR guide");
+        Check.False(themeCss.Contains("@import", StringComparison.OrdinalIgnoreCase), "theme has no imports");
+        Check.False(themeCss.Contains("url(http", StringComparison.OrdinalIgnoreCase), "theme has no remote assets");
+        Check.False(themeCss.Contains("artwork-portal/", StringComparison.OrdinalIgnoreCase), "theme does not target portal pages");
 
         // app.js uses relative API endpoints + NextPVR's own logout service + no local password login.
         var appJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js")));
@@ -607,7 +619,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.1.2", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.2.0", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");

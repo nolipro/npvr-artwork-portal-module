@@ -37,8 +37,8 @@ public sealed class PortalStartupFilter : IStartupFilter
     {
         return app =>
         {
-            // Runs before NextPVR's own pipeline and only buffers the home page / header script
-            // responses so a generic Artwork Portal tile and nav link can be added in memory.
+            // Runs before NextPVR's own pipeline and buffers root HTML pages and the header
+            // script so the Artwork Portal theme/nav link/sidebar entry can be injected in memory.
             app.UseNextPvrUiIntegration();
             next(app);
             app.Use(async (ctx, nextMw) =>
@@ -99,6 +99,7 @@ public sealed class PortalRuntime
         Add(assets, "detail.js", "application/javascript; charset=utf-8");
         Add(assets, "app.js", "application/javascript; charset=utf-8");
         Add(assets, "style.css", "text/css; charset=utf-8");
+        Add(assets, "theme-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "favicon.svg", "image/svg+xml");
         return assets;
     }

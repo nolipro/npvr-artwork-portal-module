@@ -7,19 +7,20 @@ browser — without SSH, a second service, a second port, or another password.
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.1.2**.
+> The web interface is available in **French and English**. Module version: **2.2.0**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
 
-### What's new in 2.1.2
+### What's new in 2.2.0
 
-- **NextPVR home-page tile removed**: the module no longer injects a tile into NextPVR's home
-  page. The **Artwork Portal** link in the top navigation bar and the entry in the Settings left
-  sidebar remain available.
-- **Links open in the same window**: the "Open NextPVR" button and the detail-panel link no longer
-  use `target="_blank"`, so navigation stays in the current tab.
-- **Demo media and support**: a screenshot and a short demo video are included in `docs/`, and the
-  project now links to Buy Me a Coffee.
+- **Full Artwork Portal theme for NextPVR**: NextPVR's own web UI (login, home, TV Guide, player,
+  recordings, Settings and its iframe sub-pages) now uses the same navy/amber palette as the
+  portal. The stylesheet is embedded in the module and injected at runtime into NextPVR's HTML
+  pages — no NextPVR file is modified on disk. Portal pages under `/artwork-portal/*` are excluded.
+- **Theme toggle**: the theme is enabled by default. Set `NPVR_THEME=off` (also accepts `none`,
+  `classic`, `false`, `0`) to restore NextPVR's original Cyborg theme while keeping the Artwork
+  Portal nav link, Settings sidebar entry and cache-busting intact.
+- **Version bump**: module version is now 2.2.0.
 
 ## Demo
 
@@ -49,6 +50,9 @@ shortcut/tile to someone else's instance.
   navigation bar and an **Artwork Portal** entry before **Logout** in the Settings left sidebar by
   transforming the HTML/JS responses in memory — no NextPVR file is edited on disk. Links open in
   the current window.
+- **Matching NextPVR theme**: injects an embedded stylesheet into every NextPVR HTML page
+  (login, home, guide, recordings, player, Settings and its iframes) so NextPVR shares the
+  portal's palette. Disable it with `NPVR_THEME=off` to get NextPVR's original theme back.
 - **Library overview**: scans `media/shows` and lists every show with its poster, fanart, landscape
   and banner, `catalog.xml` state, missing artwork and suspicious images (< 2 KB).
 - **Filters and search**: incomplete, no poster, suspicious images, no catalog; accent-insensitive
@@ -112,16 +116,18 @@ patches `NextPVRServer.deps.json` and enables the hosting startup.
    ```
 
 4. Open `http://<nextpvr-host>:8866/artwork-portal/index.html`.
-   NextPVR redirects you to its usual login page; once signed in you land on the portal.
+   NextPVR redirects you to its usual login page (already in the Artwork Portal palette); once
+   signed in you land on the portal.
 
 You can also sign in to NextPVR's own web UI and use the **Artwork Portal** link in the top
 navigation bar or the **Artwork Portal** entry in the Settings left sidebar. The direct URL
-(`/artwork-portal/index.html`) remains available for bookmarks.
+(`/artwork-portal/index.html`) remains available for bookmarks. NextPVR's own pages are themed by
+default; set `NPVR_THEME=off` in the environment to restore NextPVR's original theme.
 
 ### Use the image in an existing NextPVR stack
 
-Build the image once (`docker build -t nextpvr-artwork-portal:2.1.2 .`) and point your existing
-NextPVR service to `image: nextpvr-artwork-portal:2.1.2` instead of `nextpvr/nextpvr_amd64:stable`,
+Build the image once (`docker build -t nextpvr-artwork-portal:2.2.0 .`) and point your existing
+NextPVR service to `image: nextpvr-artwork-portal:2.2.0` instead of `nextpvr/nextpvr_amd64:stable`,
 keeping your existing entrypoint, environment, volumes, ports and devices. The image only adds
 `/app/NextPVR.ArtworkPortal.dll`, updates `/app/NextPVRServer.deps.json` and sets
 `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`.
@@ -181,6 +187,7 @@ export ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal
 | `NPVR_CONFIG` | *(auto-detected)* | Fallback user-data directory when `NEXTPVR_DATADIR_USERDATA` is unset and NextPVR cannot be queried. |
 | `NPVR_CONTAINER_SHOWS` | `<userData>/media/shows` | Path prefix written into `catalog.xml` entries (`/config/media/shows` in the official image). |
 | `NPVR_PUBLIC_URL` | `../index.html` | Target of the "Open in NextPVR" button, relative to `/artwork-portal/index.html` or absolute. |
+| `NPVR_THEME` | `portal` (enabled) | Artwork Portal theme for NextPVR's web UI. Set to `off` (also `none`, `classic`, `false`, `0`) to restore NextPVR's original theme; any other value keeps the theme enabled. |
 | `PORTAL_LANG` | system locale (`LC_ALL`/`LC_MESSAGES`/`LANG`), fallback `en` | Language (`fr` or `en`) of the module's log lines. |
 | `MAX_UPLOAD_MB` | `25` | Maximum upload and URL import size in MB. Minimum 1; decimals allowed (e.g. `2.5`). |
 | `BACKUP_KEEP` | `80` | Number of backup folders kept under `artwork-portal-backups/`. Minimum 5. |
@@ -206,7 +213,7 @@ switched from the top bar (or the session screen). API messages follow `X-Portal
   (`docker logs`):
 
   ```text
-  [artwork-portal] Artwork Portal module v2.1.2 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.2.0 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -214,6 +221,7 @@ switched from the top bar (or the session screen). API messages follow `X-Portal
   [artwork-portal] cache            : /config/artwork-portal-cache
   [artwork-portal] containerShows   : /config/media/shows
   [artwork-portal] NextPVR link     : ../index.html
+  [artwork-portal] NextPVR theme    : enabled (Artwork Portal palette)
   ```
 
 ## Artwork guide
@@ -238,6 +246,15 @@ reported separately in `missing` and in the statistics.
   wraps NextPVR's own `Startup.Configure`. NextPVR's pipeline runs first (authentication, session,
   static files, MVC), then the portal middleware is appended and only handles paths under
   `/artwork-portal` and `/artwork-portal/*`. Everything else is unchanged NextPVR behaviour.
+- **Theme and UI injection**: a response-capture middleware registered before NextPVR's pipeline
+  buffers `GET` responses for root-level `.html` pages and `components/page-header.js`, then
+  rewrites them in memory. Every root HTML page (except `/artwork-portal/*`) receives
+  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.2.0">`
+  before `</head>`; `settings.html` receives the sidebar entry; the shared header script receives
+  the nav link and a versioned script URL. The theme stylesheet is embedded in the module and
+  served at `/artwork-portal/theme-nextpvr.css`. Rewritten responses are sent uncompressed with
+  `no-store` headers. `NPVR_THEME=off` skips only the theme link; the nav link, sidebar entry and
+  header-script cache-busting still apply.
 - `/artwork-portal` and `/artwork-portal/` redirect to `/artwork-portal/index.html`.
 - NextPVR redirects unauthenticated `.html` requests to a **relative** `login.html?salt=…`, which
   from `/artwork-portal/index.html` would resolve inside the portal path. The module therefore
@@ -387,9 +404,11 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   The module relies on ASP.NET Core hosting startup, an idempotent `NextPVRServer.deps.json` patch
   and NextPVR's bundled SkiaSharp 4.153.1. A major NextPVR upgrade may require rebuilding the
   Docker image or re-running `PortalInstaller`.
-- **NextPVR menu integration**: added at runtime by matching markers in NextPVR v7.2's shared
-  header script (`nav-help`) and Settings page (`logout`). It does not edit NextPVR files on disk;
-  a major NextPVR UI change may require a module update, or you can open
+- **NextPVR menu and theme integration**: added at runtime by matching markers in NextPVR v7.2's
+  shared header script (`nav-help`) and Settings page (`logout`), and by overriding the selectors
+  used by NextPVR v7.2's own files (Bootstrap 4/Cyborg, `local.css`, `settings.css`, `guide.css`,
+  `player.css`). It does not edit NextPVR files on disk; a major NextPVR UI change may require a
+  module update. You can disable the theme with `NPVR_THEME=off` or open
   `/artwork-portal/index.html` directly (bookmark it).
 - **Single admin context**: anyone who can log in to NextPVR's web interface can use the portal;
   there are no per-user roles.
@@ -428,12 +447,17 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   its side.
 - **Permission denied**: NextPVR's process user needs write access to its user-data folder
   (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
-- **Missing nav link or old UI behind Cloudflare/a CDN**: version 2.1.2 uses versioned
-  asset URLs and `no-store` CDN headers. If the old response is still cached by the edge or
-  browser, purge the zone cache for the hostname or force a hard reload (Ctrl/Cmd+Shift+R);
-  otherwise check that the proxy forwards `/index.html`, `/settings.html`,
-  `/components/page-header.js` and `/artwork-portal/*` to NextPVR without replacing their cache
-  headers.
+- **Missing nav link, old UI or unthemed NextPVR behind Cloudflare/a CDN**: version 2.2.0 uses
+  versioned asset URLs and `no-store` CDN headers. If an old response is still cached by the edge
+  or browser, purge the zone cache for the hostname or force a hard reload (Ctrl/Cmd+Shift+R);
+  otherwise check that the proxy forwards root `.html` pages (login, index, guide, player,
+  settings sub-pages…), `/components/page-header.js` and `/artwork-portal/*` to NextPVR without
+  replacing their cache headers.
+- **NextPVR is unthemed or only partly themed**: hard-reload once and make sure
+  `/artwork-portal/theme-nextpvr.css?v=2.2.0` returns `200` on the same host/port. The theme
+  targets NextPVR v7.2 markup; a future NextPVR UI change may need an updated stylesheet. Set
+  `NPVR_THEME=off` to compare with the original Cyborg theme — only the theme link is skipped,
+  the rest of the module keeps working.
 - **Stale images in NextPVR**: use "Clear thumbnail cache" (or `POST /api/cache/clear`) and let
   NextPVR reload the show.
 - **Port mismatch in Docker Compose**: map the port configured in NextPVR (`WebServer/Port`,
@@ -443,8 +467,8 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 
 ```sh
 ./scripts/build-module.sh   # builds dist/NextPVR.ArtworkPortal.dll (prints SHA-256)
-./scripts/test.sh           # runs the test suite (38 tests, no external test framework)
-docker build -t nextpvr-artwork-portal:2.1.2 .
+./scripts/test.sh           # runs the test suite (41 tests, no external test framework)
+docker build -t nextpvr-artwork-portal:2.2.0 .
 ```
 
 Both scripts need the .NET 10 SDK (`dotnet` on `PATH`, or `DOTNET_BIN=/path/to/dotnet`). The test
@@ -455,8 +479,8 @@ serving/cache clearing, mutations (upload, conversion, catalog updates, backups,
 redirects and network reason mapping, delete, catalog actions, backup pruning), middleware
 (hosting startup registration, startup filter, redirects and login bridge, static assets and CSP,
 auth, CSRF/Origin, methods, reads, writes and limits, language selection), NextPVR UI integration
-(navigation link and settings sidebar transforms, idempotence, response capture with compression
-and conditional-cache handling) and the installer
+(navigation link, settings sidebar and theme link transforms on root HTML pages, theme toggle and
+idempotence, response capture with compression and conditional-cache handling) and the installer
 (`patch-deps` idempotency/upgrades, `install` CLI). The Docker image is also validated end-to-end
 against NextPVR 7.2.0 (login flow, uploads, thumbnails, URL import, deletion, catalog actions,
 backups and logout).
@@ -464,7 +488,7 @@ backups and logout).
 ```text
 src/NextPVR.ArtworkPortal/          module loaded inside NextPVR
   HostingStartup.cs                 IHostingStartup, startup filter, router, auth/CSRF, static assets
-  NextPvrUi.cs                      runtime navigation link and settings sidebar injection
+  NextPvrUi.cs                      runtime navigation link, settings sidebar and theme injection
   LibraryService.cs                 scan, search/filter/pagination, artwork/thumbnail serving, cache clear
   MutationsService.cs               upload, URL import, delete, catalog actions, backups
   ImageTools.cs                     magic-byte detection, dimensions, JPEG conversion, thumbnails
@@ -472,7 +496,7 @@ src/NextPVR.ArtworkPortal/          module loaded inside NextPVR
   PortalConfig.cs                   user-data/paths/limits resolution and startup log
   I18n.cs / PortalLog.cs            server-side FR/EN messages and logging
   PortalUtil.cs / HttpError.cs      helpers and error type
-  wwwroot/                          embedded bilingual UI (HTML/CSS/JS, no build step)
+  wwwroot/                          embedded bilingual UI (HTML/CSS/JS, no build step) and NextPVR theme
 tools/PortalInstaller/              install + patch-deps CLI and deps patcher
 tests/NextPVR.ArtworkPortal.Tests/  test runner and test suites
 scripts/                            build-module.sh, test.sh

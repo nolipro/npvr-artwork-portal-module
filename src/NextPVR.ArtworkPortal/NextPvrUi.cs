@@ -3,14 +3,16 @@ using System.Text;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace NextPVR.ArtworkPortal;
 
 /// <summary>
-/// Adds Artwork Portal links to NextPVR's own web UI without modifying any file on disk: an entry
-/// in the shared top navigation bar and an entry in the Settings page's left sidebar. Responses
-/// for the small static assets are transformed in memory after NextPVR's authentication and
-/// static-file middleware have handled them.
+/// Adds Artwork Portal links and the optional palette theme to NextPVR's own web UI without
+/// modifying any file on disk: an entry in the shared top navigation bar, an entry in the
+/// Settings page's left sidebar, and a stylesheet link in every root HTML page. Responses for
+/// those static assets are transformed in memory after NextPVR's authentication and static-file
+/// middleware have handled them.
 /// </summary>
 public static class NextPvrUi
 {
@@ -19,7 +21,11 @@ public static class NextPvrUi
     private const string HeaderMarker = "id=\"nav-artwork-portal\"";
     private const string SettingsMarker = "id=\"nav-artwork-portal-settings\"";
     private const string LogoutMarker = "id=\"logout\"";
+    private const string ThemeMarker = "id=\"nextpvr-theme\"";
     private const string PortalLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
+    private const string ThemeLink =
+        "<link id=\"nextpvr-theme\" rel=\"stylesheet\" href=\"artwork-portal/theme-nextpvr.css?v=" +
+        PortalInfo.Version + "\">";
 
     private static readonly string NavItem =
         "<li id=\"nav-artwork-portal\" class=\"nav-item\">" +
@@ -38,7 +44,7 @@ public static class NextPvrUi
         PageHeaderJs,
     }
 
-    public static IApplicationBuilder UseNextPvrUiIntegration(this IApplicationBuilder app)
+    public static IApplicationBuilder UseNextPvrUiIntegration(this IApplicationBuilder app, bool? themeEnabled = null)
     {
         return app.Use(async (ctx, next) =>
         {
@@ -49,7 +55,13 @@ public static class NextPvrUi
                 return;
             }
 
-            // Ask NextPVR for the current, uncompressed representation of these two files so
+            // Theme injection follows the runtime configuration (NPVR_THEME). Tests may pass an
+            // explicit override, and a missing runtime falls back to the default (enabled).
+            var injectTheme = themeEnabled
+                ?? ctx.RequestServices?.GetService<PortalRuntime>()?.Config.ThemeEnabled
+                ?? true;
+
+            // Ask NextPVR for the current, uncompressed representation of these files so
             // runtime injection is not bypassed by response compression or conditional caching.
             var requestHeaders = ctx.Request.Headers;
             requestHeaders.Remove("Accept-Encoding");
@@ -85,7 +97,7 @@ public static class NextPvrUi
                 && MatchesContentType(target, contentType))
             {
                 var transformed = target == Target.Html
-                    ? TransformHtml(captured)
+                    ? TransformHtml(captured, injectTheme)
                     : TransformPageHeader(captured);
                 if (!transformed.AsSpan().SequenceEqual(captured))
                 {
@@ -115,11 +127,21 @@ public static class NextPvrUi
         });
     }
 
-    internal static byte[] TransformHtml(byte[] body)
+    internal static byte[] TransformHtml(byte[] body, bool themeEnabled = true)
     {
         var text = Encoding.UTF8.GetString(body);
         var updated = text;
         var changed = false;
+
+        if (themeEnabled && !updated.Contains(ThemeMarker, StringComparison.Ordinal))
+        {
+            var headIdx = updated.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            if (headIdx >= 0)
+            {
+                updated = updated.Insert(headIdx, "    " + ThemeLink + "\n");
+                changed = true;
+            }
+        }
 
         if (!updated.Contains(SettingsMarker, StringComparison.Ordinal))
         {
@@ -159,9 +181,12 @@ public static class NextPvrUi
     {
         if (!HttpMethods.IsGet(request.Method)) return Target.None;
         var path = request.Path.Value ?? "";
-        if (path.Equals("/index.html", StringComparison.OrdinalIgnoreCase)
-            || path.Equals("/settings.html", StringComparison.OrdinalIgnoreCase)
-            || path == "/")
+        // Root-level NextPVR pages only: /artwork-portal/* and asset subfolders are excluded.
+        if (path == "/")
+            return Target.Html;
+        if (path.StartsWith('/')
+            && path.EndsWith(".html", StringComparison.OrdinalIgnoreCase)
+            && path.IndexOf('/', 1) < 0)
             return Target.Html;
         if (path.Equals("/components/page-header.js", StringComparison.OrdinalIgnoreCase))
             return Target.PageHeaderJs;

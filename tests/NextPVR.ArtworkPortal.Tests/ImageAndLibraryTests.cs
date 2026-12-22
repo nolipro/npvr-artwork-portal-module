@@ -434,7 +434,7 @@ public static class ImageAndLibraryTests
         var json = detail.ToJson();
         var jsonText = JsonSerializer.Serialize(json);
         using var doc = JsonDocument.Parse(jsonText);
-        Check.Equal("2.1.2", PortalInfo.Version, "module version");
+        Check.Equal("2.2.0", PortalInfo.Version, "module version");
         Check.Equal("../index.html", doc.RootElement.GetProperty("nextpvrUrl").GetString());
         Check.Equal("/config/media/shows", doc.RootElement.GetProperty("containerShows").GetString());
         Check.Equal("1.2", doc.RootElement.GetProperty("catalog").GetProperty("info").GetProperty("version").GetString());

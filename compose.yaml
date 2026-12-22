@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
       # args:
       #   NEXTPVR_IMAGE: nextpvr/nextpvr_amd64:stable
-    image: nextpvr-artwork-portal:2.1.2
+    image: nextpvr-artwork-portal:2.2.0
     restart: unless-stopped
     ports:
       # NextPVR web server port (configured in NextPVR; 8866 by default).
@@ -19,6 +19,7 @@ services:
       # BACKUP_KEEP: "80"
       # NPVR_CONTAINER_SHOWS: /config/media/shows
       # NPVR_PUBLIC_URL: ../index.html
+      # NPVR_THEME: portal   # set to off to restore NextPVR's original theme
       # PORTAL_LANG: en
     volumes:
       # Must be your NextPVR config directory (the folder containing media/shows/ and thumbs/).

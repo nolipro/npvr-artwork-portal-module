@@ -7,10 +7,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>NextPVR.ArtworkPortal</AssemblyName>
     <RootNamespace>NextPVR.ArtworkPortal</RootNamespace>
-    <Version>2.1.2</Version>
-    <AssemblyVersion>2.1.2.0</AssemblyVersion>
-    <FileVersion>2.1.2.0</FileVersion>
-    <InformationalVersion>2.1.2</InformationalVersion>
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
+    <FileVersion>2.2.0.0</FileVersion>
+    <InformationalVersion>2.2.0</InformationalVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
@@ -28,6 +28,7 @@
   <ItemGroup>
     <EmbeddedResource Include="wwwroot/index.html" LogicalName="NextPVR.ArtworkPortal.wwwroot.index.html" />
     <EmbeddedResource Include="wwwroot/style.css" LogicalName="NextPVR.ArtworkPortal.wwwroot.style.css" />
+    <EmbeddedResource Include="wwwroot/theme-nextpvr.css" LogicalName="NextPVR.ArtworkPortal.wwwroot.theme-nextpvr.css" />
     <EmbeddedResource Include="wwwroot/favicon.svg" LogicalName="NextPVR.ArtworkPortal.wwwroot.favicon.svg" />
     <EmbeddedResource Include="wwwroot/i18n.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.i18n.js" />
     <EmbeddedResource Include="wwwroot/common.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.common.js" />

@@ -5,9 +5,9 @@ namespace NextPVR.ArtworkPortal;
 
 public static class PortalInfo
 {
-    public const string Version = "2.1.2";
+    public const string Version = "2.2.0";
     public const string ModuleAssemblyName = "NextPVR.ArtworkPortal";
-    public const string ModuleDependencyVersion = "2.1.2";
+    public const string ModuleDependencyVersion = "2.2.0";
     public const string BasePath = "/artwork-portal";
 }
 
@@ -24,6 +24,7 @@ public sealed class PortalConfig
     public string NextPvrUrl { get; }
     public long MaxUploadBytes { get; }
     public int BackupKeep { get; }
+    public bool ThemeEnabled { get; }
     public int TinyBytesLimit => TinyBytes;
 
     private PortalConfig(
@@ -35,7 +36,8 @@ public sealed class PortalConfig
         string containerShows,
         string nextPvrUrl,
         long maxUploadBytes,
-        int backupKeep)
+        int backupKeep,
+        bool themeEnabled)
     {
         UserDataDir = userDataDir;
         ShowsDir = showsDir;
@@ -46,6 +48,7 @@ public sealed class PortalConfig
         NextPvrUrl = nextPvrUrl;
         MaxUploadBytes = maxUploadBytes;
         BackupKeep = backupKeep;
+        ThemeEnabled = themeEnabled;
     }
 
     public static PortalConfig Resolve(Func<string, string?>? env = null, bool allowReflection = true)
@@ -82,9 +85,22 @@ public sealed class PortalConfig
             : 80;
         keep = Math.Max(5, keep);
 
+        var themeEnabled = !IsThemeDisabled(env("NPVR_THEME"));
+
         return new PortalConfig(
             userDataDir, showsDir, thumbsDir, backupDir, cacheDir,
-            containerShows, nextPvrUrl, maxUploadBytes, keep);
+            containerShows, nextPvrUrl, maxUploadBytes, keep, themeEnabled);
+    }
+
+    private static bool IsThemeDisabled(string? value)
+    {
+        var v = value?.Trim();
+        if (string.IsNullOrEmpty(v)) return false;
+        return v.Equals("off", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("none", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("classic", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("false", StringComparison.OrdinalIgnoreCase)
+            || v == "0";
     }
 
     public void LogResolved()
@@ -97,6 +113,7 @@ public sealed class PortalConfig
         PortalLog.Info(PortalLog.LogT("log.cacheDir", PortalI18n.Vars(("dir", CacheDir))));
         PortalLog.Info(PortalLog.LogT("log.containerShows", PortalI18n.Vars(("dir", ContainerShows))));
         PortalLog.Info(PortalLog.LogT("log.nextpvrUrl", PortalI18n.Vars(("url", NextPvrUrl))));
+        PortalLog.Info(PortalLog.LogT(ThemeEnabled ? "log.themeEnabled" : "log.themeDisabled"));
     }
 
     private static string ResolveUserDataDirectory(Func<string, string?> env, bool allowReflection)

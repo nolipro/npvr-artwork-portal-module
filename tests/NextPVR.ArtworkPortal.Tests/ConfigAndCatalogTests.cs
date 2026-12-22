@@ -28,6 +28,7 @@ public static class ConfigAndCatalogTests
         Check.Equal("../index.html", c.NextPvrUrl, "NextPvrUrl default");
         Check.Equal(25L * 1024 * 1024, c.MaxUploadBytes, "MaxUploadBytes default");
         Check.Equal(80, c.BackupKeep, "BackupKeep default");
+        Check.True(c.ThemeEnabled, "ThemeEnabled default");
         Check.Equal(2048, PortalConfig.TinyBytes, "TinyBytes");
         return Task.CompletedTask;
     }
@@ -65,6 +66,20 @@ public static class ConfigAndCatalogTests
         var c3 = PortalConfig.Resolve(k => env2.TryGetValue(k, out var v) ? v : null, allowReflection: false);
         Check.Equal(Path.TrimEndingDirectorySeparator(Path.GetFullPath(legacy)), c3.UserDataDir, "NPVR_CONFIG fallback");
         Check.Equal(Path.Combine(c3.UserDataDir, "media", "shows"), c3.ShowsDir, "NPVR_CONFIG showsDir");
+
+        // Theme toggle: enabled by default, disabled by the documented env values.
+        foreach (var enabledValue in new[] { "portal", "on", "artwork", "1", "" })
+        {
+            env2["NPVR_THEME"] = enabledValue;
+            var ct = PortalConfig.Resolve(k => env2.TryGetValue(k, out var v) ? v : null, allowReflection: false);
+            Check.True(ct.ThemeEnabled, $"NPVR_THEME={enabledValue} keeps theme enabled");
+        }
+        foreach (var disabledValue in new[] { "off", "OFF", " none ", "classic", "false", "False", "0" })
+        {
+            env2["NPVR_THEME"] = disabledValue;
+            var ct = PortalConfig.Resolve(k => env2.TryGetValue(k, out var v) ? v : null, allowReflection: false);
+            Check.False(ct.ThemeEnabled, $"NPVR_THEME={disabledValue} disables theme");
+        }
         return Task.CompletedTask;
     }
 
