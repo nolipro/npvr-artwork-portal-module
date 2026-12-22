@@ -153,7 +153,7 @@
         <button class="icon-btn" type="button" data-action="close-drawer" aria-label="${escAttr(t('common.close'))}">✕</button>
       </div>
       <div class="d-actions-row">
-        ${d.nextpvrUrl ? `<a class="btn btn-ghost btn-sm" href="${escAttr(d.nextpvrUrl)}" target="_blank" rel="noopener">${esc(t('detail.openNextpvr'))}</a>` : ''}
+        ${d.nextpvrUrl ? `<a class="btn btn-ghost btn-sm" href="${escAttr(d.nextpvrUrl)}">${esc(t('detail.openNextpvr'))}</a>` : ''}
         <span class="pill pill-muted">${esc(t('detail.maxPill', { mb: Math.round(d.limits.maxUploadBytes / 1048576) }))}</span>
       </div>
       ${bannerHtml(d)}

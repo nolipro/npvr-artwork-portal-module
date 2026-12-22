@@ -7,71 +7,27 @@ using Microsoft.AspNetCore.Http.Features;
 namespace NextPVR.ArtworkPortal;
 
 /// <summary>
-/// Adds a generic Artwork Portal entry to NextPVR's own web UI without modifying any file on
-/// disk: a tile on NextPVR's home page and a link in the shared navigation bar. Responses for
-/// the two small static assets are transformed in memory after NextPVR's authentication and
+/// Adds Artwork Portal links to NextPVR's own web UI without modifying any file on disk: an entry
+/// in the shared top navigation bar and an entry in the Settings page's left sidebar. Responses
+/// for the small static assets are transformed in memory after NextPVR's authentication and
 /// static-file middleware have handled them.
 /// </summary>
 public static class NextPvrUi
 {
-    private const string TileAnchor = "<page_header></page_header>";
-    private const string TileMarker = "artwork-portal-tile";
-    private const string StyleAnchor = "</head>";
     private const string PageHeaderScriptTag = "<script src=\"components/page-header.js\"></script>";
     private const string HeaderAnchor = "<li id=\"nav-help\" class=\"nav-item\">";
     private const string HeaderMarker = "id=\"nav-artwork-portal\"";
     private const string SettingsMarker = "id=\"nav-artwork-portal-settings\"";
     private const string LogoutMarker = "id=\"logout\"";
-    private const string TileLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
-
-    // Vue compiles #app's innerHTML as its template and drops <style> blocks that live inside
-    // #app, so the tile styles must stay in <head> (outside the Vue root element).
-    private const string StyleFragment = """
-<style id="artwork-portal-tile-style">
-  .artwork-portal-tile-wrap { margin: 4px 0 22px; }
-  .artwork-portal-tile {
-    display: inline-flex; align-items: center; gap: 14px; max-width: 520px; padding: 13px 16px;
-    border-radius: 12px; border: 1px solid #2b3b59; color: #e8eefb; text-decoration: none;
-    background: linear-gradient(135deg, #16213a 0%, #101a2d 100%);
-    box-shadow: 0 8px 22px rgba(0, 0, 0, .25); transition: border-color .15s ease, transform .15s ease;
-  }
-  .artwork-portal-tile:hover, .artwork-portal-tile:focus {
-    color: #fff; text-decoration: none; border-color: #f5a524; transform: translateY(-1px);
-  }
-  .artwork-portal-tile-logo {
-    width: 42px; height: 42px; flex: 0 0 42px; border-radius: 10px; display: grid; place-items: center;
-    color: #1b1203; background: linear-gradient(135deg, #ffc45c, #f5a524);
-  }
-  .artwork-portal-tile-logo svg { width: 24px; height: 24px; }
-  .artwork-portal-tile-text { display: flex; flex-direction: column; line-height: 1.25; }
-  .artwork-portal-tile-text strong { font-size: 1rem; }
-  .artwork-portal-tile-text small { margin-top: 3px; color: #93a3c0; font-size: .8rem; }
-  .artwork-portal-tile-arrow { margin-left: 6px; color: #93a3c0; font-size: 1.1rem; }
-</style>
-""";
-
-    private static readonly string TileFragment = $$"""
-<div class="artwork-portal-tile-wrap">
-  <a class="artwork-portal-tile" href="{{TileLink}}" aria-label="Artwork Portal">
-    <span class="artwork-portal-tile-logo" aria-hidden="true">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 14l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="M8 21h8"/></svg>
-    </span>
-    <span class="artwork-portal-tile-text">
-      <strong>Artwork Portal</strong>
-      <small>Posters · Fanarts · Landscapes · Banners</small>
-    </span>
-    <span class="artwork-portal-tile-arrow" aria-hidden="true">→</span>
-  </a>
-</div>
-""";
+    private const string PortalLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
 
     private static readonly string NavItem =
         "<li id=\"nav-artwork-portal\" class=\"nav-item\">" +
-        $"<a class=\"nav-link\" href=\"{TileLink}\">Artwork Portal</a></li>";
+        $"<a class=\"nav-link\" href=\"{PortalLink}\">Artwork Portal</a></li>";
 
     private static readonly string SettingsItem =
         "<li>" +
-        $"<a id=\"nav-artwork-portal-settings\" href=\"{TileLink}\">" +
+        $"<a id=\"nav-artwork-portal-settings\" href=\"{PortalLink}\">" +
         "<i class=\"fa fa-image fa-fw sidebar-icon\"></i>" +
         "<span class=\"sidebar-label\">Artwork Portal</span></a></li>";
 
@@ -164,19 +120,6 @@ public static class NextPvrUi
         var text = Encoding.UTF8.GetString(body);
         var updated = text;
         var changed = false;
-
-        if (!updated.Contains(TileMarker, StringComparison.Ordinal))
-        {
-            var tileIdx = updated.IndexOf(TileAnchor, StringComparison.Ordinal);
-            if (tileIdx >= 0)
-            {
-                updated = updated.Insert(tileIdx + TileAnchor.Length, "\n" + TileFragment);
-                var headIdx = updated.IndexOf(StyleAnchor, StringComparison.Ordinal);
-                if (headIdx >= 0)
-                    updated = updated.Insert(headIdx, StyleFragment + "\n");
-                changed = true;
-            }
-        }
 
         if (!updated.Contains(SettingsMarker, StringComparison.Ordinal))
         {

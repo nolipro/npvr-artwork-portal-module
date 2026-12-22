@@ -313,10 +313,11 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.1.1\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.1.1\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.1.2\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.1.2\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.1.1\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.1.2\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.False(indexText.Contains("target=\"_blank\"", StringComparison.Ordinal), "no new-window links in portal page");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
         var assets = new (string Path, string ContentType)[]
@@ -341,6 +342,7 @@ public static class MiddlewareTests
             if (path.EndsWith(".js", StringComparison.Ordinal))
             {
                 var text = BodyText(ctx);
+                Check.False(text.Contains("target=\"_blank\"", StringComparison.Ordinal), path + " has no new-window links");
                 Check.False(text.Contains("'/api/", StringComparison.Ordinal) || text.Contains("`/api/", StringComparison.Ordinal), path + " has no absolute /api/ calls");
                 Check.False(text.Contains("fetch('/api", StringComparison.Ordinal), path + " has no absolute fetch");
             }
@@ -605,7 +607,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.1.1", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.1.2", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");

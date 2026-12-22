@@ -11,36 +11,23 @@ public static class UiIntegrationTests
 {
     public static void Register(List<(string Name, Func<Task> Fn)> tests)
     {
-        tests.Add(("ui.tile-transform", TileTransform));
+        tests.Add(("ui.index-transform", IndexTransform));
         tests.Add(("ui.settings-sidebar-transform", SettingsSidebarTransform));
         tests.Add(("ui.page-header-transform", PageHeaderTransform));
         tests.Add(("ui.response-capture-transform", ResponseCaptureTransform));
         tests.Add(("ui.response-capture-compression-cache", ResponseCaptureWithCompressionAndCache));
     }
 
-    private static Task TileTransform()
+    private static Task IndexTransform()
     {
         var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>NextPVR</title></head><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var once = NextPvrUi.TransformHtml(html);
         var text = Encoding.UTF8.GetString(once);
-        Check.Contains("artwork-portal-tile", text, "tile markup injected");
-        Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "\"", text, "tile link target");
-        var headerAt = text.IndexOf("<page_header></page_header>", StringComparison.Ordinal);
-        var tileAt = text.IndexOf("<div class=\"artwork-portal-tile-wrap\">", StringComparison.Ordinal);
-        var storageAt = text.IndexOf("<h4>Available Storage</h4>", StringComparison.Ordinal);
-        Check.True(headerAt >= 0 && tileAt > headerAt && storageAt > tileAt, "tile placed between header and page content");
-
-        // Vue compiles #app's innerHTML as its template and discards <style> blocks inside #app;
-        // the tile style must live in <head>, and the SVG must have intrinsic dimensions.
-        var appAt = text.IndexOf("<div id=\"app\"", StringComparison.Ordinal);
-        var styleAt = text.IndexOf("id=\"artwork-portal-tile-style\"", StringComparison.Ordinal);
-        var headEndAt = text.IndexOf("</head>", StringComparison.Ordinal);
-        Check.True(styleAt > 0 && styleAt < headEndAt && styleAt < appAt, "tile styles placed in head outside Vue app");
-        Check.Contains("<svg width=\"24\" height=\"24\"", text, "tile SVG has intrinsic size");
+        Check.False(text.Contains("artwork-portal-tile", StringComparison.Ordinal), "no home-page tile injected");
         Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "page-header script cache-busted");
 
         var twice = NextPvrUi.TransformHtml(once);
-        Check.True(twice.AsSpan().SequenceEqual(once), "tile transform is idempotent");
+        Check.True(twice.AsSpan().SequenceEqual(once), "index transform is idempotent");
 
         var unrelated = Encoding.UTF8.GetBytes("<html><body>no marker</body></html>");
         Check.True(NextPvrUi.TransformHtml(unrelated).AsSpan().SequenceEqual(unrelated), "unrelated HTML unchanged");
@@ -91,7 +78,7 @@ public static class UiIntegrationTests
 
     private static async Task ResponseCaptureTransform()
     {
-        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\"><page_header></page_header><h4>Available Storage</h4></div></body></html>");
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\"><page_header></page_header><h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var file = TestEnv.PathOf("ui-index.html");
         File.WriteAllBytes(file, content);
 
@@ -118,7 +105,7 @@ public static class UiIntegrationTests
 
         var text = Encoding.UTF8.GetString(original.Memory.ToArray());
         Check.Equal(200, ctx.Response.StatusCode, "status preserved");
-        Check.Contains("artwork-portal-tile", text, "captured HTML transformed");
+        Check.Contains("components/page-header.js?v=" + PortalInfo.Version, text, "captured HTML transformed");
         Check.Equal(Encoding.UTF8.GetByteCount(text), (int)(ctx.Response.ContentLength ?? -1), "content length updated");
         Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
         Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
@@ -136,7 +123,7 @@ public static class UiIntegrationTests
 
     private static async Task ResponseCaptureWithCompressionAndCache()
     {
-        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div></body></html>");
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><body><div id=\"app\">\n<page_header></page_header>\n<h4>Available Storage</h4></div><script src=\"components/page-header.js\"></script></body></html>");
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddOptions();
@@ -177,7 +164,7 @@ public static class UiIntegrationTests
         Check.True(sawStrippedHeaders, "conditional and encoding headers stripped before NextPVR");
         Check.Equal("", ctx.Response.Headers.ContentEncoding.ToString(), "response sent uncompressed");
         Check.Equal("", ctx.Response.Headers.ETag.ToString(), "stale etag removed");
-        Check.Contains("artwork-portal-tile", Encoding.UTF8.GetString(original.Memory.ToArray()), "tile injected despite compression/cache headers");
+        Check.Contains("components/page-header.js?v=" + PortalInfo.Version, Encoding.UTF8.GetString(original.Memory.ToArray()), "transform applied despite compression/cache headers");
         Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
         Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
     }

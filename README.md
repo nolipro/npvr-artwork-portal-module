@@ -7,24 +7,26 @@ browser — without SSH, a second service, a second port, or another password.
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.1.1**.
+> The web interface is available in **French and English**. Module version: **2.1.2**.
 
-### What's new in 2.1.1
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
 
-- **Fixed NextPVR home tile rendering**: the tile styles are injected into the page `<head>`
-  (outside Vue's `#app` root, where Vue drops `<style>` elements) and the tile SVG carries
-  intrinsic dimensions, so the icon no longer expands into a full-page blue placeholder.
-- **Cache-busted assets through Cloudflare/reverse proxies**: the injected page references
-  `components/page-header.js?v=…` and the portal references versioned CSS/JS URLs; transformed
-  HTML/JS and portal static assets also send `no-store` + `CDN-Cache-Control` /
-  `Cloudflare-CDN-Cache-Control: no-store` headers so stale edge/browser caches do not hide the
-  navigation link or new thumbnails.
-- **Fixed thumbnails**: portrait and landscape artwork thumbnails now scale the whole image
-  instead of showing a cropped/zoomed top-left region.
-- **NextPVR web UI entry**: a generic **Artwork Portal** tile now appears on NextPVR's home page,
-  an **Artwork Portal** link is added to NextPVR's top navigation bar, and a compact **Artwork
-  Portal** icon/label entry is inserted in the left sidebar of NextPVR's Settings page — all at
-  runtime (no NextPVR file is modified on disk).
+### What's new in 2.1.2
+
+- **NextPVR home-page tile removed**: the module no longer injects a tile into NextPVR's home
+  page. The **Artwork Portal** link in the top navigation bar and the entry in the Settings left
+  sidebar remain available.
+- **Links open in the same window**: the "Open NextPVR" button and the detail-panel link no longer
+  use `target="_blank"`, so navigation stays in the current tab.
+- **Demo media and support**: a screenshot and a short demo video are included in `docs/`, and the
+  project now links to Buy Me a Coffee.
+
+## Demo
+
+[![Artwork Portal screenshot](docs/screenshot.jpg)](docs/screenshot.jpg)
+
+A short demonstration video is available in the repository:
+[docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
 
 ## Self-hosted only
 
@@ -41,10 +43,10 @@ shortcut/tile to someone else's instance.
 - **Reuses NextPVR's session**: authentication is NextPVR's own web login; the portal has no
   password store and no login/logout API of its own. Unauthenticated page visits go through
   NextPVR's login page and return to the portal.
-- **NextPVR web UI entry**: adds a generic **Artwork Portal** tile to NextPVR's home page, an
-  **Artwork Portal** link before **Help** in its top navigation bar, and an **Artwork Portal**
-  entry before **Logout** in the Settings left sidebar by transforming the HTML/JS responses in
-  memory — no NextPVR file is edited on disk.
+- **NextPVR web UI entry**: adds an **Artwork Portal** link before **Help** in NextPVR's top
+  navigation bar and an **Artwork Portal** entry before **Logout** in the Settings left sidebar by
+  transforming the HTML/JS responses in memory — no NextPVR file is edited on disk. Links open in
+  the current window.
 - **Library overview**: scans `media/shows` and lists every show with its poster, fanart, landscape
   and banner, `catalog.xml` state, missing artwork and suspicious images (< 2 KB).
 - **Filters and search**: incomplete, no poster, suspicious images, no catalog; accent-insensitive
@@ -86,8 +88,8 @@ NextPVR v7.2 has no official plugin or web-extension API. The module is loaded b
 hosting-startup mechanism (`ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`) and needs
 `NextPVRServer.deps.json` to reference its assembly; both are handled for you by the Docker image
 and by `PortalInstaller`. It does not replace NextPVR and does not modify any NextPVR file on disk:
-the Artwork Portal tile and navigation link are inserted into the home page and header script
-responses in memory. NextPVR's assemblies are untouched.
+the Artwork Portal navigation link and Settings sidebar entry are inserted into the header script
+and Settings page responses in memory. NextPVR's assemblies are untouched.
 
 ## Quick start with Docker Compose
 
@@ -110,14 +112,14 @@ patches `NextPVRServer.deps.json` and enables the hosting startup.
 4. Open `http://<nextpvr-host>:8866/artwork-portal/index.html`.
    NextPVR redirects you to its usual login page; once signed in you land on the portal.
 
-You can also sign in to NextPVR's own web UI and use the **Artwork Portal** tile on the home page
-or the **Artwork Portal** link in the top navigation bar. The direct URL
+You can also sign in to NextPVR's own web UI and use the **Artwork Portal** link in the top
+navigation bar or the **Artwork Portal** entry in the Settings left sidebar. The direct URL
 (`/artwork-portal/index.html`) remains available for bookmarks.
 
 ### Use the image in an existing NextPVR stack
 
-Build the image once (`docker build -t nextpvr-artwork-portal:2.1.1 .`) and point your existing
-NextPVR service to `image: nextpvr-artwork-portal:2.1.1` instead of `nextpvr/nextpvr_amd64:stable`,
+Build the image once (`docker build -t nextpvr-artwork-portal:2.1.2 .`) and point your existing
+NextPVR service to `image: nextpvr-artwork-portal:2.1.2` instead of `nextpvr/nextpvr_amd64:stable`,
 keeping your existing entrypoint, environment, volumes, ports and devices. The image only adds
 `/app/NextPVR.ArtworkPortal.dll`, updates `/app/NextPVRServer.deps.json` and sets
 `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`.
@@ -202,7 +204,7 @@ switched from the top bar (or the session screen). API messages follow `X-Portal
   (`docker logs`):
 
   ```text
-  [artwork-portal] Artwork Portal module v2.1.1 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.1.2 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -383,8 +385,8 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   The module relies on ASP.NET Core hosting startup, an idempotent `NextPVRServer.deps.json` patch
   and NextPVR's bundled SkiaSharp 4.153.1. A major NextPVR upgrade may require rebuilding the
   Docker image or re-running `PortalInstaller`.
-- **NextPVR menu integration**: added at runtime by matching markers in NextPVR v7.2's home page
-  (`<page_header>`) and shared header script (`nav-help`). It does not edit NextPVR files on disk;
+- **NextPVR menu integration**: added at runtime by matching markers in NextPVR v7.2's shared
+  header script (`nav-help`) and Settings page (`logout`). It does not edit NextPVR files on disk;
   a major NextPVR UI change may require a module update, or you can open
   `/artwork-portal/index.html` directly (bookmark it).
 - **Single admin context**: anyone who can log in to NextPVR's web interface can use the portal;
@@ -424,11 +426,12 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   its side.
 - **Permission denied**: NextPVR's process user needs write access to its user-data folder
   (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
-- **Missing tile/nav link or old UI behind Cloudflare/a CDN**: version 2.1.1 uses versioned
+- **Missing nav link or old UI behind Cloudflare/a CDN**: version 2.1.2 uses versioned
   asset URLs and `no-store` CDN headers. If the old response is still cached by the edge or
   browser, purge the zone cache for the hostname or force a hard reload (Ctrl/Cmd+Shift+R);
-  otherwise check that the proxy forwards `/index.html`, `/components/page-header.js` and
-  `/artwork-portal/*` to NextPVR without replacing their cache headers.
+  otherwise check that the proxy forwards `/index.html`, `/settings.html`,
+  `/components/page-header.js` and `/artwork-portal/*` to NextPVR without replacing their cache
+  headers.
 - **Stale images in NextPVR**: use "Clear thumbnail cache" (or `POST /api/cache/clear`) and let
   NextPVR reload the show.
 - **Port mismatch in Docker Compose**: map the port configured in NextPVR (`WebServer/Port`,
@@ -439,7 +442,7 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 ```sh
 ./scripts/build-module.sh   # builds dist/NextPVR.ArtworkPortal.dll (prints SHA-256)
 ./scripts/test.sh           # runs the test suite (38 tests, no external test framework)
-docker build -t nextpvr-artwork-portal:2.1.1 .
+docker build -t nextpvr-artwork-portal:2.1.2 .
 ```
 
 Both scripts need the .NET 10 SDK (`dotnet` on `PATH`, or `DOTNET_BIN=/path/to/dotnet`). The test
@@ -450,8 +453,8 @@ serving/cache clearing, mutations (upload, conversion, catalog updates, backups,
 redirects and network reason mapping, delete, catalog actions, backup pruning), middleware
 (hosting startup registration, startup filter, redirects and login bridge, static assets and CSP,
 auth, CSRF/Origin, methods, reads, writes and limits, language selection), NextPVR UI integration
-(home tile, navigation link and settings sidebar transforms, idempotence, response capture
-with compression and conditional-cache handling) and the installer
+(navigation link and settings sidebar transforms, idempotence, response capture with compression
+and conditional-cache handling) and the installer
 (`patch-deps` idempotency/upgrades, `install` CLI). The Docker image is also validated end-to-end
 against NextPVR 7.2.0 (login flow, uploads, thumbnails, URL import, deletion, catalog actions,
 backups and logout).
@@ -459,7 +462,7 @@ backups and logout).
 ```text
 src/NextPVR.ArtworkPortal/          module loaded inside NextPVR
   HostingStartup.cs                 IHostingStartup, startup filter, router, auth/CSRF, static assets
-  NextPvrUi.cs                      runtime home-page tile and navigation link injection
+  NextPvrUi.cs                      runtime navigation link and settings sidebar injection
   LibraryService.cs                 scan, search/filter/pagination, artwork/thumbnail serving, cache clear
   MutationsService.cs               upload, URL import, delete, catalog actions, backups
   ImageTools.cs                     magic-byte detection, dimensions, JPEG conversion, thumbnails
@@ -477,3 +480,8 @@ Dockerfile / compose.yaml           derived NextPVR image and example Compose st
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+## Support
+
+If you find this project useful, you can support its development on
+[Buy Me a Coffee](https://buymeacoffee.com/nolipro).
