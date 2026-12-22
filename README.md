@@ -25,7 +25,9 @@ browser — without SSH, a second service, a second port, or another password.
 
 [![Artwork Portal screenshot](docs/screenshot.jpg)](docs/screenshot.jpg)
 
-A short demonstration video is available in the repository:
+https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
+
+The demo video is also available directly in the repository:
 [docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
 
 ## Self-hosted only

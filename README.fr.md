@@ -26,7 +26,9 @@ sans mot de passe supplémentaire.
 
 [![Capture d’écran de l’Artwork Portal](docs/screenshot.jpg)](docs/screenshot.jpg)
 
-Une courte vidéo de démonstration est disponible dans le dépôt :
+https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
+
+La vidéo de démonstration est aussi disponible directement dans le dépôt :
 [docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
 
 ## Auto-hébergement uniquement
