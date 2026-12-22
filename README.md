@@ -61,6 +61,8 @@ browser — without SSH, a second service, a second port, or another password.
 
 [![Artwork Portal screenshot](docs/screenshot.jpg)](docs/screenshot.jpg)
 
+### Artwork Portal demo
+
 https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
 
 The demo video is also available directly in the repository:
@@ -68,6 +70,9 @@ The demo video is also available directly in the repository:
 
 ### NextPVR theme changer demo
 
+https://github.com/user-attachments/assets/e1e0e23d-108c-422a-a19c-3a0c1db4eca8
+
+The theme changer video is also available directly in the repository:
 [docs/NextPVR_Theme_Changer.mp4](docs/NextPVR_Theme_Changer.mp4) — shows NextPVR's web interface
 with the harmonized Artwork Portal theme, the **Settings → Theme** switch, and the return to
 NextPVR's original theme.

@@ -66,6 +66,8 @@ sans mot de passe supplémentaire.
 
 [![Capture d’écran de l’Artwork Portal](docs/screenshot.jpg)](docs/screenshot.jpg)
 
+### Démonstration de l’Artwork Portal
+
 https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
 
 La vidéo de démonstration est aussi disponible directement dans le dépôt :
@@ -73,6 +75,9 @@ La vidéo de démonstration est aussi disponible directement dans le dépôt :
 
 ### Démo du changement de thème NextPVR
 
+https://github.com/user-attachments/assets/e1e0e23d-108c-422a-a19c-3a0c1db4eca8
+
+La vidéo du changement de thème est aussi disponible directement dans le dépôt :
 [docs/NextPVR_Theme_Changer.mp4](docs/NextPVR_Theme_Changer.mp4) — montre l’interface web de
 NextPVR avec le thème Artwork Portal harmonisé, le choix **Settings → Thème** et le retour au
 thème d’origine de NextPVR.
