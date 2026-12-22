@@ -30,6 +30,19 @@ public static class PortalI18n
             ["log.nextpvrUrl"] = "lien NextPVR    : {url}",
             ["log.themeEnabled"] = "thème NextPVR  : activé (palette Artwork Portal)",
             ["log.themeDisabled"] = "thème NextPVR  : désactivé (thème d’origine)",
+            ["log.themeSelected"] = "thème NextPVR  : {theme} (choisi dans Settings)",
+
+            // Settings theme switch
+            ["theme.menuLabel"] = "Thème",
+            ["theme.heading"] = "Thème de l’interface NextPVR",
+            ["theme.description"] = "Choisissez l’apparence de l’interface web de NextPVR. Le thème Artwork Portal est utilisé par défaut.",
+            ["theme.artworkTitle"] = "Artwork Portal",
+            ["theme.artworkDesc"] = "Palette marine et ambre du portail Artwork (par défaut).",
+            ["theme.originalTitle"] = "NextPVR d’origine",
+            ["theme.originalDesc"] = "Thème Cyborg d’origine de NextPVR.",
+            ["theme.envForced"] = "Le thème d’origine est forcé par la variable d’environnement NPVR_THEME ; ce choix est verrouillé.",
+            ["theme.saveError"] = "Impossible d’enregistrer le thème. Réessayez.",
+            ["theme.invalid"] = "Thème inconnu",
 
             // HTTP errors
             ["http.tooLarge"] = "Contenu trop volumineux",
@@ -128,6 +141,19 @@ public static class PortalI18n
             ["log.nextpvrUrl"] = "NextPVR link     : {url}",
             ["log.themeEnabled"] = "NextPVR theme    : enabled (Artwork Portal palette)",
             ["log.themeDisabled"] = "NextPVR theme    : disabled (original theme)",
+            ["log.themeSelected"] = "NextPVR theme    : {theme} (selected in Settings)",
+
+            // Settings theme switch
+            ["theme.menuLabel"] = "Theme",
+            ["theme.heading"] = "NextPVR interface theme",
+            ["theme.description"] = "Choose how NextPVR's web interface looks. The Artwork Portal theme is used by default.",
+            ["theme.artworkTitle"] = "Artwork Portal",
+            ["theme.artworkDesc"] = "Navy and amber palette from the Artwork portal (default).",
+            ["theme.originalTitle"] = "NextPVR original",
+            ["theme.originalDesc"] = "NextPVR's original Cyborg theme.",
+            ["theme.envForced"] = "The original theme is forced by the NPVR_THEME environment variable; this choice is locked.",
+            ["theme.saveError"] = "Could not save the theme. Please try again.",
+            ["theme.invalid"] = "Unknown theme",
 
             // HTTP errors
             ["http.tooLarge"] = "Request body too large",

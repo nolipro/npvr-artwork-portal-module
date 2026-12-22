@@ -15,9 +15,11 @@ public static class UiIntegrationTests
         tests.Add(("ui.theme-injection", ThemeInjection));
         tests.Add(("ui.theme-disabled", ThemeDisabled));
         tests.Add(("ui.settings-sidebar-transform", SettingsSidebarTransform));
+        tests.Add(("ui.theme-settings-panel", ThemeSettingsPanel));
         tests.Add(("ui.page-header-transform", PageHeaderTransform));
         tests.Add(("ui.response-capture-transform", ResponseCaptureTransform));
         tests.Add(("ui.response-capture-theme-disabled", ResponseCaptureThemeDisabled));
+        tests.Add(("ui.theme-preference-runtime", ThemePreferenceRuntime));
         tests.Add(("ui.response-capture-compression-cache", ResponseCaptureWithCompressionAndCache));
     }
 
@@ -94,14 +96,18 @@ public static class UiIntegrationTests
 
     private static Task SettingsSidebarTransform()
     {
-        var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"><nav id=\"sidebar\"><ul class=\"list-unstyled components\"><li><a id=\"showEPG\" href=\"#\"><span class=\"sidebar-label\">Guide</span></a></li><li><a id=\"logout\" href=\"#\"><span class=\"sidebar-label\">Logout</span></a></li></ul></nav></div><script src=\"components/page-header.js\"></script></body></html>");
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"><nav id=\"sidebar\"><ul class=\"list-unstyled components\"><li><a id=\"showEPG\" href=\"#\"><span class=\"sidebar-label\">Guide</span></a></li><li><a id=\"logout\" href=\"#\"><span class=\"sidebar-label\">Logout</span></a></li></ul></nav><div id=\"content\"><div id=\"contentAbout\" class=\"content\" style=\"display: none\">About</div></div></div><script src=\"components/page-header.js\"></script></body></html>");
         var once = NextPvrUi.TransformHtml(html);
         var text = Encoding.UTF8.GetString(once);
         Check.Contains("id=\"nav-artwork-portal-settings\"", text, "settings link injected");
         Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "\"", text, "settings link target");
+        Check.Contains("id=\"nav-artwork-theme-settings\"", text, "theme sidebar entry injected");
+        var themeAt = text.IndexOf("id=\"nav-artwork-theme-settings\"", StringComparison.Ordinal);
         var linkAt = text.IndexOf("id=\"nav-artwork-portal-settings\"", StringComparison.Ordinal);
         var logoutAt = text.IndexOf("id=\"logout\"", StringComparison.Ordinal);
-        Check.True(linkAt > 0 && logoutAt > linkAt, "settings link placed before Logout");
+        Check.True(themeAt > 0 && linkAt > themeAt && logoutAt > linkAt, "theme entry placed before Artwork Portal and Logout");
+        Check.Contains("fa fa-palette fa-fw sidebar-icon", text, "theme entry icon");
+        Check.Contains("<span class=\"sidebar-label\">Thème</span>", text, "theme entry localized label for collapsed rail");
         Check.Contains("fa-fw sidebar-icon", text, "settings link icon");
         Check.Contains("<span class=\"sidebar-label\">Artwork Portal</span>", text, "settings link label for collapsed rail");
         Check.False(text.Contains("artwork-portal-tile-wrap", StringComparison.Ordinal), "home tile not injected into settings page");
@@ -112,6 +118,62 @@ public static class UiIntegrationTests
 
         var unrelated = Encoding.UTF8.GetBytes("<html><body>no marker</body></html>");
         Check.True(NextPvrUi.TransformHtml(unrelated).AsSpan().SequenceEqual(unrelated), "unrelated HTML unchanged");
+        return Task.CompletedTask;
+    }
+
+    private static Task ThemeSettingsPanel()
+    {
+        var html = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"><nav id=\"sidebar\"><ul><li><a id=\"showEPG\" href=\"#\"><span class=\"sidebar-label\">Guide</span></a></li><li><a id=\"logout\" href=\"#\"><span class=\"sidebar-label\">Logout</span></a></li></ul></nav><div id=\"content\"><div id=\"contentAbout\" class=\"content\" style=\"display: none\">About</div></div></div><script src=\"components/page-header.js\"></script></body></html>");
+
+        // Default: Artwork selected, panel injected inside #content, script wired to the portal API.
+        var text = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html, lang: "en"));
+        Check.Contains("id=\"contentArtworkTheme\"", text, "theme panel injected");
+        Check.Contains("data-ap-theme=\"artwork\"", text, "artwork is the default selection");
+        Check.Contains("data-ap-env-forced=\"false\"", text, "not env forced by default");
+        Check.Contains("data-ap-theme-choice=\"artwork\" aria-pressed=\"true\"", text, "artwork button active");
+        Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"false\"", text, "original button inactive");
+        Check.Contains("class=\"btn btn-primary\" data-ap-theme-choice=\"artwork\"", text, "active button uses primary style");
+        Check.Contains("id=\"nav-artwork-theme-settings\"", text, "sidebar theme entry injected");
+        Check.Contains("<span class=\"sidebar-label\">Theme</span>", text, "theme sidebar label in English");
+        Check.Contains("NextPVR interface theme", text, "localized panel heading");
+        Check.Contains("NextPVR original", text, "original theme option label");
+        Check.Contains("id=\"nextpvr-settings-theme-script\"", text, "panel script injected");
+        Check.Contains("artwork-portal/api/theme", text, "script calls theme API");
+        Check.Contains("X-Portal-Action", text, "script sends CSRF header");
+        Check.True(text.IndexOf("id=\"contentArtworkTheme\"", StringComparison.Ordinal) > text.IndexOf("<div id=\"content\">", StringComparison.Ordinal), "panel inside #content");
+        Check.True(text.IndexOf("id=\"contentArtworkTheme\"", StringComparison.Ordinal) < text.IndexOf("id=\"contentAbout\"", StringComparison.Ordinal), "panel placed before NextPVR panels");
+        Check.Contains("id=\"nextpvr-theme\"", text, "theme stylesheet still injected by default");
+
+        // Original selected through the Settings page, with no env override.
+        var original = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html, themeEnabled: false,
+            themeChoice: PortalTheme.Original, themeEnvForced: false, lang: "fr"));
+        Check.False(original.Contains("nextpvr-theme", StringComparison.Ordinal), "original choice removes theme stylesheet");
+        Check.Contains("data-ap-theme=\"original\"", original, "original choice reflected on panel");
+        Check.Contains("data-ap-env-forced=\"false\"", original, "user choice is not env forced");
+        Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"true\"", original, "original button active");
+        Check.Contains("data-ap-theme-choice=\"artwork\" aria-pressed=\"false\"", original, "artwork button inactive");
+        Check.Contains("Thème de l’interface NextPVR", original, "French panel heading");
+
+        // NPVR_THEME=off: original forced, buttons locked and notice displayed.
+        var forced = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html, themeEnabled: false,
+            themeChoice: PortalTheme.Artwork, themeEnvForced: true, lang: "fr"));
+        Check.False(forced.Contains("theme-nextpvr.css", StringComparison.Ordinal), "env forced has no theme stylesheet");
+        Check.Contains("data-ap-env-forced=\"true\"", forced, "env forced flag set");
+        Check.Contains("data-ap-theme-choice=\"artwork\" aria-pressed=\"true\"", forced, "artwork button active while env forced");
+        Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"false\"", forced, "original button inactive while env forced");
+        Check.Contains("max-width: 320px;\" disabled>", forced, "theme buttons locked when env forced");
+        Check.Contains("NPVR_THEME", forced, "env forced notice mentions NPVR_THEME");
+        Check.Contains("forcé par la variable d’environnement", forced, "env forced notice localized");
+
+        // Idempotent once injected (including the panel and script).
+        var once = NextPvrUi.TransformHtml(html, lang: "en");
+        var twice = NextPvrUi.TransformHtml(once, lang: "en");
+        Check.True(twice.AsSpan().SequenceEqual(once), "panel transform is idempotent");
+        // Pages without the Settings markers never receive the panel or script.
+        var unrelated = Encoding.UTF8.GetBytes("<html><head></head><body><div id=\"content\"></div></body></html>");
+        var unrelatedText = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(unrelated));
+        Check.False(unrelatedText.Contains("contentArtworkTheme", StringComparison.Ordinal), "non-settings page has no theme panel");
+        Check.False(unrelatedText.Contains("nextpvr-settings-theme-script", StringComparison.Ordinal), "non-settings page has no theme script");
         return Task.CompletedTask;
     }
 
@@ -201,7 +263,7 @@ public static class UiIntegrationTests
         var runtime = new PortalRuntime(config);
         var sp = new ServiceCollection().AddSingleton(runtime).BuildServiceProvider();
 
-        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><ul><li><a id=\"logout\" href=\"#\">Logout</a></li></ul><script src=\"components/page-header.js\"></script></body></html>");
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"content\"></div><ul><li><a id=\"logout\" href=\"#\">Logout</a></li></ul><script src=\"components/page-header.js\"></script></body></html>");
         var app = new ApplicationBuilder(sp);
         app.UseNextPvrUiIntegration();
         app.Run(async ctx =>
@@ -224,7 +286,63 @@ public static class UiIntegrationTests
         Check.False(text.Contains("theme-nextpvr.css", StringComparison.Ordinal), "no theme stylesheet when NPVR_THEME=off");
         Check.Contains("<script src=\"components/page-header.js?v=" + PortalInfo.Version + "\"></script>", text, "header script still cache-busted when theme disabled");
         Check.Contains("id=\"nav-artwork-portal-settings\"", text, "settings sidebar link still injected when theme disabled");
+        Check.Contains("id=\"nav-artwork-theme-settings\"", text, "theme sidebar entry still injected when theme disabled");
+        Check.Contains("data-ap-env-forced=\"true\"", text, "theme panel reports env forced when NPVR_THEME=off");
+        Check.Contains("max-width: 320px;\" disabled>", text, "theme buttons locked when NPVR_THEME=off");
         Check.Equal(Encoding.UTF8.GetByteCount(text), (int)(ctx.Response.ContentLength ?? -1), "content length updated when theme disabled");
+    }
+
+    private static async Task ThemePreferenceRuntime()
+    {
+        var root = TestEnv.PathOf("ui-theme-pref");
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        var config = TestConfig.Make(root);
+        var runtime = new PortalRuntime(config);
+        var sp = new ServiceCollection().AddSingleton(runtime).BuildServiceProvider();
+
+        var content = Encoding.UTF8.GetBytes("<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"><nav id=\"sidebar\"><ul><li><a id=\"showEPG\" href=\"#\"><span class=\"sidebar-label\">Guide</span></a></li><li><a id=\"logout\" href=\"#\"><span class=\"sidebar-label\">Logout</span></a></li></ul></nav><div id=\"content\"><div id=\"contentAbout\" class=\"content\">About</div></div></div><script src=\"components/page-header.js\"></script></body></html>");
+        var app = new ApplicationBuilder(sp);
+        app.UseNextPvrUiIntegration();
+        app.Run(async ctx =>
+        {
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "text/html; charset=utf-8";
+            await ctx.Response.Body.WriteAsync(content, ctx.RequestAborted);
+        });
+        var pipeline = app.Build();
+
+        async Task<string> LoadSettingsAsync()
+        {
+            var ctx = new DefaultHttpContext { RequestServices = sp };
+            ctx.Request.Method = "GET";
+            ctx.Request.Path = "/settings.html";
+            var body = new MemoryBodyFeature();
+            ctx.Features.Set<IHttpResponseBodyFeature>(body);
+            await pipeline(ctx);
+            return Encoding.UTF8.GetString(body.Memory.ToArray());
+        }
+
+        // Default (Artwork): theme injected and panel selects Artwork.
+        var artwork = await LoadSettingsAsync();
+        Check.Contains(ThemeLink, artwork, "artwork default injects theme");
+        Check.Contains("data-ap-theme=\"artwork\"", artwork, "artwork default panel state");
+        Check.Contains("data-ap-env-forced=\"false\"", artwork, "artwork default not env forced");
+
+        // Switching to Original through the runtime preference removes the theme on next request.
+        runtime.ThemePreference.Set(PortalTheme.Original);
+        var original = await LoadSettingsAsync();
+        Check.False(original.Contains("nextpvr-theme", StringComparison.Ordinal), "original choice removes injected theme");
+        Check.False(original.Contains("theme-nextpvr.css", StringComparison.Ordinal), "original choice has no theme stylesheet");
+        Check.Contains("data-ap-theme=\"original\"", original, "panel reflects saved original choice");
+        Check.Contains("data-ap-theme-choice=\"original\" aria-pressed=\"true\"", original, "original button active in panel");
+        Check.Contains("id=\"nav-artwork-portal-settings\"", original, "sidebar link remains without theme");
+        Check.Contains("id=\"nav-artwork-theme-settings\"", original, "theme entry remains without theme");
+
+        // Back to Artwork: theme restored immediately on the next request.
+        runtime.ThemePreference.Set(PortalTheme.Artwork);
+        var restored = await LoadSettingsAsync();
+        Check.Contains(ThemeLink, restored, "artwork choice restores injected theme");
+        Check.Contains("data-ap-theme=\"artwork\"", restored, "panel reflects restored artwork choice");
     }
 
     private static async Task ResponseCaptureWithCompressionAndCache()

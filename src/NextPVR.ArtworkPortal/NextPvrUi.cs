@@ -20,6 +20,10 @@ public static class NextPvrUi
     private const string HeaderAnchor = "<li id=\"nav-help\" class=\"nav-item\">";
     private const string HeaderMarker = "id=\"nav-artwork-portal\"";
     private const string SettingsMarker = "id=\"nav-artwork-portal-settings\"";
+    private const string ThemeSettingsMarker = "id=\"nav-artwork-theme-settings\"";
+    private const string ThemePanelMarker = "id=\"contentArtworkTheme\"";
+    private const string ThemeScriptMarker = "id=\"nextpvr-settings-theme-script\"";
+    private const string ContentAnchor = "<div id=\"content\">";
     private const string LogoutMarker = "id=\"logout\"";
     private const string ThemeMarker = "id=\"nextpvr-theme\"";
     private const string PortalLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
@@ -36,6 +40,162 @@ public static class NextPvrUi
         $"<a id=\"nav-artwork-portal-settings\" href=\"{PortalLink}\">" +
         "<i class=\"fa fa-image fa-fw sidebar-icon\"></i>" +
         "<span class=\"sidebar-label\">Artwork Portal</span></a></li>";
+
+    private static string HtmlEscape(string value)
+        => value.Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal)
+            .Replace("\"", "&quot;", StringComparison.Ordinal)
+            .Replace("'", "&#39;", StringComparison.Ordinal);
+
+    private static string BuildThemeSettingsItem(string lang)
+    {
+        var label = HtmlEscape(PortalI18n.Translate(lang, "theme.menuLabel"));
+        return "<li>" +
+            "<a id=\"nav-artwork-theme-settings\" href=\"#\">" +
+            "<i class=\"fa fa-palette fa-fw sidebar-icon\"></i>" +
+            $"<span class=\"sidebar-label\">{label}</span></a></li>";
+    }
+
+    private static string BuildThemePanel(string chosen, bool envForced, string lang)
+    {
+        string T(string key) => HtmlEscape(PortalI18n.Translate(lang, key));
+        var artworkActive = chosen == PortalTheme.Artwork;
+        var disabled = envForced ? " disabled" : "";
+        var forcedNotice = envForced
+            ? $"    <p class=\"text-warning mt-3 mb-0\">{T("theme.envForced")}</p>\n"
+            : "";
+        return $$"""
+<div id="contentArtworkTheme" class="content" style="display: none" data-ap-theme="{{chosen}}" data-ap-env-forced="{{(envForced ? "true" : "false")}}" data-ap-error="{{T("theme.saveError")}}">
+    <h5>{{T("theme.heading")}}</h5>
+    <p class="text-secondary">{{T("theme.description")}}</p>
+    <div style="display: flex; flex-wrap: wrap; gap: 12px;">
+        <button type="button" class="btn {{(artworkActive ? "btn-primary" : "btn-secondary")}}" data-ap-theme-choice="artwork" aria-pressed="{{(artworkActive ? "true" : "false")}}" style="white-space: normal; text-align: left; max-width: 320px;"{{disabled}}>
+            <i class="fa fa-palette fa-fw"></i> <strong>{{T("theme.artworkTitle")}}</strong><br>
+            <small>{{T("theme.artworkDesc")}}</small>
+        </button>
+        <button type="button" class="btn {{(!artworkActive ? "btn-primary" : "btn-secondary")}}" data-ap-theme-choice="original" aria-pressed="{{(!artworkActive ? "true" : "false")}}" style="white-space: normal; text-align: left; max-width: 320px;"{{disabled}}>
+            <i class="fa fa-undo fa-fw"></i> <strong>{{T("theme.originalTitle")}}</strong><br>
+            <small>{{T("theme.originalDesc")}}</small>
+        </button>
+    </div>
+{{forcedNotice}}    <p id="apThemeMessage" class="mt-2 mb-0" role="status"></p>
+</div>
+""";
+    }
+
+    private const string ThemeSettingsScript = """
+<script id="nextpvr-settings-theme-script">
+(function () {
+    var ACTIVE = "btn-primary";
+    var IDLE = "btn-secondary";
+    function panel() { return document.getElementById("contentArtworkTheme"); }
+    function applyActive(theme) {
+        var p = panel();
+        if (!p) return;
+        p.setAttribute("data-ap-theme", theme);
+        var buttons = p.querySelectorAll("[data-ap-theme-choice]");
+        for (var i = 0; i < buttons.length; i++) {
+            var b = buttons[i];
+            var active = b.getAttribute("data-ap-theme-choice") === theme;
+            b.classList.toggle(ACTIVE, active);
+            b.classList.toggle(IDLE, !active);
+            b.setAttribute("aria-pressed", active ? "true" : "false");
+        }
+    }
+    function showPanel() {
+        if (typeof window.settingsTabs !== "undefined") {
+            window.settingsTabs.theme = { content: "#contentArtworkTheme" };
+        }
+        if (typeof window.selectSettingsTab === "function") {
+            window.selectSettingsTab("theme");
+            return;
+        }
+        var contents = document.querySelectorAll("#content > .content");
+        for (var i = 0; i < contents.length; i++) contents[i].style.display = "none";
+        var p = panel();
+        if (p) p.style.display = "block";
+    }
+    function saveTheme(theme) {
+        var p = panel();
+        if (!p || p.getAttribute("data-ap-env-forced") === "true") return;
+        var msg = document.getElementById("apThemeMessage");
+        if (msg) { msg.textContent = ""; msg.className = "mt-2 mb-0"; }
+        var previous = p.getAttribute("data-ap-theme") || "artwork";
+        applyActive(theme);
+        fetch("artwork-portal/api/theme", {
+            method: "POST",
+            credentials: "same-origin",
+            headers: { "Content-Type": "application/json", "X-Portal-Action": "1" },
+            body: JSON.stringify({ theme: theme })
+        }).then(function (response) {
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            return response.json();
+        }).then(function () {
+            window.location.reload();
+        }).catch(function () {
+            applyActive(previous);
+            if (msg) {
+                msg.className = "mt-2 mb-0 text-danger";
+                msg.textContent = p.getAttribute("data-ap-error") || "Error";
+            }
+        });
+    }
+    function init() {
+        if (typeof window.settingsTabs !== "undefined") {
+            window.settingsTabs.theme = { content: "#contentArtworkTheme" };
+        }
+        var p = panel();
+        if (p) applyActive(p.getAttribute("data-ap-theme") || "artwork");
+        if (window.__apThemeSettingsWired) return;
+        window.__apThemeSettingsWired = true;
+        if (typeof window.showTab === "function" && !window.showTab.__apThemeWrapped) {
+            var originalShowTab = window.showTab;
+            var wrappedShowTab = function (tabName) {
+                if (tabName !== "#contentArtworkTheme") {
+                    var existing = panel();
+                    if (existing) existing.style.display = "none";
+                }
+                return originalShowTab(tabName);
+            };
+            wrappedShowTab.__apThemeWrapped = true;
+            window.showTab = wrappedShowTab;
+        }
+        // Delegated on document so the handlers survive NextPVR's Vue mount replacing #app.
+        document.addEventListener("click", function (e) {
+            var target = e.target;
+            if (!target || !target.closest) return;
+            var item = target.closest("#nav-artwork-theme-settings");
+            if (item) {
+                e.preventDefault();
+                showPanel();
+                return;
+            }
+            var choice = target.closest("#contentArtworkTheme [data-ap-theme-choice]");
+            if (choice) {
+                e.preventDefault();
+                saveTheme(choice.getAttribute("data-ap-theme-choice"));
+            }
+        });
+    }
+    if (typeof window.settingsTabs !== "undefined") {
+        window.settingsTabs.theme = { content: "#contentArtworkTheme" };
+    }
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init);
+    } else {
+        init();
+    }
+    window.addEventListener("load", function () {
+        if (typeof window.settingsTabs !== "undefined") {
+            window.settingsTabs.theme = { content: "#contentArtworkTheme" };
+        }
+        var p = panel();
+        if (p) applyActive(p.getAttribute("data-ap-theme") || "artwork");
+    });
+})();
+</script>
+""";
 
     private enum Target
     {
@@ -55,11 +215,14 @@ public static class NextPvrUi
                 return;
             }
 
-            // Theme injection follows the runtime configuration (NPVR_THEME). Tests may pass an
-            // explicit override, and a missing runtime falls back to the default (enabled).
-            var injectTheme = themeEnabled
-                ?? ctx.RequestServices?.GetService<PortalRuntime>()?.Config.ThemeEnabled
-                ?? true;
+            // Theme injection follows the runtime state: NPVR_THEME can force the original theme,
+            // otherwise the choice saved from the Settings page applies (Artwork by default).
+            // Tests may pass an explicit override, and a missing runtime falls back to enabled.
+            var runtime = ctx.RequestServices?.GetService<PortalRuntime>();
+            var injectTheme = themeEnabled ?? runtime?.IsThemeEnabled ?? true;
+            var themeChoice = runtime?.ThemePreference.Current ?? PortalTheme.Artwork;
+            var themeEnvForced = runtime?.ThemeEnvForced ?? false;
+            var lang = PortalI18n.ResolveRequest(ctx);
 
             // Ask NextPVR for the current, uncompressed representation of these files so
             // runtime injection is not bypassed by response compression or conditional caching.
@@ -97,7 +260,7 @@ public static class NextPvrUi
                 && MatchesContentType(target, contentType))
             {
                 var transformed = target == Target.Html
-                    ? TransformHtml(captured, injectTheme)
+                    ? TransformHtml(captured, injectTheme, themeChoice, themeEnvForced, lang)
                     : TransformPageHeader(captured);
                 if (!transformed.AsSpan().SequenceEqual(captured))
                 {
@@ -127,11 +290,18 @@ public static class NextPvrUi
         });
     }
 
-    internal static byte[] TransformHtml(byte[] body, bool themeEnabled = true)
+    internal static byte[] TransformHtml(
+        byte[] body,
+        bool themeEnabled = true,
+        string? themeChoice = null,
+        bool themeEnvForced = false,
+        string? lang = null)
     {
         var text = Encoding.UTF8.GetString(body);
         var updated = text;
         var changed = false;
+        var chosenTheme = PortalTheme.Normalize(themeChoice) ?? PortalTheme.Artwork;
+        var language = string.IsNullOrEmpty(lang) ? PortalI18n.DefaultLang : lang;
 
         if (themeEnabled && !updated.Contains(ThemeMarker, StringComparison.Ordinal))
         {
@@ -143,15 +313,52 @@ public static class NextPvrUi
             }
         }
 
-        if (!updated.Contains(SettingsMarker, StringComparison.Ordinal))
+        var logoutIdx = updated.IndexOf(LogoutMarker, StringComparison.Ordinal);
+        if (logoutIdx >= 0)
         {
-            var logoutIdx = updated.IndexOf(LogoutMarker, StringComparison.Ordinal);
-            if (logoutIdx >= 0)
+            var liIdx = updated.LastIndexOf("<li>", logoutIdx, StringComparison.Ordinal);
+            if (liIdx >= 0)
             {
-                var liIdx = updated.LastIndexOf("<li>", logoutIdx, StringComparison.Ordinal);
-                if (liIdx >= 0)
+                var hasThemeItem = updated.Contains(ThemeSettingsMarker, StringComparison.Ordinal);
+                var hasPortalItem = updated.Contains(SettingsMarker, StringComparison.Ordinal);
+                if (!hasThemeItem || !hasPortalItem)
                 {
-                    updated = updated.Insert(liIdx, SettingsItem + "\n                        ");
+                    var insertion = new StringBuilder();
+                    if (!hasThemeItem)
+                    {
+                        insertion.Append(BuildThemeSettingsItem(language));
+                        insertion.Append("\n                        ");
+                    }
+                    if (!hasPortalItem)
+                    {
+                        insertion.Append(SettingsItem);
+                        insertion.Append("\n                        ");
+                    }
+                    updated = updated.Insert(liIdx, insertion.ToString());
+                    changed = true;
+                }
+            }
+
+            // Settings theme panel: sits inside #content next to NextPVR's own tab panels.
+            if (!updated.Contains(ThemePanelMarker, StringComparison.Ordinal))
+            {
+                var contentIdx = updated.IndexOf(ContentAnchor, StringComparison.Ordinal);
+                if (contentIdx >= 0)
+                {
+                    var insertAt = contentIdx + ContentAnchor.Length;
+                    updated = updated.Insert(insertAt,
+                        "\n" + BuildThemePanel(chosenTheme, themeEnvForced, language) + "\n");
+                    changed = true;
+                }
+            }
+
+            // Small script wiring the sidebar entry into NextPVR's tab switcher and saving the choice.
+            if (!updated.Contains(ThemeScriptMarker, StringComparison.Ordinal))
+            {
+                var bodyIdx = updated.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                if (bodyIdx >= 0)
+                {
+                    updated = updated.Insert(bodyIdx, ThemeSettingsScript + "\n");
                     changed = true;
                 }
             }

@@ -6,6 +6,7 @@ public static class ConfigAndCatalogTests
     {
         tests.Add(("config.resolution", ConfigResolution));
         tests.Add(("config.overrides-and-fallbacks", ConfigOverrides));
+        tests.Add(("theme.preference", ThemePreferenceTests));
         tests.Add(("catalog.parse", CatalogParse));
         tests.Add(("catalog.set-remove-escape", CatalogMutations));
     }
@@ -80,6 +81,44 @@ public static class ConfigAndCatalogTests
             var ct = PortalConfig.Resolve(k => env2.TryGetValue(k, out var v) ? v : null, allowReflection: false);
             Check.False(ct.ThemeEnabled, $"NPVR_THEME={disabledValue} disables theme");
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task ThemePreferenceTests()
+    {
+        var root = TestEnv.PathOf("theme-pref");
+        if (Directory.Exists(root)) Directory.Delete(root, true);
+        var config = TestConfig.Make(root);
+        var pref = new ThemePreference(config.UserDataDir);
+        Check.Equal(PortalTheme.Artwork, pref.Current, "theme choice defaults to artwork");
+
+        pref.Set(PortalTheme.Original);
+        Check.Equal(PortalTheme.Original, pref.Current, "theme choice updated");
+        Check.Equal(PortalTheme.Original, new ThemePreference(config.UserDataDir).Current, "theme choice persisted across reloads");
+        Check.True(File.Exists(Path.Combine(config.UserDataDir, ThemePreference.FileName)), "theme choice stored in user data");
+        Check.False(File.Exists(Path.Combine(config.UserDataDir, ThemePreference.FileName + ".tmp")), "no temp file left behind");
+
+        var runtime = new PortalRuntime(config);
+        Check.True(runtime.Config.ThemeEnabled, "env still allows the theme");
+        Check.False(runtime.ThemeEnvForced, "not env forced");
+        Check.False(runtime.IsThemeEnabled, "saved original choice disables theme injection");
+
+        runtime.ThemePreference.Set(PortalTheme.Artwork);
+        Check.Equal(PortalTheme.Artwork, new ThemePreference(config.UserDataDir).Current, "choice can be switched back");
+        Check.True(runtime.IsThemeEnabled, "artwork choice enables theme injection");
+
+        // Unknown file content falls back to the Artwork default.
+        File.WriteAllText(Path.Combine(config.UserDataDir, ThemePreference.FileName), "garbage");
+        Check.Equal(PortalTheme.Artwork, new ThemePreference(config.UserDataDir).Current, "unknown stored value falls back to artwork");
+        Check.Equal(null, PortalTheme.Normalize("bogus"), "unknown theme rejected");
+
+        // NPVR_THEME=off forces the original theme even when the saved choice is Artwork.
+        var forcedRoot = TestEnv.PathOf("theme-pref-env");
+        if (Directory.Exists(forcedRoot)) Directory.Delete(forcedRoot, true);
+        var forcedConfig = TestConfig.Make(forcedRoot, new Dictionary<string, string?> { ["NPVR_THEME"] = "off" });
+        var forcedRuntime = new PortalRuntime(forcedConfig);
+        Check.True(forcedRuntime.ThemeEnvForced, "NPVR_THEME=off reports env forced");
+        Check.False(forcedRuntime.IsThemeEnabled, "NPVR_THEME=off disables theme regardless of saved choice");
         return Task.CompletedTask;
     }
 

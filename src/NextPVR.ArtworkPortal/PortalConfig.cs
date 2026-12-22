@@ -5,9 +5,9 @@ namespace NextPVR.ArtworkPortal;
 
 public static class PortalInfo
 {
-    public const string Version = "2.2.1";
+    public const string Version = "2.3.0";
     public const string ModuleAssemblyName = "NextPVR.ArtworkPortal";
-    public const string ModuleDependencyVersion = "2.2.1";
+    public const string ModuleDependencyVersion = "2.3.0";
     public const string BasePath = "/artwork-portal";
 }
 
@@ -103,7 +103,7 @@ public sealed class PortalConfig
             || v == "0";
     }
 
-    public void LogResolved()
+    public void LogResolved(bool? effectiveTheme = null)
     {
         PortalLog.Info(PortalLog.LogT("log.moduleLoaded", PortalI18n.Vars(("version", PortalInfo.Version))));
         PortalLog.Info(PortalLog.LogT("log.userDataDir", PortalI18n.Vars(("dir", UserDataDir))));
@@ -113,7 +113,8 @@ public sealed class PortalConfig
         PortalLog.Info(PortalLog.LogT("log.cacheDir", PortalI18n.Vars(("dir", CacheDir))));
         PortalLog.Info(PortalLog.LogT("log.containerShows", PortalI18n.Vars(("dir", ContainerShows))));
         PortalLog.Info(PortalLog.LogT("log.nextpvrUrl", PortalI18n.Vars(("url", NextPvrUrl))));
-        PortalLog.Info(PortalLog.LogT(ThemeEnabled ? "log.themeEnabled" : "log.themeDisabled"));
+        var enabled = effectiveTheme ?? ThemeEnabled;
+        PortalLog.Info(PortalLog.LogT(enabled ? "log.themeEnabled" : "log.themeDisabled"));
     }
 
     private static string ResolveUserDataDirectory(Func<string, string?> env, bool allowReflection)

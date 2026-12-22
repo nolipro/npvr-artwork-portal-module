@@ -73,9 +73,16 @@ public sealed class StaticAsset
 public sealed class PortalRuntime
 {
     public PortalConfig Config { get; }
+    public ThemePreference ThemePreference { get; }
     public LibraryService Library { get; }
     public MutationsService Mutations { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
+
+    /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
+    public bool ThemeEnvForced => !Config.ThemeEnabled;
+
+    /// <summary>Effective theme: the Settings choice still applies only when NPVR_THEME allows it.</summary>
+    public bool IsThemeEnabled => Config.ThemeEnabled && ThemePreference.Current == PortalTheme.Artwork;
 
     public PortalRuntime() : this(PortalConfig.Resolve())
     {
@@ -84,10 +91,11 @@ public sealed class PortalRuntime
     public PortalRuntime(PortalConfig config)
     {
         Config = config;
+        ThemePreference = new ThemePreference(config.UserDataDir);
         Library = new LibraryService(config);
         Mutations = new MutationsService(config, Library);
         Assets = LoadAssets();
-        config.LogResolved();
+        config.LogResolved(IsThemeEnabled);
     }
 
     private static IReadOnlyDictionary<string, StaticAsset> LoadAssets()
@@ -286,6 +294,9 @@ public static class PortalMiddleware
                     await runtime.Library.ServeArtAsync(ctx, baseName, kind, wantThumb, hasV).ConfigureAwait(false);
                     return;
                 }
+                case "theme":
+                    await WriteJsonAsync(ctx, 200, ThemeStateJson(runtime)).ConfigureAwait(false);
+                    return;
             }
             throw new HttpError(404, PortalI18n.T("error.unknownEndpoint"));
         }
@@ -354,6 +365,19 @@ public static class PortalMiddleware
                     await WriteJsonAsync(ctx, 200, result).ConfigureAwait(false);
                     return;
                 }
+                case "theme":
+                {
+                    var body = await ReadJsonObjectAsync(ctx).ConfigureAwait(false);
+                    body.TryGetValue("theme", out var requested);
+                    var normalized = PortalTheme.Normalize(requested);
+                    if (normalized == null)
+                        throw new HttpError(400, PortalI18n.T("theme.invalid"));
+                    runtime.ThemePreference.Set(normalized);
+                    PortalLog.Info(PortalLog.LogT("log.themeSelected",
+                        PortalI18n.Vars(("theme", normalized))));
+                    await WriteJsonAsync(ctx, 200, ThemeStateJson(runtime)).ConfigureAwait(false);
+                    return;
+                }
             }
             throw new HttpError(404, PortalI18n.T("error.unknownEndpoint"));
         }
@@ -400,6 +424,14 @@ public static class PortalMiddleware
             ["scannedAt"] = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         };
     }
+
+    private static Dictionary<string, object?> ThemeStateJson(PortalRuntime runtime)
+        => new(StringComparer.Ordinal)
+        {
+            ["theme"] = runtime.ThemePreference.Current,
+            ["enabled"] = runtime.IsThemeEnabled,
+            ["envForced"] = runtime.ThemeEnvForced,
+        };
 
     private static string LogMessage(Dictionary<string, object?> result)
     {

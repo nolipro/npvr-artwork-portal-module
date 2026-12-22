@@ -1,7 +1,7 @@
 /*
  * Artwork Portal theme for NextPVR's web interface.
  * Loaded at runtime by the module (no NextPVR file is modified on disk).
- * Disable with NPVR_THEME=off to restore NextPVR's original Cyborg theme.
+ * Switch themes in Settings -> Theme, or force the original theme with NPVR_THEME=off.
  */
 
 :root {

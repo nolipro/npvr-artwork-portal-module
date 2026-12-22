@@ -8,9 +8,21 @@ sans mot de passe supplémentaire.
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.2.1**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.3.0**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.3.0
+
+- **Choix du thème dans Settings** : le menu latéral de Settings comporte désormais une entrée
+  **Thème** (entre Guide et Artwork Portal) qui ouvre un panneau pour choisir **Artwork Portal**
+  (par défaut) ou **NextPVR d’origine**. Le choix est enregistré côté serveur dans
+  `<userData>/artwork-portal-theme.txt` et s’applique à tous les navigateurs après rechargement ;
+  aucun fichier NextPVR sur disque n’est modifié.
+- **NPVR_THEME reste prioritaire** : si l’environnement force le thème d’origine (`NPVR_THEME=off`,
+  `none`, `classic`, `false`, `0`), le panneau Settings indique que le choix est forcé et le
+  verrouille.
+- **Version du module** : 2.3.0.
 
 ### Nouveautés de la 2.2.1
 
@@ -59,13 +71,17 @@ d’autre.
   le portail n’a ni stockage de mot de passe, ni API de connexion/déconnexion propre. Une visite
   non authentifiée passe par la page de connexion de NextPVR puis revient au portail.
 - **Accès dans l’interface NextPVR** : ajoute un lien **Artwork Portal** avant **Help** dans sa
-  barre de navigation supérieure et une entrée **Artwork Portal** avant **Logout** dans le menu de
-  gauche de Settings en transformant les réponses HTML/JS en mémoire — aucun fichier de NextPVR
-  n’est modifié sur disque. Les liens s’ouvrent dans la fenêtre courante.
+  barre de navigation supérieure, une entrée **Thème** et une entrée **Artwork Portal** avant
+  **Logout** dans le menu de gauche de Settings en transformant les réponses HTML/JS en mémoire —
+  aucun fichier de NextPVR n’est modifié sur disque. Les liens s’ouvrent dans la fenêtre courante.
 - **Thème assorti pour NextPVR** : injecte une feuille de style embarquée dans chaque page HTML de
   NextPVR (connexion, accueil, guide, enregistrements, lecteur, Settings et ses iframes) pour que
   NextPVR partage la palette du portail. Les couleurs par genre du guide et des chaînes sont
-  préservées. Désactivez-le avec `NPVR_THEME=off` pour retrouver le thème d’origine de NextPVR.
+  préservées.
+- **Choix du thème dans Settings** : l’entrée **Thème** du menu latéral ouvre un panneau pour
+  choisir **Artwork Portal** (par défaut) ou **NextPVR d’origine**. Le choix est enregistré côté
+  serveur dans `<userData>/artwork-portal-theme.txt` et mémorisé entre sessions et navigateurs.
+  `NPVR_THEME=off` force toujours le thème d’origine et verrouille l’interrupteur.
 - **Vue d’ensemble** : scan de `media/shows`, liste des œuvres avec affiche, fanart, paysage et
   bannière, état du `catalog.xml`, artworks manquants et images suspectes (< 2 Ko).
 - **Filtres et recherche** : incomplètes, sans affiche, images suspectes, sans catalog ; recherche
@@ -143,13 +159,14 @@ Le `Dockerfile` dérive de l’image officielle NextPVR, copie `NextPVR.ArtworkP
 Vous pouvez aussi vous connecter à l’interface web de NextPVR et utiliser le lien
 **Artwork Portal** dans la barre de navigation supérieure ou l’entrée **Artwork Portal** du menu de
 gauche de Settings. L’adresse directe (`/artwork-portal/index.html`) reste disponible pour les
-favoris. Les pages de NextPVR sont thémées par défaut ; définissez `NPVR_THEME=off` dans
-l’environnement pour restaurer le thème d’origine de NextPVR.
+favoris. Les pages de NextPVR utilisent le thème Artwork Portal par défaut ; basculez entre
+**Artwork Portal** et **NextPVR d’origine** depuis **Settings → Thème**, ou définissez
+`NPVR_THEME=off` dans l’environnement pour forcer le thème d’origine.
 
 ### Utiliser l’image dans une pile NextPVR existante
 
-Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.2.1 .`), puis faites
-pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.2.1` au lieu de
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.3.0 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.3.0` au lieu de
 `nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
 vos ports et vos périphériques actuels. L’image ajoute seulement
 `/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
@@ -214,7 +231,7 @@ export ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal
 | `NPVR_CONFIG` | *(auto-détecté)* | Dossier de données utilisateur de repli quand `NEXTPVR_DATADIR_USERDATA` est absente et que NextPVR ne peut pas être interrogé. |
 | `NPVR_CONTAINER_SHOWS` | `<userData>/media/shows` | Préfixe écrit dans les entrées du `catalog.xml` (`/config/media/shows` dans l’image officielle). |
 | `NPVR_PUBLIC_URL` | `../index.html` | Cible du bouton « Ouvrir dans NextPVR », relative à `/artwork-portal/index.html` ou absolue. |
-| `NPVR_THEME` | `portal` (activé) | Thème Artwork Portal pour l’interface web de NextPVR. Mettez `off` (ou `none`, `classic`, `false`, `0`) pour restaurer le thème d’origine de NextPVR ; toute autre valeur garde le thème activé. |
+| `NPVR_THEME` | `portal` (activé) | Thème Artwork Portal pour l’interface web de NextPVR. Le thème actif se choisit dans **Settings → Thème** (Artwork par défaut). Mettez `off` (ou `none`, `classic`, `false`, `0`) pour forcer le thème d’origine de NextPVR et verrouiller l’interrupteur Settings ; toute autre valeur autorise le choix dans Settings. |
 | `PORTAL_LANG` | locale système (`LC_ALL`/`LC_MESSAGES`/`LANG`), sinon `en` | Langue (`fr` ou `en`) des lignes de journal du module. |
 | `MAX_UPLOAD_MB` | `25` | Taille maximale d’un upload ou d’un import par URL, en Mo. Minimum 1 ; décimales acceptées (p. ex. `2.5`). |
 | `BACKUP_KEEP` | `80` | Nombre de dossiers de sauvegarde conservés dans `artwork-portal-backups/`. Minimum 5. |
@@ -232,7 +249,9 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   - `thumbs/` — cache des miniatures de NextPVR (vidé par « vider le cache ») ;
   - `artwork-portal-backups/` — sauvegardes automatiques ;
   - `artwork-portal-cache/` — cache de miniatures du module et fichiers temporaires d’upload
-    (supprimable sans risque).
+    (supprimable sans risque) ;
+  - `artwork-portal-theme.txt` — thème choisi dans Settings (`artwork` par défaut ou `original` ;
+    le supprimer réinitialise le choix sur Artwork).
 - **`NPVR_CONTAINER_SHOWS`** est le chemin équivalent **tel que NextPVR le voit** ; il sert à
   écrire les entrées `Poster` / `FanArt` / `Landscape` / `Banner` dans `catalog.xml`, par exemple
   `<Poster>/config/media/shows/Ma Série_12345678.jpg</Poster>`. Avec une installation Docker
@@ -241,7 +260,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   de NextPVR (`docker logs`) :
 
   ```text
-  [artwork-portal] Artwork Portal module v2.2.1 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.3.0 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -279,13 +298,18 @@ manque ; la bannière est signalée à part dans `missing` et dans les statistiq
   avant le pipeline de NextPVR met en mémoire tampon les réponses `GET` des pages `.html` à la
   racine et de `components/page-header.js`, puis les réécrit en mémoire. Chaque page HTML racine
   (sauf `/artwork-portal/*`) reçoit
-  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.2.1">`
-  avant `</head>` ; `settings.html` reçoit l’entrée du menu latéral ; le script d’en-tête partagé
-  reçoit le lien de navigation et une URL de script versionnée. La feuille de style du thème est
-  embarquée dans le module et servie à `/artwork-portal/theme-nextpvr.css`. Les réponses réécrites
-  sont envoyées non compressées avec des en-têtes `no-store`. `NPVR_THEME=off` supprime uniquement
-  le lien du thème ; le lien de navigation, l’entrée du menu et le cache-busting du script
-  d’en-tête restent actifs.
+  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.3.0">`
+  avant `</head>` lorsque le thème effectif est Artwork ; `settings.html` reçoit les entrées
+  **Thème** et **Artwork Portal** du menu latéral ainsi que le panneau de thème (choix, état actif
+  et mention de verrouillage par l’environnement sont rendus depuis la préférence enregistrée à
+  chaque requête) ; le script d’en-tête partagé reçoit le lien de navigation et une URL de script
+  versionnée. La feuille de style du thème est embarquée dans le module et servie à
+  `/artwork-portal/theme-nextpvr.css`. Les réponses réécrites sont envoyées non compressées avec
+  des en-têtes `no-store`. Quand le choix enregistré est Original ou que `NPVR_THEME=off` force le
+  thème d’origine, seul le lien du thème est omis ; le lien de navigation, les entrées du menu, le
+  panneau de thème et le cache-busting du script d’en-tête restent actifs. Le panneau Settings
+  enregistre via `POST /artwork-portal/api/theme` (`{ "theme": "artwork" | "original" }`, session +
+  en-tête CSRF).
 - `/artwork-portal` et `/artwork-portal/` redirigent vers `/artwork-portal/index.html`.
 - NextPVR redirige les requêtes `.html` non authentifiées vers un `login.html?salt=…` **relatif**,
   qui depuis `/artwork-portal/index.html` pointerait à l’intérieur du portail. Le module
@@ -422,6 +446,8 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 | `GET` | `/api/shows` | Liste paginée (`q`, `filter`, `sort`, `page`, `perPage` 12–96, `refresh=1`). |
 | `GET` | `/api/show?base=…` | Détail artworks et catalog d’une œuvre. |
 | `GET` | `/api/art?base=…&kind=…` | Image d’un artwork (`thumb=1` pour une miniature 480 px, `v=…` pour un cache immuable). |
+| `GET` | `/api/theme` | `{ "theme": "artwork" \| "original", "enabled": bool, "envForced": bool }`. |
+| `POST` | `/api/theme` | `{ "theme": "artwork" \| "original" }` — enregistre le choix de thème de Settings. |
 | `POST` | `/api/art?base=…&kind=…` | Envoi d’une image (corps binaire brut). |
 | `POST` | `/api/art/from-url` | `{ "base": "…", "kind": "…", "url": "https://…" }`. |
 | `POST` | `/api/art/delete` | `{ "base": "…", "kind": "…" }`. |
@@ -498,14 +524,14 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 - **Permission refusée** : l’utilisateur du processus NextPVR doit pouvoir écrire dans son dossier
   de données utilisateur (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
 - **Lien absent, ancienne interface ou NextPVR sans thème derrière Cloudflare/un CDN** : la
-  version 2.2.1 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
+  version 2.3.0 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
   ancienne réponse est encore en cache côté edge ou navigateur, purgez le cache de la zone pour
   l’hôte ou forcez un rechargement complet (Ctrl/Cmd+Shift+R) ; sinon vérifiez que le proxy
   transmet les pages `.html` racine (connexion, index, guide, lecteur, sous-pages de settings…),
   `/components/page-header.js` et `/artwork-portal/*` à NextPVR sans remplacer leurs en-têtes de
   cache.
 - **NextPVR sans thème ou partiellement thémé** : rechargez complètement une fois et vérifiez que
-  `/artwork-portal/theme-nextpvr.css?v=2.2.1` renvoie `200` sur le même hôte/port. Le thème cible
+  `/artwork-portal/theme-nextpvr.css?v=2.3.0` renvoie `200` sur le même hôte/port. Le thème cible
   le balisage de NextPVR v7.2 ; une future évolution de l’interface NextPVR pourra nécessiter une
   mise à jour de la feuille de style. Mettez `NPVR_THEME=off` pour comparer avec le thème Cyborg
   d’origine — seul le lien du thème est alors omis, le reste du module continue de fonctionner.
@@ -519,7 +545,7 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
 ./scripts/test.sh           # lance la suite de tests (41 tests, sans framework externe)
-docker build -t nextpvr-artwork-portal:2.2.1 .
+docker build -t nextpvr-artwork-portal:2.3.0 .
 ```
 
 Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou

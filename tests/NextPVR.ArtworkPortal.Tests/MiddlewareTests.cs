@@ -21,6 +21,7 @@ public static class MiddlewareTests
         tests.Add(("middleware.api-methods-and-unknown", ApiMethodsAndUnknown));
         tests.Add(("middleware.api-reads", ApiReads));
         tests.Add(("middleware.api-writes-and-limits", ApiWritesAndLimits));
+        tests.Add(("middleware.api-theme-switch", ApiThemeSwitch));
         tests.Add(("middleware.language", Language));
     }
 
@@ -313,10 +314,10 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.2.1\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.2.1\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.3.0\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.3.0\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.2.1\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.3.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.False(indexText.Contains("target=\"_blank\"", StringComparison.Ordinal), "no new-window links in portal page");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
@@ -626,7 +627,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.2.1", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.3.0", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1063,6 +1064,67 @@ public static class MiddlewareTests
         Check.Equal(0, Directory.GetFiles(f.Config.ShowsDir, ".portal-upload-*").Length, "no .portal-upload temp files");
         var tmpDir = Path.Combine(f.Config.CacheDir, "tmp");
         if (Directory.Exists(tmpDir)) Check.Equal(0, Directory.GetFiles(tmpDir).Length, "cache tmp dir empty");
+    }
+
+    private static async Task ApiThemeSwitch()
+    {
+        var f = Build("theme-switch");
+
+        var unauth = await GetAsync(f.Runtime, "/artwork-portal/api/theme", authed: false);
+        Check.Equal(401, unauth.Response.StatusCode, "theme GET requires auth");
+
+        var initial = await GetAsync(f.Runtime, "/artwork-portal/api/theme");
+        Check.Equal(200, initial.Response.StatusCode, "theme GET status");
+        var initialJson = BodyJson(initial);
+        Check.Equal("artwork", initialJson.GetProperty("theme").GetString(), "default theme is artwork");
+        Check.True(initialJson.GetProperty("enabled").GetBoolean(), "theme enabled by default");
+        Check.False(initialJson.GetProperty("envForced").GetBoolean(), "theme not env forced");
+
+        var noCsrf = await SendAsync(f.Runtime, Ctx("/artwork-portal/api/theme", method: "POST", session: AuthedSession(),
+            body: Encoding.UTF8.GetBytes("{\"theme\":\"original\"}")));
+        Check.Equal(403, noCsrf.Response.StatusCode, "theme POST requires CSRF header");
+
+        var invalid = await PostJsonAsync(f.Runtime, "/artwork-portal/api/theme", "{\"theme\":\"bogus\"}", lang: "en");
+        CheckJsonError(invalid, 400, "Unknown theme", "theme invalid value");
+        Check.True(f.Runtime.IsThemeEnabled, "invalid value leaves theme enabled");
+
+        var original = await PostJsonAsync(f.Runtime, "/artwork-portal/api/theme", "{\"theme\":\"original\"}", lang: "en");
+        Check.Equal(200, original.Response.StatusCode, "theme original status");
+        var originalJson = BodyJson(original);
+        Check.Equal("original", originalJson.GetProperty("theme").GetString(), "theme original response");
+        Check.False(originalJson.GetProperty("enabled").GetBoolean(), "original disables theme");
+        Check.False(originalJson.GetProperty("envForced").GetBoolean(), "original is a user choice, not env forced");
+        Check.False(f.Runtime.IsThemeEnabled, "runtime reflects original choice");
+        Check.Equal("original", new ThemePreference(f.Config.UserDataDir).Current, "original choice persisted to user data");
+
+        var reloadedRuntime = new PortalRuntime(f.Config);
+        Check.False(reloadedRuntime.IsThemeEnabled, "saved original choice survives restart");
+        var afterReload = await GetAsync(reloadedRuntime, "/artwork-portal/api/theme");
+        Check.Equal("original", BodyJson(afterReload).GetProperty("theme").GetString(), "theme GET reflects saved choice");
+
+        var artwork = await PostJsonAsync(f.Runtime, "/artwork-portal/api/theme", "{\"theme\":\"artwork\"}", lang: "en");
+        Check.Equal(200, artwork.Response.StatusCode, "theme artwork status");
+        Check.True(BodyJson(artwork).GetProperty("enabled").GetBoolean(), "artwork re-enables theme");
+        Check.True(f.Runtime.IsThemeEnabled, "runtime reflects artwork choice");
+
+        // NPVR_THEME=off forces the original theme and locks the effective state.
+        var forced = Build("theme-switch-env", new Dictionary<string, string?>
+        {
+            ["MAX_UPLOAD_MB"] = "1",
+            ["NPVR_THEME"] = "off",
+        });
+        var forcedGet = await GetAsync(forced.Runtime, "/artwork-portal/api/theme");
+        var forcedJson = BodyJson(forcedGet);
+        Check.Equal("artwork", forcedJson.GetProperty("theme").GetString(), "saved choice still reported");
+        Check.False(forcedJson.GetProperty("enabled").GetBoolean(), "env off disables effective theme");
+        Check.True(forcedJson.GetProperty("envForced").GetBoolean(), "env off reports envForced");
+
+        var forcedPost = await PostJsonAsync(forced.Runtime, "/artwork-portal/api/theme", "{\"theme\":\"artwork\"}", lang: "en");
+        Check.Equal(200, forcedPost.Response.StatusCode, "env-forced POST accepted");
+        var forcedPostJson = BodyJson(forcedPost);
+        Check.Equal("artwork", forcedPostJson.GetProperty("theme").GetString(), "env-forced choice saved");
+        Check.False(forcedPostJson.GetProperty("enabled").GetBoolean(), "env off still wins over saved artwork choice");
+        Check.True(forcedPostJson.GetProperty("envForced").GetBoolean(), "env forced still reported");
     }
 
     private static async Task Language()
