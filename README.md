@@ -66,6 +66,12 @@ https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
 The demo video is also available directly in the repository:
 [docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
 
+### NextPVR theme changer demo
+
+[docs/NextPVR_Theme_Changer.mp4](docs/NextPVR_Theme_Changer.mp4) — shows NextPVR's web interface
+with the harmonized Artwork Portal theme, the **Settings → Theme** switch, and the return to
+NextPVR's original theme.
+
 ## Self-hosted only
 
 There is **no shared, central, or hosted instance** of this portal. Every user runs the module
