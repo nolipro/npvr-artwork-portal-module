@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
       # args:
       #   NEXTPVR_IMAGE: nextpvr/nextpvr_amd64:stable
-    image: nextpvr-artwork-portal:2.3.0
+    image: nextpvr-artwork-portal:2.3.1
     restart: unless-stopped
     ports:
       # NextPVR web server port (configured in NextPVR; 8866 by default).

@@ -688,6 +688,17 @@ th.sortable:hover {
   border-color: var(--ap-line);
 }
 
+/* NextPVR's Channels grid and player channel list templates end with a stray `"`
+   text node after the icon container. It inherits the card's own colour: black on
+   NextPVR's original dark page (invisible), but light once this theme sets a light
+   card colour. Every real label sits in a .text-* element with its own colour, so
+   make only the bare text transparent; this hides the quote without clipping the
+   card content that overflows its fixed height. */
+#channelsGrid .channel-list-item,
+#liveChannelsList .live-channel-list-item {
+  color: transparent !important;
+}
+
 .thumbnail-container {
   background-color: var(--ap-panel) !important;
   border: 1px solid var(--ap-line-soft);
