@@ -620,3 +620,7 @@ MIT — voir [LICENSE](LICENSE).
 
 Si vous trouvez ce projet utile, vous pouvez soutenir son développement sur
 [Buy Me a Coffee](https://buymeacoffee.com/nolipro).
+
+## Artwork Portal 2.4.0 RC1
+
+Voir `CHANGELOG.md`, `TMDB-SETUP.fr.md` et `TMDB-ATTRIBUTION.md`. RC1 n’est pas une version stable.

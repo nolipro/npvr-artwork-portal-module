@@ -23,3 +23,9 @@ artwork-portal-backups/
 Thumbs.db
 .idea/
 .vscode/
+
+*.env.local
+tmdb-token.txt
+# Temporary source backups
+*.before-*
+*.bak

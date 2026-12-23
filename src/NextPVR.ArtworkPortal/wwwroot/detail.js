@@ -6,6 +6,7 @@
   let seq = 0;
   let base = null;
   let detail = null;
+  let onlineRequest = 0;
 
   function els() {
     return { drawer: $('#drawer'), overlay: $('#drawerOverlay') };
@@ -59,6 +60,7 @@
       <div class="slot-actions">
         <label class="btn btn-primary btn-sm" tabindex="0" data-upload-label="${k}">${esc(t(a.exists ? 'detail.replace' : 'detail.add'))}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-upload-kind="${k}" hidden></label>
         <button class="btn btn-ghost btn-sm" type="button" data-action="toggle-url" data-kind="${k}">${esc(t('detail.fromUrl'))}</button>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="search-online" data-kind="${k}">${esc(t('detail.searchOnline'))}</button>
         ${a.exists ? `<button class="btn btn-danger-ghost btn-sm" type="button" data-action="delete-art" data-kind="${k}">${esc(t('common.delete'))}</button>` : ''}
       </div>
       <form class="url-form" data-url-form="${k}" hidden>
@@ -344,6 +346,226 @@
     } catch (e) { toast(e.message, 'error'); }
   }
 
+  // Normalize NextPVR titles without destroying meaningful punctuation (e.g. 9-1-1).
+  function normalizeArtworkTitle(value) {
+    return String(value || '')
+      .replace(/_\d{5,}$/, '')
+      .replace(/_/g, ' ')
+      .replace(/\s+[Ss]\d{1,2}[Ee]\d{1,3}(?:\b|$)/g, '')
+      .replace(/\s+\(?(?:19|20)\d{2}\)?$/, '')
+      .replace(/\s+/g, ' ').trim();
+  }
+
+  async function searchOnline(kind) {
+    if (!detail || !base) return;
+    const token = ++onlineRequest;
+    const currentBase = base;
+    $$('.online-search', drawer).forEach(x => x.remove());
+    const slot = drawer.querySelector(`.slot[data-kind="${kind}"]`);
+    if (!slot) return;
+    const panel = document.createElement('div'); panel.className = 'online-search';
+    panel.innerHTML = `<div class="online-header"><strong>${esc(t('detail.searchOnline'))}</strong><button type="button" class="online-close" aria-label="${escAttr(t('common.close'))}">×</button></div>
+      <label>${esc(t('detail.searchTitle'))} <input class="online-query" type="search"></label>
+      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option></select></label>
+      <button type="button" class="btn btn-primary btn-sm online-go">${esc(t('detail.searchOnline'))}</button><div class="online-results" role="status"></div>`;
+    const settingsBox = document.createElement('div');
+    settingsBox.className = 'online-settings';
+    settingsBox.innerHTML = `<button type="button" class="btn btn-ghost btn-sm online-config">${esc(t('detail.tmdbConfigure'))}</button><div class="online-settings-body" hidden></div>`;
+    panel.appendChild(settingsBox);
+    const configBody = settingsBox.querySelector('.online-settings-body');
+    settingsBox.querySelector('.online-config').addEventListener('click', async () => {
+      configBody.hidden = !configBody.hidden;
+      if (configBody.hidden) return;
+      configBody.replaceChildren();
+      try {
+        const state = await P.api('api/tmdb/config');
+        const status = document.createElement('p');
+        status.textContent = state.managedByEnvironment ? t('detail.tmdbEnv') :
+          state.configured ? t('detail.tmdbConnected') : t('detail.tmdbMissing');
+        configBody.appendChild(status);
+        if (state.managedByEnvironment) return;
+        if (!state.webConfigurationEnabled) {
+          status.textContent = t('detail.tmdbWebDisabled');
+          const help = document.createElement('div');
+          help.className = 'online-setup-help';
+          const heading = document.createElement('strong'); heading.textContent = t('detail.wizardTitle');
+          help.appendChild(heading);
+          const intro = document.createElement('p'); intro.textContent = t('detail.wizardIntro'); help.appendChild(intro);
+          const platformLabel = document.createElement('label'); platformLabel.textContent = t('detail.wizardPlatform');
+          const platform = document.createElement('select'); platform.className = 'online-setup-platform';
+          for (const [value, key] of [['mac','detail.wizardMac'],['linux','detail.wizardLinux'],['windows','detail.wizardWindows']]) {
+            const opt = document.createElement('option'); opt.value = value; opt.textContent = t(key); platform.appendChild(opt);
+          }
+          platformLabel.appendChild(platform); help.appendChild(platformLabel);
+          const steps = document.createElement('div'); steps.className = 'online-setup-steps'; help.appendChild(steps);
+          function step(titleKey, descriptionKey, command) {
+            const item = document.createElement('section'); item.className = 'online-setup-step';
+            const h = document.createElement('h5'); h.textContent = titleKey; item.appendChild(h);
+            const p = document.createElement('p'); p.textContent = descriptionKey; item.appendChild(p);
+            if (command) {
+              const row = document.createElement('div'); row.className = 'online-setup-command';
+              const code = document.createElement('code'); code.textContent = command; row.appendChild(code);
+              const copy = document.createElement('button'); copy.type = 'button'; copy.className = 'btn btn-ghost btn-sm';
+              copy.textContent = t('detail.wizardCopy');
+              copy.addEventListener('click', async () => {
+                try { await navigator.clipboard.writeText(command); copy.textContent = t('detail.wizardCopied'); }
+                catch { toast(t('detail.wizardCopyFail'), 'warn'); }
+              });
+              row.appendChild(copy); item.appendChild(row);
+            }
+            steps.appendChild(item);
+          }
+          function renderSteps() {
+            steps.replaceChildren();
+            const win = platform.value === 'windows';
+            const create = win ? 'python -c "import secrets; print(secrets.token_hex(32))"' : 'openssl rand -hex 32';
+            step('1. ' + t('detail.wizardStep1'), t('detail.wizardStep1Desc'), create);
+            const pathLabel = t('detail.wizardComposePath');
+            const openEnv = platform.value === 'windows'
+              ? 'cd "C:\\' + pathLabel + '"\nnotepad .env'
+              : 'cd "' + pathLabel + '"\nnano .env';
+            step(t('detail.wizardOpenEnv'), t('detail.wizardOpenEnvDesc'), openEnv);
+            step('2. ' + t('detail.wizardStep2'), t('detail.wizardStep2Desc'),
+              'PORTAL_ALLOW_TMDB_WEB_CONFIG=1\nPORTAL_TMDB_ADMIN_KEY=COLLER_VOTRE_CODE_ICI');
+            step('3. ' + t('detail.wizardStep3'), t('detail.wizardStep3Desc'),
+              'PORTAL_ALLOW_TMDB_WEB_CONFIG: "${PORTAL_ALLOW_TMDB_WEB_CONFIG:-0}"\nPORTAL_TMDB_ADMIN_KEY: "${PORTAL_TMDB_ADMIN_KEY:-}"');
+            step('4. ' + t('detail.wizardStep4'), t('detail.wizardStep4Desc'),
+              'docker compose up -d --no-deps --force-recreate nextpvr');
+            step('5. ' + t('detail.wizardStep5'), t('detail.wizardStep5Desc'), null);
+            const warning = document.createElement('p'); warning.className = 'online-setup-warning';
+            warning.textContent = t('detail.wizardWarning'); steps.appendChild(warning);
+          }
+          platform.addEventListener('change', renderSteps);
+          renderSteps();
+          const link = document.createElement('a'); link.href = 'https://www.themoviedb.org/settings/api';
+          link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = t('detail.setupTmdbLink');
+          help.appendChild(link);
+          configBody.appendChild(help);
+          return;
+        }
+        const adminKey = window.prompt(t('detail.tmdbAdminPrompt'));
+        if (!adminKey) { status.textContent = t('detail.tmdbAdminRequired'); return; }
+        const field = document.createElement('input');
+        field.type = 'password'; field.autocomplete = 'off'; field.placeholder = 'TMDB API Read Access Token';
+        field.setAttribute('aria-label', 'TMDB API Read Access Token');
+        configBody.appendChild(field);
+        const showTmdbAdminError = (err) => {
+          const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase();
+          const fr = lang.startsWith('fr');
+          const raw = String(err?.message || '');
+          const forbidden = /(?:^|\D)403(?:\D|$)/.test(raw) || /administrator authorization required|invalid administrator|insufficient authorization|forbidden/i.test(raw);
+          const message = forbidden
+            ? (fr ? 'Code administrateur incorrect ou autorisation insuffisante. Modification du jeton TMDB refusée.' : 'Invalid administrator code or insufficient authorization. TMDB token modification denied.')
+            : (fr ? 'Échec de la configuration TMDB : ' : 'TMDB configuration failed: ') + (raw || (fr ? 'Erreur inconnue' : 'Unknown error'));
+          status.textContent = message;
+          status.setAttribute('role', 'alert');
+          toast(message, 'error');
+        };
+        const save = document.createElement('button'); save.type = 'button'; save.className = 'btn btn-primary btn-sm';
+        save.textContent = t('detail.tmdbSave'); configBody.appendChild(save);
+        save.addEventListener('click', async () => {
+          save.disabled = true;
+          try {
+            await P.api('api/tmdb/config', { method: 'POST', headers: { 'X-Portal-Tmdb-Admin': adminKey }, body: { token: field.value, action: 'save' } });
+            field.value = ''; status.textContent = t('detail.tmdbConnected'); toast(t('detail.tmdbConnected'));
+          } catch (err) { showTmdbAdminError(err); }
+          finally { save.disabled = false; }
+        });
+        if (state.configured) {
+          const remove = document.createElement('button'); remove.type = 'button';
+          remove.className = 'btn btn-ghost btn-sm'; remove.textContent = t('detail.tmdbRemove');
+          configBody.appendChild(remove);
+          remove.addEventListener('click', async () => {
+            if (!await confirmDialog(t('detail.tmdbRemoveConfirm'))) return;
+            try {
+              await P.api('api/tmdb/config', { method: 'POST', headers: { 'X-Portal-Tmdb-Admin': adminKey }, body: { action: 'remove' } });
+              status.textContent = t('detail.tmdbMissing'); remove.remove();
+            } catch (err) { showTmdbAdminError(err); }
+          });
+        }
+      } catch (err) { toast(err.message, 'error'); }
+    });
+    const attribution = document.createElement('p');
+    attribution.className = 'tmdb-attribution';
+    attribution.textContent = 'This product uses the TMDB API but is not endorsed or certified by TMDB.';
+    panel.appendChild(attribution);
+    slot.appendChild(panel);
+    const dismiss = () => { ++onlineRequest; panel.remove(); };
+    panel.querySelector('.online-close').addEventListener('click', dismiss);
+    panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); dismiss(); } });
+    const input = panel.querySelector('.online-query');
+    input.value = normalizeArtworkTitle(detail.title || detail.name || detail.base);
+    const source = panel.querySelector('.online-source');
+    const results = panel.querySelector('.online-results');
+    async function json(url) {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 503 ? ' (TMDB_READ_ACCESS_TOKEN manquant)' : ''));
+      return r.json();
+    }
+    async function load() {
+      const title = input.value.trim(); if (!title) return;
+      const provider = source.value;
+      results.textContent = t('detail.searching');
+      try {
+        const matches = provider === 'tmdb'
+          ? (await json('api/tmdb/search?q=' + encodeURIComponent(title))).results.filter(x => x.media_type === 'tv' || x.media_type === 'movie')
+          : (await json('api/online/search?q=' + encodeURIComponent(title))).map(x => x.show).filter(Boolean);
+        if (!panel.isConnected || base !== currentBase || token !== onlineRequest || provider !== source.value) return;
+        results.replaceChildren();
+        if (!matches.length) { results.textContent = t('detail.noOnlineResults'); return; }
+        for (const show of matches.slice(0, 12)) {
+          const card = document.createElement('div'); card.className = 'online-card';
+          const name = document.createElement('strong');
+          const date = show.premiered || show.first_air_date || show.release_date || '';
+          name.textContent = (show.name || show.title) + (date ? ' (' + date.slice(0, 4) + ')' : '') + (show.media_type ? ' · ' + show.media_type : '');
+          card.appendChild(name);
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'btn btn-ghost btn-sm';
+          button.textContent = t('detail.viewOnlineImages'); card.appendChild(button);
+          button.addEventListener('click', async () => {
+            button.disabled = true;
+            try {
+              const images = provider === 'tmdb'
+                ? await json('api/tmdb/images?type=' + encodeURIComponent(show.media_type) + '&id=' + encodeURIComponent(show.id))
+                : await json('api/online/images?id=' + encodeURIComponent(show.id));
+              if (!panel.isConnected || base !== currentBase || token !== onlineRequest) return;
+              const wanted = kind === 'poster' ? ['poster'] : kind === 'banner' ? ['banner'] : ['background','banner'];
+              const gallery = document.createElement('div'); gallery.className = 'online-gallery';
+              let choices;
+              if (provider === 'tmdb') {
+                const list = kind === 'poster' ? images.posters : images.backdrops;
+                choices = (list || []).filter(x => x.file_path).sort((a,b) => {
+                  const lang = x => x.iso_639_1 === 'fr' ? 2 : x.iso_639_1 === 'en' ? 1 : 0;
+                  return lang(b)-lang(a) || (b.width*b.height)-(a.width*a.height) || (b.vote_average || 0)-(a.vote_average || 0);
+                }).slice(0, 10).map(x => ({ url: 'https://image.tmdb.org/t/p/original' + x.file_path,
+                  preview: 'api/tmdb/preview?path=' + encodeURIComponent(x.file_path) }));
+              } else {
+                choices = images.filter(x => x.resolutions?.original?.url && wanted.includes(x.type)).slice(0, 10)
+                  .map(x => ({url: x.resolutions.original.url,
+                    preview: 'api/online/preview?url=' + encodeURIComponent(x.resolutions.medium?.url || x.resolutions.original.url)}));
+              }
+              for (const item of choices) {
+                const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'online-image';
+                const preview = document.createElement('img'); preview.loading = 'lazy'; preview.alt = show.name || show.title;
+                preview.src = item.preview; choice.appendChild(preview);
+                choice.addEventListener('click', async () => {
+                  if (await confirmDialog(t('detail.confirmOnline'))) await importFromUrl(kind, item.url, null);
+                });
+                gallery.appendChild(choice);
+              }
+              if (!choices.length) gallery.textContent = t('detail.noOnlineResults');
+              button.replaceWith(gallery);
+            } catch (error) { button.disabled = false; toast(error.message, 'error'); }
+          });
+          results.appendChild(card);
+        }
+      } catch (error) { results.textContent = error.message; }
+    }
+    panel.querySelector('.online-go').addEventListener('click', load);
+    source.addEventListener('change', load);
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); load(); } });
+    input.focus(); load();
+  }
+
   // ---------- listeners ----------
 
   const drawer = $('#drawer');
@@ -357,6 +579,7 @@
       if (!btn) return;
       const action = btn.dataset.action;
       if (action === 'close-drawer') { close(); return; }
+      if (action === 'search-online') { searchOnline(btn.dataset.kind); return; }
       if (action === 'delete-art') { deleteArt(btn.dataset.kind); return; }
       if (action === 'toggle-url') {
         const k = btn.dataset.kind;
