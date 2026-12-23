@@ -238,7 +238,9 @@ vos ports et vos périphériques actuels. L’image ajoute seulement
 Quand NextPVR publie une nouvelle image de base, reconstruisez (`docker compose build --pull`) :
 le build re-patche le fichier de dépendances par rapport à la nouvelle base. Pour dériver d’un
 autre tag, passez l’argument de build `NEXTPVR_IMAGE` (par défaut
-`nextpvr/nextpvr_amd64:stable`).
+`nextpvr/nextpvr_amd64:stable`). Pour la procédure pas à pas complète (sauvegarde, reconstruction,
+vérifications, retour arrière et installation native), voir
+[`MISE-A-JOUR-NEXTPVR.fr.md`](MISE-A-JOUR-NEXTPVR.fr.md).
 
 ### Port de NextPVR
 
@@ -668,6 +670,6 @@ Si vous trouvez ce projet utile, vous pouvez soutenir son développement sur
 
 ## Artwork Portal 2.4.1
 
-Voir `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.fr.md`, `TMDB-SETUP.fr.md`, `ADMIN-TMDB.fr.md` et
-`TMDB-ATTRIBUTION.md`. La démo de la recherche d’artworks est dans
+Voir `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.fr.md`, `TMDB-SETUP.fr.md`, `ADMIN-TMDB.fr.md`,
+`MISE-A-JOUR-NEXTPVR.fr.md` et `TMDB-ATTRIBUTION.md`. La démo de la recherche d’artworks est dans
 [docs/Search_Online.mp4](docs/Search_Online.mp4).

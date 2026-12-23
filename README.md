@@ -215,7 +215,9 @@ keeping your existing entrypoint, environment, volumes, ports and devices. The i
 
 When NextPVR publishes a new base image, rebuild (`docker compose build --pull`); the build
 re-patches the deps file against the new base. To derive from a different tag, pass the
-`NEXTPVR_IMAGE` build argument (default `nextpvr/nextpvr_amd64:stable`).
+`NEXTPVR_IMAGE` build argument (default `nextpvr/nextpvr_amd64:stable`). For the complete
+step-by-step procedure (backup, rebuild, checks, rollback and native install), see
+[`MISE-A-JOUR-NEXTPVR.fr.md`](MISE-A-JOUR-NEXTPVR.fr.md) (French).
 
 ### NextPVR's port
 
@@ -613,6 +615,6 @@ If you find this project useful, you can support its development on
 
 ## Artwork Portal 2.4.1
 
-See `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.en.md`, `TMDB-SETUP.en.md`, `ADMIN-TMDB.fr.md` and
-`TMDB-ATTRIBUTION.md`. The Smart Artwork Search demo is in
+See `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.en.md`, `TMDB-SETUP.en.md`, `ADMIN-TMDB.fr.md`,
+`MISE-A-JOUR-NEXTPVR.fr.md` and `TMDB-ATTRIBUTION.md`. The Smart Artwork Search demo is in
 [docs/Search_Online.mp4](docs/Search_Online.mp4).
