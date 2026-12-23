@@ -32,7 +32,7 @@ RUN dotnet publish src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj \
 
 COPY --from=nextpvr /app/NextPVRServer.deps.json /out/deps/NextPVRServer.deps.json
 RUN dotnet /out/installer/PortalInstaller.dll patch-deps \
-      --deps /out/deps/NextPVRServer.deps.json --version 2.3.2
+      --deps /out/deps/NextPVRServer.deps.json --version 2.4.0-rc.1
 
 FROM ${NEXTPVR_IMAGE}
 COPY --from=build /out/module/NextPVR.ArtworkPortal.dll /app/NextPVR.ArtworkPortal.dll

@@ -7,10 +7,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>NextPVR.ArtworkPortal</AssemblyName>
     <RootNamespace>NextPVR.ArtworkPortal</RootNamespace>
-    <Version>2.3.2</Version>
-    <AssemblyVersion>2.3.2.0</AssemblyVersion>
-    <FileVersion>2.3.2.0</FileVersion>
-    <InformationalVersion>2.3.2</InformationalVersion>
+    <Version>2.4.0-rc.1</Version>
+    <AssemblyVersion>2.4.0.0</AssemblyVersion>
+    <FileVersion>2.4.0.0</FileVersion>
+    <InformationalVersion>2.4.0-rc.1</InformationalVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
@@ -34,6 +34,7 @@
     <EmbeddedResource Include="wwwroot/common.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.common.js" />
     <EmbeddedResource Include="wwwroot/detail.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.detail.js" />
     <EmbeddedResource Include="wwwroot/app.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.app.js" />
+    <EmbeddedResource Include="wwwroot/tmdb-logo-approved.svg" LogicalName="NextPVR.ArtworkPortal.wwwroot.tmdb-logo-approved.svg" />
   </ItemGroup>
 
   <ItemGroup>

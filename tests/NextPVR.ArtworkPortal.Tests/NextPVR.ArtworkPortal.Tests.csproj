@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.153.1" />
     <ProjectReference Include="..\..\src\NextPVR.ArtworkPortal\NextPVR.ArtworkPortal.csproj" />
     <ProjectReference Include="..\..\tools\PortalInstaller\PortalInstaller.csproj" />
     <!-- Full runtime/native assets for the test host (the module itself excludes them). -->

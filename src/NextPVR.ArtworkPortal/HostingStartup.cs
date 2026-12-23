@@ -109,6 +109,7 @@ public sealed class PortalRuntime
         Add(assets, "style.css", "text/css; charset=utf-8");
         Add(assets, "theme-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "favicon.svg", "image/svg+xml");
+        Add(assets, "tmdb-logo-approved.svg", "image/svg+xml");
         return assets;
     }
 
@@ -276,6 +277,19 @@ public static class PortalMiddleware
         {
             switch (endpoint)
             {
+                case "tmdb/config":
+                    await TmdbSettings.HandleGetAsync(ctx).ConfigureAwait(false);
+                    return;
+                case "tmdb/search":
+                case "tmdb/images":
+                case "tmdb/preview":
+                    await TmdbSearchService.HandleAsync(ctx, endpoint, query).ConfigureAwait(false);
+                    return;
+                case "online/search":
+                case "online/images":
+                case "online/preview":
+                    await ArtworkSearchService.HandleAsync(ctx, endpoint, query).ConfigureAwait(false);
+                    return;
                 case "status":
                     await WriteJsonAsync(ctx, 200, await HandleStatusAsync(runtime, query).ConfigureAwait(false)).ConfigureAwait(false);
                     return;
@@ -306,6 +320,10 @@ public static class PortalMiddleware
             CheckCsrf(ctx);
             switch (endpoint)
             {
+                case "tmdb/config":
+                    await TmdbSettings.HandlePostAsync(ctx).ConfigureAwait(false);
+                    return;
+
                 case "art":
                 {
                     var maxMb = MaxUploadMb(runtime.Config);

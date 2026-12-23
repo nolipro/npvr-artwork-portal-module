@@ -182,7 +182,29 @@
     els.pager.classList.remove('hidden');
   }
 
-  function renderMeta() {
+
+ // Credits: independent of renderMeta(), which replaces the footer contents.
+ const creditsButton = document.getElementById('btnPortalCredits');
+ const creditsDialog = document.getElementById('portalCreditsDialog');
+ if (creditsButton && creditsDialog) {
+   const creditsClose = document.getElementById('closePortalCredits');
+   const creditsDesc = document.getElementById('portalCreditsDescription');
+   const creditsLogo = document.getElementById('portalTmdbLogo');
+   const logoImg = creditsLogo?.querySelector('img');
+   if (logoImg) {
+     logoImg.addEventListener('load', () => { creditsLogo.hidden = false; });
+     logoImg.addEventListener('error', () => { creditsLogo.hidden = true; });
+   }
+   creditsButton.addEventListener('click', () => {
+     const fr = (document.documentElement.lang || navigator.language || 'en').toLowerCase().startsWith('fr');
+     creditsDesc.textContent = fr ? 'Sources des illustrations et métadonnées :' : 'Artwork and metadata sources:';
+     creditsDialog.showModal();
+   });
+   creditsClose.addEventListener('click', () => creditsDialog.close());
+   creditsDialog.addEventListener('click', e => { if (e.target === creditsDialog) creditsDialog.close(); });
+ }
+
+ function renderMeta() {
     const s = state.stats || {};
     const st = state.status;
     const parts = [];
