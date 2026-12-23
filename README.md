@@ -7,9 +7,27 @@ browser — without SSH, a second service, a second port, or another password.
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.3.2**.
+> The web interface is available in **French and English**. Module version: **2.4.1**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.4.1
+
+- **Smart Artwork Search**: in a show's detail panel, **Search Online** queries TVmaze (no key
+  required) or optional TMDB, previews posters/backdrops/landscapes/banners and adds or replaces
+  artwork after manual confirmation.
+- **Browser-only TMDB setup**: open **Search Online → Configure TMDB**, confirm the NextPVR
+  administrator password and paste your TMDB API Read Access Token. No `.env` edit or container
+  restart is required. The password is verified server-side and never stored or logged; setup is
+  accepted only over HTTPS or `localhost`, with CSRF/origin checks and failed-attempt
+  rate-limiting. The token is validated with TMDB, saved owner-only in
+  `<userData>/artwork-portal/tmdb-token.txt` and never returned to the browser.
+  `TMDB_READ_ACCESS_TOKEN` still takes precedence; set `PORTAL_TMDB_BROWSER_SETUP=0` to disable
+  browser setup, and the explicit legacy env mode remains supported.
+- **Credits and typography**: the About/Credits dialog shows TMDB attribution and the bundled
+  logo; Search Online and the Credits link share the portal's typography (muted link, matching
+  font and size, no underline).
+- **Version bump**: module version is now 2.4.1.
 
 ### What's new in 2.3.2
 
@@ -68,6 +86,12 @@ https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
 The demo video is also available directly in the repository:
 [docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
 
+### Smart Artwork Search demo (TVmaze and TMDB)
+
+The demo video is available directly in the repository:
+[docs/Search_Online.mp4](docs/Search_Online.mp4) — shows adding artwork through Smart Artwork
+Search with TVmaze (no key) and optional TMDB, including preview and confirmation.
+
 ### NextPVR theme changer demo
 
 https://github.com/user-attachments/assets/e1e0e23d-108c-422a-a19c-3a0c1db4eca8
@@ -125,6 +149,10 @@ shortcut/tile to someone else's instance.
   responses (artwork images send `nosniff`), embedded assets only (no CDN).
 - **Bilingual interface (FR/EN)**: follows the browser language on first visit, can be switched at
   any time, and remembers the choice. API error and status messages are localized as well.
+- **Smart Artwork Search (TVmaze / optional TMDB)**: search online from a show's detail panel,
+  preview candidate artwork and add or replace it after confirmation. TMDB can be configured
+  from the browser with the NextPVR administrator password (see `TMDB-SETUP.en.md`); no `.env`
+  edit or restart is needed. `TMDB_READ_ACCESS_TOKEN` remains supported and takes precedence.
 - **Zero extra runtime dependencies**: uses NextPVR's bundled ASP.NET Core runtime and SkiaSharp
   4.153.1 for image handling; the UI is plain embedded HTML/CSS/JS with no build step.
 
@@ -177,8 +205,8 @@ Artwork Portal theme by default; switch between **Artwork Portal** and **NextPVR
 
 ### Use the image in an existing NextPVR stack
 
-Build the image once (`docker build -t nextpvr-artwork-portal:2.3.2 .`) and point your existing
-NextPVR service to `image: nextpvr-artwork-portal:2.3.2` instead of `nextpvr/nextpvr_amd64:stable`,
+Build the image once (`docker build -t nextpvr-artwork-portal:2.4.1 .`) and point your existing
+NextPVR service to `image: nextpvr-artwork-portal:2.4.1` instead of `nextpvr/nextpvr_amd64:stable`,
 keeping your existing entrypoint, environment, volumes, ports and devices. The image only adds
 `/app/NextPVR.ArtworkPortal.dll`, updates `/app/NextPVRServer.deps.json` and sets
 `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal`.
@@ -266,7 +294,7 @@ switched from the top bar (or the session screen). API messages follow `X-Portal
   (`docker logs`):
 
   ```text
-  [artwork-portal] Artwork Portal module v2.3.2 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.4.1 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -302,7 +330,7 @@ reported separately in `missing` and in the statistics.
 - **Theme and UI injection**: a response-capture middleware registered before NextPVR's pipeline
   buffers `GET` responses for root-level `.html` pages and `components/page-header.js`, then
   rewrites them in memory. Every root HTML page (except `/artwork-portal/*`) receives
-  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.3.2">`
+  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.4.1">`
   before `</head>` when the effective theme is Artwork; `settings.html` receives the **Theme** and
   **Artwork Portal** sidebar entries plus the theme panel (choices, active state and env-forced
   notice are rendered from the saved preference on each request); the shared header script
@@ -408,6 +436,12 @@ Restoring is manual: copy the backed-up files back into `media/shows/` (includin
 - **CSRF**: every API `POST` requires the `X-Portal-Action: 1` header; if an `Origin` header is
   present, its authority must equal the request `Host` (case-insensitive). Missing header or
   mismatch returns `403`. The browser UI sends the header automatically.
+- **TMDB token changes**: browser-based TMDB setup requires the authenticated NextPVR session, a
+  fresh NextPVR administrator password check over HTTPS or `localhost`, CSRF/origin validation
+  and failed-attempt rate limiting; the token is validated with TMDB and stored owner-only under
+  `<userData>/artwork-portal/tmdb-token.txt`. The explicit legacy env mode requires
+  `PORTAL_ALLOW_TMDB_WEB_CONFIG=1` plus a separate `PORTAL_TMDB_ADMIN_KEY`. Only
+  `TMDB_READ_ACCESS_TOKEN` in the container environment takes precedence.
 - **Headers**: `index.html` carries a strict Content Security Policy (`default-src 'self';
   img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src
   'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';
@@ -506,14 +540,14 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   its side.
 - **Permission denied**: NextPVR's process user needs write access to its user-data folder
   (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
-- **Missing nav link, old UI or unthemed NextPVR behind Cloudflare/a CDN**: version 2.3.2 uses
+- **Missing nav link, old UI or unthemed NextPVR behind Cloudflare/a CDN**: version 2.4.1 uses
   versioned asset URLs and `no-store` CDN headers. If an old response is still cached by the edge
   or browser, purge the zone cache for the hostname or force a hard reload (Ctrl/Cmd+Shift+R);
   otherwise check that the proxy forwards root `.html` pages (login, index, guide, player,
   settings sub-pages…), `/components/page-header.js` and `/artwork-portal/*` to NextPVR without
   replacing their cache headers.
 - **NextPVR is unthemed or only partly themed**: hard-reload once and make sure
-  `/artwork-portal/theme-nextpvr.css?v=2.3.2` returns `200` on the same host/port. The theme
+  `/artwork-portal/theme-nextpvr.css?v=2.4.1` returns `200` on the same host/port. The theme
   targets NextPVR v7.2 markup; a future NextPVR UI change may need an updated stylesheet. Set
   `NPVR_THEME=off` to compare with the original Cyborg theme — only the theme link is skipped,
   the rest of the module keeps working.
@@ -526,8 +560,8 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 
 ```sh
 ./scripts/build-module.sh   # builds dist/NextPVR.ArtworkPortal.dll (prints SHA-256)
-./scripts/test.sh           # runs the test suite (41 tests, no external test framework)
-docker build -t nextpvr-artwork-portal:2.3.2 .
+./scripts/test.sh           # runs the test suite (46 tests, no external test framework)
+docker build -t nextpvr-artwork-portal:2.4.1 .
 ```
 
 Both scripts need the .NET 10 SDK (`dotnet` on `PATH`, or `DOTNET_BIN=/path/to/dotnet`). The test
@@ -537,7 +571,8 @@ including full-image quadrant rendering), library scan/filter/sort/pagination/de
 serving/cache clearing, mutations (upload, conversion, catalog updates, backups, URL import with
 redirects and network reason mapping, delete, catalog actions, backup pruning), middleware
 (hosting startup registration, startup filter, redirects and login bridge, static assets and CSP,
-auth, CSRF/Origin, methods, reads, writes and limits, language selection), NextPVR UI integration
+auth, CSRF/Origin, methods, reads, writes and limits, language selection, browser/legacy TMDB
+administrator authorization), NextPVR UI integration
 (navigation link, settings sidebar and theme link transforms on root HTML pages, theme toggle and
 idempotence, response capture with compression and conditional-cache handling) and the installer
 (`patch-deps` idempotency/upgrades, `install` CLI). The Docker image is also validated end-to-end
@@ -547,6 +582,9 @@ backups and logout).
 ```text
 src/NextPVR.ArtworkPortal/          module loaded inside NextPVR
   HostingStartup.cs                 IHostingStartup, startup filter, router, auth/CSRF, static assets
+  ArtworkSearchService.cs           TVmaze/TMDB search gateway and candidate normalization
+  TmdbSearchService.cs              TMDB API proxy using environment or stored token
+  TmdbSettings.cs                   browser/legacy TMDB admin auth and owner-only token storage
   NextPvrUi.cs                      runtime navigation link, settings sidebar and theme injection
   LibraryService.cs                 scan, search/filter/pagination, artwork/thumbnail serving, cache clear
   MutationsService.cs               upload, URL import, delete, catalog actions, backups
@@ -571,6 +609,8 @@ MIT — see [LICENSE](LICENSE).
 If you find this project useful, you can support its development on
 [Buy Me a Coffee](https://buymeacoffee.com/nolipro).
 
-## Artwork Portal 2.4.0 RC1
+## Artwork Portal 2.4.1
 
-See `CHANGELOG.md`, `TMDB-SETUP.en.md`, and `TMDB-ATTRIBUTION.md`. RC1 is not a stable release.
+See `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.en.md`, `TMDB-SETUP.en.md`, `ADMIN-TMDB.fr.md` and
+`TMDB-ATTRIBUTION.md`. The Smart Artwork Search demo is in
+[docs/Search_Online.mp4](docs/Search_Online.mp4).

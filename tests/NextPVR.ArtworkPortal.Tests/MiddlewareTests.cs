@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -22,6 +23,7 @@ public static class MiddlewareTests
         tests.Add(("middleware.api-reads", ApiReads));
         tests.Add(("middleware.api-writes-and-limits", ApiWritesAndLimits));
         tests.Add(("middleware.api-theme-switch", ApiThemeSwitch));
+        tests.Add(("middleware.api-tmdb-browser-admin", ApiTmdbBrowserAdmin));
         tests.Add(("middleware.language", Language));
     }
 
@@ -314,10 +316,10 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.4.0\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.4.0\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.4.1\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.4.1\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.4.0\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.4.1\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
@@ -631,7 +633,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.4.0", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.4.1", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1129,6 +1131,103 @@ public static class MiddlewareTests
         Check.Equal("artwork", forcedPostJson.GetProperty("theme").GetString(), "env-forced choice saved");
         Check.False(forcedPostJson.GetProperty("enabled").GetBoolean(), "env off still wins over saved artwork choice");
         Check.True(forcedPostJson.GetProperty("envForced").GetBoolean(), "env forced still reported");
+    }
+
+    private static async Task ApiTmdbBrowserAdmin()
+    {
+        var envNames = new[] { "PORTAL_ALLOW_TMDB_WEB_CONFIG", "PORTAL_TMDB_ADMIN_KEY", "PORTAL_TMDB_BROWSER_SETUP", "TMDB_READ_ACCESS_TOKEN" };
+        var saved = envNames.ToDictionary(n => n, n => Environment.GetEnvironmentVariable(n));
+        foreach (var name in envNames) Environment.SetEnvironmentVariable(name, null);
+        try
+        {
+            var f = Build("tmdb-browser-admin");
+            var rt = f.Runtime;
+            const string password = "TestPass!42";
+            var tokenFile = Path.Combine(f.Config.UserDataDir, "artwork-portal", "tmdb-token.txt");
+
+            FakeSession AuthedAs(string id) { var s = AuthedSession(); s.Id = id; return s; }
+            async Task<DefaultHttpContext> TmdbPost(string sessionId, string json, string scheme = "https")
+                => await SendAsync(rt, Ctx("/artwork-portal/api/tmdb/config", method: "POST", session: AuthedAs(sessionId),
+                    body: Encoding.UTF8.GetBytes(json), setup: c => { Csrf(c); c.Request.Scheme = scheme; }));
+
+            var unauth = await GetAsync(rt, "/artwork-portal/api/tmdb/config", authed: false);
+            Check.Equal(401, unauth.Response.StatusCode, "tmdb config requires auth");
+
+            var initial = await GetAsync(rt, "/artwork-portal/api/tmdb/config", lang: "en");
+            var ij = BodyJson(initial);
+            Check.Equal(200, initial.Response.StatusCode, "tmdb config GET");
+            Check.False(ij.GetProperty("configured").GetBoolean(), "tmdb initially unconfigured");
+            Check.False(ij.GetProperty("browserSetupAvailable").GetBoolean(), "browser setup unavailable without config.xml");
+            Check.False(ij.GetProperty("webConfigurationEnabled").GetBoolean(), "legacy web config disabled by default");
+
+            var noConfig = await TmdbPost("tmdb-noconfig", "{\"token\":\"short\",\"adminPassword\":\"" + password + "\"}");
+            CheckJsonError(noConfig, 403, "TMDB web configuration disabled by administrator", "tmdb browser setup disabled");
+
+            var hash = Convert.ToHexString(MD5.HashData(Encoding.UTF8.GetBytes(password))).ToLowerInvariant();
+            File.WriteAllText(Path.Combine(f.Config.UserDataDir, "config.xml"),
+                $"<?xml version=\"1.0\"?><Settings><WebServer><Username>PVR</Username><Password>{hash}</Password></WebServer></Settings>");
+
+            var ready = await GetAsync(rt, "/artwork-portal/api/tmdb/config", lang: "en");
+            var rj = BodyJson(ready);
+            Check.True(rj.GetProperty("browserSetupAvailable").GetBoolean(), "browser setup available with NextPVR admin config");
+            Check.False(rj.GetProperty("secureTransport").GetBoolean(), "plain HTTP non-loopback reported insecure");
+
+            var insecure = await TmdbPost("tmdb-http", "{\"token\":\"short\",\"adminPassword\":\"" + password + "\"}", scheme: "http");
+            CheckJsonError(insecure, 403, "HTTPS required for TMDB administrator setup", "browser setup requires HTTPS or localhost");
+
+            var wrong = await TmdbPost("tmdb-wrong", "{\"token\":\"short\",\"adminPassword\":\"bad\"}");
+            CheckJsonError(wrong, 403, "Administrator authorization required", "wrong NextPVR password denied");
+
+            var empty = await TmdbPost("tmdb-empty", "{\"token\":\"short\"}");
+            CheckJsonError(empty, 403, "Administrator authorization required", "empty NextPVR password denied");
+
+            var good = await TmdbPost("tmdb-good", "{\"token\":\"short\",\"adminPassword\":\"" + password + "\"}");
+            CheckJsonError(good, 400, "Invalid TMDB token", "correct NextPVR password passes auth and reaches token validation");
+
+            Directory.CreateDirectory(Path.GetDirectoryName(tokenFile)!);
+            File.WriteAllText(tokenFile, "placeholder-token");
+            var removed = await TmdbPost("tmdb-good", "{\"action\":\"remove\",\"adminPassword\":\"" + password + "\"}");
+            Check.Equal(200, removed.Response.StatusCode, "remove with NextPVR password status");
+            Check.False(File.Exists(tokenFile), "remove deletes token file");
+
+            var badAction = await TmdbPost("tmdb-good", "{\"action\":\"bogus\",\"adminPassword\":\"" + password + "\"}");
+            CheckJsonError(badAction, 400, "Invalid request", "invalid tmdb action rejected");
+
+            for (var i = 0; i < 5; i++)
+            {
+                var fail = await TmdbPost("tmdb-lock", "{\"token\":\"short\",\"adminPassword\":\"bad\"}");
+                CheckJsonError(fail, 403, "Administrator authorization required", "failed attempt " + i);
+            }
+            var locked = await TmdbPost("tmdb-lock", "{\"token\":\"short\",\"adminPassword\":\"" + password + "\"}");
+            CheckJsonError(locked, 429, "Too many failed attempts. Try again later.", "locked after repeated failures");
+
+            // Legacy explicit env opt-in still works without NextPVR config-based setup.
+            var legacy = Build("tmdb-legacy-admin");
+            var legacyKey = "0123456789abcdef0123456789abcdef";
+            Environment.SetEnvironmentVariable("PORTAL_ALLOW_TMDB_WEB_CONFIG", "1");
+            Environment.SetEnvironmentVariable("PORTAL_TMDB_ADMIN_KEY", legacyKey);
+            Environment.SetEnvironmentVariable("PORTAL_TMDB_BROWSER_SETUP", "0");
+            var lj = BodyJson(await GetAsync(legacy.Runtime, "/artwork-portal/api/tmdb/config", lang: "en"));
+            Check.True(lj.GetProperty("webConfigurationEnabled").GetBoolean(), "legacy key config reported");
+            Check.False(lj.GetProperty("browserSetupAvailable").GetBoolean(), "browser setup disabled by env");
+            var legacyBadKey = await SendAsync(legacy.Runtime, Ctx("/artwork-portal/api/tmdb/config", method: "POST", session: AuthedAs("tmdb-legacy-bad"),
+                body: Encoding.UTF8.GetBytes("{\"token\":\"short\"}"), setup: c => { Csrf(c); c.Request.Headers["X-Portal-Tmdb-Admin"] = "wrong"; }));
+            CheckJsonError(legacyBadKey, 403, "Administrator authorization required", "legacy wrong key denied");
+            var legacyGood = await SendAsync(legacy.Runtime, Ctx("/artwork-portal/api/tmdb/config", method: "POST", session: AuthedAs("tmdb-legacy-good"),
+                body: Encoding.UTF8.GetBytes("{\"token\":\"short\"}"), setup: c => { Csrf(c); c.Request.Headers["X-Portal-Tmdb-Admin"] = legacyKey; }));
+            CheckJsonError(legacyGood, 400, "Invalid TMDB token", "legacy valid key reaches token validation");
+
+            // Docker env token remains authoritative.
+            Environment.SetEnvironmentVariable("TMDB_READ_ACCESS_TOKEN", "managed-token-from-docker");
+            var mj = BodyJson(await GetAsync(legacy.Runtime, "/artwork-portal/api/tmdb/config", lang: "en"));
+            Check.True(mj.GetProperty("configured").GetBoolean(), "env token reports configured");
+            Check.True(mj.GetProperty("managedByEnvironment").GetBoolean(), "env token managed by environment");
+            Check.False(mj.GetProperty("browserSetupAvailable").GetBoolean(), "browser setup hidden when env token managed");
+        }
+        finally
+        {
+            foreach (var kv in saved) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+        }
     }
 
     private static async Task Language()

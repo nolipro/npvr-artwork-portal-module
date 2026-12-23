@@ -1,17 +1,21 @@
-# Phase 1 : sécurité et tests TMDB
+# Sécurité TMDB (état 2.4.1)
 
-- Les modifications du jeton via l'interface sont **désactivées par défaut**.
-- Pour un test isolé uniquement, définir `PORTAL_ALLOW_TMDB_WEB_CONFIG=1` dans le conteneur de test.
-- Le jeton Docker `TMDB_READ_ACCESS_TOKEN` reste prioritaire et empêche les modifications Web.
-- Le jeton Web est écrit atomiquement dans `/config/artwork-portal/tmdb-token.txt`, avec permissions utilisateur seul sous Linux.
-- Ne pas exposer le conteneur de test à Internet. Le portail doit disposer d'un contrôle d'accès administrateur vérifié avant d'activer cette fonction sur un serveur public.
-- Tester : absence de jeton, jeton invalide, jeton valide, redémarrage, suppression, jeton Docker prioritaire, réponse 403 sans option.
-- Le jeton ne doit jamais apparaître dans les journaux ni les réponses JSON.
+- La configuration TMDB depuis le navigateur est le mode par défaut. Elle exige une session
+  NextPVR authentifiée et une nouvelle confirmation du mot de passe administrateur NextPVR
+  (comparaison MD5 en temps constant avec `config.xml`), jamais enregistré ni journalisé.
+- La configuration n’est acceptée qu’en HTTPS ou depuis `localhost`, avec contrôle CSRF/origine et
+  limitation des tentatives échouées.
+- Le jeton est validé auprès de TMDB avant écriture, puis stocké atomiquement dans
+  `<userData>/artwork-portal/tmdb-token.txt` avec permissions propriétaire uniquement (0600). Il
+  n’est jamais renvoyé au navigateur ni journalisé.
+- `TMDB_READ_ACCESS_TOKEN` dans l’environnement Docker reste prioritaire et verrouille la
+  configuration Web.
+- La configuration depuis le navigateur peut être désactivée avec `PORTAL_TMDB_BROWSER_SETUP=0`.
+  L’ancien mode explicite (`PORTAL_ALLOW_TMDB_WEB_CONFIG=1` + `PORTAL_TMDB_ADMIN_KEY`) reste
+  disponible pour les installations existantes.
+- Tests automatisés : 46/46 réussis, incluant l’absence de session (401), le refus sans
+  autorisation (403), l’obligation HTTPS/localhost, la limitation des tentatives (429), la
+  suppression, l’ancien mode et la priorité du jeton Docker.
 
-## Test isolé
-
-1. Reconstruire une image distincte.
-2. Recréer uniquement le conteneur isolé avec `-e PORTAL_ALLOW_TMDB_WEB_CONFIG=1`, **sans** `TMDB_READ_ACCESS_TOKEN`.
-3. Vérifier que la configuration Web fonctionne, puis retirer l'option avant toute publication.
-
-**Non prêt pour une version stable publique** tant que l'autorisation administrateur et les tests de sécurité ne sont pas validés.
+Voir `ADMIN-TMDB.fr.md` et `TMDB-SETUP.fr.md` pour les procédures détaillées. Ne jamais exposer un
+conteneur de test sur Internet ni publier de jeton ou de fichier `.env`.

@@ -2,29 +2,41 @@
 
 TVmaze fonctionne sans identifiants. TMDB est facultatif.
 
-## Configuration sécurisée TMDB
+## Configuration TMDB depuis le navigateur (recommandée)
 
-1. Créer un compte sur https://www.themoviedb.org/settings/api et obtenir le **Jeton d’accès en lecture à l’API**.
-2. Générer un code administrateur propre à l'installation : `openssl rand -hex 32`.
-3. Stocker les valeurs dans un `.env` privé, jamais dans GitHub :
+1. Ouvrir Artwork Portal et une fiche d’émission.
+2. Cliquer sur **Rechercher en ligne**, puis **Configurer TMDB**.
+3. Créer un compte sur https://www.themoviedb.org/settings/api et obtenir le **Jeton d’accès en
+   lecture à l’API**.
+4. Saisir le **mot de passe administrateur NextPVR**, coller le jeton TMDB, puis cliquer sur
+   **Tester et enregistrer**.
 
-```env
-PORTAL_ALLOW_TMDB_WEB_CONFIG=1
-PORTAL_TMDB_ADMIN_KEY=VOTRE_CODE_PERSONNEL
-```
+Aucun fichier `.env`, aucune variable Docker et aucun redémarrage ne sont nécessaires. Le mot de
+passe est vérifié côté serveur contre la configuration NextPVR et n’est jamais enregistré ni
+journalisé. Le jeton est validé auprès de TMDB puis enregistré dans
+`/config/artwork-portal/tmdb-token.txt` avec permissions propriétaire uniquement ; il n’est jamais
+inclus dans l’image ni renvoyé au navigateur.
 
-4. Dans la section `environment:` de votre Compose :
+**Sécurité :** la configuration depuis le navigateur n’est acceptée qu’en HTTPS ou depuis
+`localhost`. En accès distant, utilisez HTTPS (ou un reverse proxy qui transmet
+`X-Forwarded-Proto: https`). Protégez l’accès administrateur à NextPVR et ne partagez pas ses
+identifiants avec des utilisateurs ordinaires. Sauvegardez le volume de configuration.
 
-```yaml
-PORTAL_ALLOW_TMDB_WEB_CONFIG: "${PORTAL_ALLOW_TMDB_WEB_CONFIG:-0}"
-PORTAL_TMDB_ADMIN_KEY: "${PORTAL_TMDB_ADMIN_KEY:-}"
-```
+Pour désactiver cette configuration navigateur : définir `PORTAL_TMDB_BROWSER_SETUP=0`.
 
-5. Recréer le conteneur avec `docker compose up -d --force-recreate nextpvr` après sauvegarde et hors enregistrement.
-6. Ouvrir Artwork Portal, Search Online, Configurer TMDB. Fournir le code administrateur puis le jeton TMDB.
+## Alternative Docker
 
-Le code administrateur est différent sur chaque installation. Il n'est jamais distribué par le développeur. Si perdu, l'administrateur de l'hôte peut le remplacer dans sa configuration privée.
+Pour fournir directement le jeton via Docker, définir `TMDB_READ_ACCESS_TOKEN` dans
+l’environnement du conteneur. Cette variable est prioritaire et verrouille la configuration Web.
+Ne jamais committer `.env` ni publier de jeton sur GitHub.
 
-**Sécurité :** cette protection n'est pas un rôle administrateur natif NextPVR. N'activer la configuration Web que sur un serveur protégé, avec HTTPS pour l'accès distant. Les utilisateurs non autorisés ne doivent pas recevoir le code. Les variables d'environnement peuvent être visibles aux administrateurs Docker ; pour une version ultérieure, envisager Docker secrets.
+## Ancien mode explicite (compatible)
 
-Pour une installation sans configuration Web, laisser `PORTAL_ALLOW_TMDB_WEB_CONFIG=0` et fournir directement `TMDB_READ_ACCESS_TOKEN` à Docker.
+L’ancien mode à code administrateur distinct reste pris en charge :
+
+- `PORTAL_ALLOW_TMDB_WEB_CONFIG=1`
+- `PORTAL_TMDB_ADMIN_KEY` : secret aléatoire personnel d’au moins 24 caractères
+  (`openssl rand -hex 32`).
+
+Il nécessite de recréer le conteneur après modification de la configuration ; le mode navigateur
+par défaut est plus simple et ne demande ni édition de `.env` ni redémarrage.

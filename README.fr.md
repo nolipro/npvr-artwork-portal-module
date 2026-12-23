@@ -8,9 +8,30 @@ sans mot de passe supplémentaire.
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.3.2**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.4.1**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.4.1
+
+- **Smart Artwork Search** : dans la fiche d’une œuvre, **Rechercher en ligne** interroge TVmaze
+  (sans clé) ou TMDB en option, affiche un aperçu des affiches/fanarts/paysages/bannières et
+  ajoute ou remplace l’artwork après confirmation manuelle.
+- **Configuration TMDB depuis le navigateur uniquement** : ouvrez **Rechercher en ligne →
+  Configurer TMDB**, confirmez le mot de passe administrateur NextPVR et collez votre jeton
+  d’accès en lecture à l’API TMDB. Aucune modification de `.env` ni redémarrage du conteneur
+  n’est nécessaire. Le mot de passe est vérifié côté serveur et n’est jamais enregistré ni
+  journalisé ; la configuration n’est acceptée qu’en HTTPS ou depuis `localhost`, avec contrôle
+  CSRF/origine et limitation des tentatives échouées. Le jeton est validé auprès de TMDB,
+  enregistré avec permissions propriétaire uniquement dans
+  `<userData>/artwork-portal/tmdb-token.txt` et jamais renvoyé au navigateur.
+  `TMDB_READ_ACCESS_TOKEN` reste prioritaire ; `PORTAL_TMDB_BROWSER_SETUP=0` désactive la
+  configuration depuis le navigateur, et l’ancien mode explicite par variables reste pris en
+  charge.
+- **Crédits et typographie** : la fenêtre À propos / Crédits affiche l’attribution TMDB et le logo
+  embarqué ; Rechercher en ligne et le lien Crédits partagent la typographie du portail (lien
+  discret, police et taille identiques, sans soulignement).
+- **Version du module** : 2.4.1.
 
 ### Nouveautés de la 2.3.2
 
@@ -72,6 +93,12 @@ https://github.com/user-attachments/assets/f4836aba-674c-41bd-abb3-d6c60b2060b7
 
 La vidéo de démonstration est aussi disponible directement dans le dépôt :
 [docs/NextPVR_Artwork_Module.mp4](docs/NextPVR_Artwork_Module.mp4).
+
+### Démo de la recherche d’artworks (TVmaze et TMDB)
+
+La vidéo de démonstration est disponible directement dans le dépôt :
+[docs/Search_Online.mp4](docs/Search_Online.mp4) — montre l’ajout d’artworks via Smart Artwork
+Search avec TVmaze (sans clé) et TMDB en option, avec aperçu et confirmation.
 
 ### Démo du changement de thème NextPVR
 
@@ -137,6 +164,11 @@ d’autre.
 - **Interface bilingue (FR/EN)** : suit la langue du navigateur à la première visite, peut être
   basculée à tout moment et mémorise le choix. Les messages d’erreur et de statut de l’API sont
   localisés eux aussi.
+- **Smart Artwork Search (TVmaze / TMDB facultatif)** : recherche en ligne depuis la fiche d’une
+  œuvre, aperçu des artworks candidats puis ajout ou remplacement après confirmation. TMDB peut
+  être configuré depuis le navigateur avec le mot de passe administrateur NextPVR (voir
+  `TMDB-SETUP.fr.md`) ; aucune modification de `.env` ni redémarrage n’est nécessaire.
+  `TMDB_READ_ACCESS_TOKEN` reste pris en charge et prioritaire.
 - **Zéro dépendance d’exécution supplémentaire** : utilise le runtime ASP.NET Core et SkiaSharp
   4.153.1 fournis avec NextPVR pour les images ; l’interface est en HTML/CSS/JS embarqué, sans
   étape de build.
@@ -194,8 +226,8 @@ favoris. Les pages de NextPVR utilisent le thème Artwork Portal par défaut ; b
 
 ### Utiliser l’image dans une pile NextPVR existante
 
-Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.3.2 .`), puis faites
-pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.3.2` au lieu de
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.4.1 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.4.1` au lieu de
 `nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
 vos ports et vos périphériques actuels. L’image ajoute seulement
 `/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
@@ -289,7 +321,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   de NextPVR (`docker logs`) :
 
   ```text
-  [artwork-portal] Artwork Portal module v2.3.2 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.4.1 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -327,7 +359,7 @@ manque ; la bannière est signalée à part dans `missing` et dans les statistiq
   avant le pipeline de NextPVR met en mémoire tampon les réponses `GET` des pages `.html` à la
   racine et de `components/page-header.js`, puis les réécrit en mémoire. Chaque page HTML racine
   (sauf `/artwork-portal/*`) reçoit
-  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.3.2">`
+  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.4.1">`
   avant `</head>` lorsque le thème effectif est Artwork ; `settings.html` reçoit les entrées
   **Thème** et **Artwork Portal** du menu latéral ainsi que le panneau de thème (choix, état actif
   et mention de verrouillage par l’environnement sont rendus depuis la préférence enregistrée à
@@ -444,6 +476,13 @@ restauration est manuelle : recopiez les fichiers sauvegardés dans `media/shows
   est présent, son autorité doit être égale au `Host` de la requête (insensible à la casse).
   En-tête absent ou non concordant → `403`. L’interface du navigateur envoie l’en-tête
   automatiquement.
+- **Modification du jeton TMDB** : la configuration TMDB depuis le navigateur exige la session
+  NextPVR authentifiée, une nouvelle vérification du mot de passe administrateur NextPVR en HTTPS
+  ou depuis `localhost`, le contrôle CSRF/origine et une limitation des tentatives échouées ; le
+  jeton est validé auprès de TMDB puis stocké avec permissions propriétaire uniquement dans
+  `<userData>/artwork-portal/tmdb-token.txt`. L’ancien mode explicite par variables exige
+  `PORTAL_ALLOW_TMDB_WEB_CONFIG=1` et un `PORTAL_TMDB_ADMIN_KEY` distinct. Seul
+  `TMDB_READ_ACCESS_TOKEN` dans l’environnement du conteneur reste prioritaire.
 - **En-têtes** : `index.html` porte une Content Security Policy stricte (`default-src 'self';
   img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src
   'self'; font-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none';
@@ -553,14 +592,14 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 - **Permission refusée** : l’utilisateur du processus NextPVR doit pouvoir écrire dans son dossier
   de données utilisateur (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
 - **Lien absent, ancienne interface ou NextPVR sans thème derrière Cloudflare/un CDN** : la
-  version 2.3.2 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
+  version 2.4.1 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
   ancienne réponse est encore en cache côté edge ou navigateur, purgez le cache de la zone pour
   l’hôte ou forcez un rechargement complet (Ctrl/Cmd+Shift+R) ; sinon vérifiez que le proxy
   transmet les pages `.html` racine (connexion, index, guide, lecteur, sous-pages de settings…),
   `/components/page-header.js` et `/artwork-portal/*` à NextPVR sans remplacer leurs en-têtes de
   cache.
 - **NextPVR sans thème ou partiellement thémé** : rechargez complètement une fois et vérifiez que
-  `/artwork-portal/theme-nextpvr.css?v=2.3.2` renvoie `200` sur le même hôte/port. Le thème cible
+  `/artwork-portal/theme-nextpvr.css?v=2.4.1` renvoie `200` sur le même hôte/port. Le thème cible
   le balisage de NextPVR v7.2 ; une future évolution de l’interface NextPVR pourra nécessiter une
   mise à jour de la feuille de style. Mettez `NPVR_THEME=off` pour comparer avec le thème Cyborg
   d’origine — seul le lien du thème est alors omis, le reste du module continue de fonctionner.
@@ -573,8 +612,8 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
-./scripts/test.sh           # lance la suite de tests (41 tests, sans framework externe)
-docker build -t nextpvr-artwork-portal:2.3.2 .
+./scripts/test.sh           # lance la suite de tests (46 tests, sans framework externe)
+docker build -t nextpvr-artwork-portal:2.4.1 .
 ```
 
 Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou
@@ -586,7 +625,8 @@ bibliothèque, les mutations (upload, conversion, mise à jour des catalog, sauv
 avec redirections et correspondance des raisons réseau, suppression, actions catalog, élagage des
 sauvegardes), le middleware (enregistrement du hosting startup, startup filter, redirections et
 pont de connexion, ressources statiques et CSP, authentification, CSRF/Origin, méthodes,
-lectures, écritures et limites, choix de langue), l’intégration à l’interface NextPVR (lien de
+lectures, écritures et limites, choix de langue, autorisation administrateur TMDB navigateur et
+ancien mode), l’intégration à l’interface NextPVR (lien de
 navigation, entrée du menu de gauche de Settings et lien du thème sur les pages HTML racine,
 interrupteur de thème et idempotence, capture des réponses avec compression et gestion du cache
 conditionnel) et l’installateur
@@ -597,6 +637,9 @@ suppression, actions catalog, sauvegardes et déconnexion).
 ```text
 src/NextPVR.ArtworkPortal/          module chargé dans NextPVR
   HostingStartup.cs                 IHostingStartup, startup filter, routeur, auth/CSRF, ressources statiques
+  ArtworkSearchService.cs           passerelle de recherche TVmaze/TMDB et normalisation des candidats
+  TmdbSearchService.cs              proxy API TMDB avec jeton d’environnement ou stocké
+  TmdbSettings.cs                   autorisation admin TMDB navigateur/ancien mode et stockage propriétaire du jeton
   NextPvrUi.cs                      injection à l’exécution du lien de navigation, de l’entrée Settings et du thème
   LibraryService.cs                 scan, recherche/filtres/pagination, envoi artworks/miniatures, vidage du cache
   MutationsService.cs               upload, import URL, suppression, actions catalog, sauvegardes
@@ -621,6 +664,8 @@ MIT — voir [LICENSE](LICENSE).
 Si vous trouvez ce projet utile, vous pouvez soutenir son développement sur
 [Buy Me a Coffee](https://buymeacoffee.com/nolipro).
 
-## Artwork Portal 2.4.0 RC1
+## Artwork Portal 2.4.1
 
-Voir `CHANGELOG.md`, `TMDB-SETUP.fr.md` et `TMDB-ATTRIBUTION.md`. RC1 n’est pas une version stable.
+Voir `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.fr.md`, `TMDB-SETUP.fr.md`, `ADMIN-TMDB.fr.md` et
+`TMDB-ATTRIBUTION.md`. La démo de la recherche d’artworks est dans
+[docs/Search_Online.mp4](docs/Search_Online.mp4).

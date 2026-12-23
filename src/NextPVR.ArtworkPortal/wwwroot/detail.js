@@ -384,7 +384,54 @@
           state.configured ? t('detail.tmdbConnected') : t('detail.tmdbMissing');
         configBody.appendChild(status);
         if (state.managedByEnvironment) return;
-        if (!state.webConfigurationEnabled) {
+        const showTmdbAdminError = (err, passwordMode) => {
+          const raw = String(err?.message || '');
+          const low = raw.toLowerCase();
+          let message;
+          if (/too many failed attempts|\b429\b/.test(low)) message = t('detail.tmdbTooManyAttempts');
+          else if (/https required/.test(low)) message = t('detail.tmdbHttpsRequired');
+          else if (/invalid tmdb token|tmdb rejected the token/.test(low)) message = t('detail.tmdbTokenInvalid');
+          else if (/(?:^|\D)403(?:\D|$)/.test(raw) || /administrator authorization required|invalid administrator|insufficient authorization|forbidden/i.test(raw)) {
+            message = passwordMode ? t('detail.tmdbPwdDenied') : t('detail.tmdbAdminDenied');
+          }
+          else message = t('detail.tmdbFailure') + (raw || t('detail.tmdbUnknownError'));
+          status.textContent = message;
+          status.setAttribute('role', 'alert');
+          toast(message, 'error');
+        };
+        const passwordMode = !!state.browserSetupAvailable;
+        let passwordInput = null;
+        let adminKey = '';
+        if (passwordMode) {
+          if (!state.secureTransport) {
+            status.textContent = t('detail.tmdbHttpsRequired');
+            status.setAttribute('role', 'alert');
+            return;
+          }
+          const form = document.createElement('div');
+          form.className = 'online-tmdb-form';
+          const intro = document.createElement('p');
+          intro.className = 'online-tmdb-help';
+          intro.textContent = t('detail.tmdbBrowserIntro');
+          form.appendChild(intro);
+          const pwdLabel = document.createElement('label');
+          pwdLabel.textContent = t('detail.tmdbNextPvrPassword');
+          passwordInput = document.createElement('input');
+          passwordInput.type = 'password'; passwordInput.autocomplete = 'current-password';
+          passwordInput.placeholder = t('detail.tmdbNextPvrPassword');
+          pwdLabel.appendChild(passwordInput);
+          form.appendChild(pwdLabel);
+          configBody.appendChild(form);
+          const link = document.createElement('a');
+          link.className = 'online-tmdb-link';
+          link.href = 'https://www.themoviedb.org/settings/api';
+          link.target = '_blank'; link.rel = 'noopener noreferrer';
+          link.textContent = t('detail.setupTmdbLink');
+          form.appendChild(link);
+        } else if (state.webConfigurationEnabled) {
+          adminKey = window.prompt(t('detail.tmdbAdminPrompt'));
+          if (!adminKey) { status.textContent = t('detail.tmdbAdminRequired'); return; }
+        } else {
           status.textContent = t('detail.tmdbWebDisabled');
           const help = document.createElement('div');
           help.className = 'online-setup-help';
@@ -443,44 +490,58 @@
           configBody.appendChild(help);
           return;
         }
-        const adminKey = window.prompt(t('detail.tmdbAdminPrompt'));
-        if (!adminKey) { status.textContent = t('detail.tmdbAdminRequired'); return; }
         const field = document.createElement('input');
         field.type = 'password'; field.autocomplete = 'off'; field.placeholder = 'TMDB API Read Access Token';
-        field.setAttribute('aria-label', 'TMDB API Read Access Token');
-        configBody.appendChild(field);
-        const showTmdbAdminError = (err) => {
-          const lang = (document.documentElement.lang || navigator.language || 'en').toLowerCase();
-          const fr = lang.startsWith('fr');
-          const raw = String(err?.message || '');
-          const forbidden = /(?:^|\D)403(?:\D|$)/.test(raw) || /administrator authorization required|invalid administrator|insufficient authorization|forbidden/i.test(raw);
-          const message = forbidden
-            ? (fr ? 'Code administrateur incorrect ou autorisation insuffisante. Modification du jeton TMDB refusée.' : 'Invalid administrator code or insufficient authorization. TMDB token modification denied.')
-            : (fr ? 'Échec de la configuration TMDB : ' : 'TMDB configuration failed: ') + (raw || (fr ? 'Erreur inconnue' : 'Unknown error'));
-          status.textContent = message;
+        field.setAttribute('aria-label', t('detail.tmdbTokenLabel'));
+        if (passwordMode) {
+          const tokenLabel = document.createElement('label');
+          tokenLabel.textContent = t('detail.tmdbTokenLabel');
+          tokenLabel.appendChild(field);
+          configBody.querySelector('.online-tmdb-form').appendChild(tokenLabel);
+        } else {
+          configBody.appendChild(field);
+        }
+        const actions = document.createElement('div');
+        actions.className = 'online-tmdb-actions';
+        configBody.appendChild(actions);
+        const authHeaders = () => passwordMode ? {} : { 'X-Portal-Tmdb-Admin': adminKey };
+        const authBody = (extra) => passwordMode ? { ...extra, adminPassword: passwordInput.value } : extra;
+        const requirePassword = () => {
+          if (!passwordMode || passwordInput.value) return true;
+          status.textContent = t('detail.tmdbNextPvrPasswordRequired');
           status.setAttribute('role', 'alert');
-          toast(message, 'error');
+          passwordInput.focus();
+          return false;
         };
         const save = document.createElement('button'); save.type = 'button'; save.className = 'btn btn-primary btn-sm';
-        save.textContent = t('detail.tmdbSave'); configBody.appendChild(save);
+        save.textContent = t('detail.tmdbSave'); actions.appendChild(save);
         save.addEventListener('click', async () => {
+          if (!requirePassword()) return;
           save.disabled = true;
           try {
-            await P.api('api/tmdb/config', { method: 'POST', headers: { 'X-Portal-Tmdb-Admin': adminKey }, body: { token: field.value, action: 'save' } });
-            field.value = ''; status.textContent = t('detail.tmdbConnected'); toast(t('detail.tmdbConnected'));
-          } catch (err) { showTmdbAdminError(err); }
+            await P.api('api/tmdb/config', { method: 'POST', headers: authHeaders(), body: authBody({ token: field.value, action: 'save' }) });
+            field.value = '';
+            if (passwordMode) passwordInput.value = '';
+            status.textContent = t('detail.tmdbConnected');
+            status.removeAttribute('role');
+            toast(t('detail.tmdbConnected'));
+          } catch (err) { showTmdbAdminError(err, passwordMode); }
           finally { save.disabled = false; }
         });
         if (state.configured) {
           const remove = document.createElement('button'); remove.type = 'button';
           remove.className = 'btn btn-ghost btn-sm'; remove.textContent = t('detail.tmdbRemove');
-          configBody.appendChild(remove);
+          actions.appendChild(remove);
           remove.addEventListener('click', async () => {
+            if (!requirePassword()) return;
             if (!await confirmDialog(t('detail.tmdbRemoveConfirm'))) return;
+            remove.disabled = true;
             try {
-              await P.api('api/tmdb/config', { method: 'POST', headers: { 'X-Portal-Tmdb-Admin': adminKey }, body: { action: 'remove' } });
-              status.textContent = t('detail.tmdbMissing'); remove.remove();
-            } catch (err) { showTmdbAdminError(err); }
+              await P.api('api/tmdb/config', { method: 'POST', headers: authHeaders(), body: authBody({ action: 'remove' }) });
+              if (passwordMode) passwordInput.value = '';
+              status.textContent = t('detail.tmdbMissing'); status.removeAttribute('role'); remove.remove();
+            } catch (err) { showTmdbAdminError(err, passwordMode); }
+            finally { remove.disabled = false; }
           });
         }
       } catch (err) { toast(err.message, 'error'); }

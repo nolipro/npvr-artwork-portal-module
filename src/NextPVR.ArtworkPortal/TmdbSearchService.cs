@@ -12,9 +12,9 @@ internal static class TmdbSearchService
     private static readonly HttpClient Client = new(new HttpClientHandler { AllowAutoRedirect = false })
     { Timeout = TimeSpan.FromSeconds(15) };
     private static string Get(IQueryCollection q, string key) => q.TryGetValue(key, out var value) ? value.ToString() : "";
-    internal static async Task HandleAsync(HttpContext ctx, string endpoint, IQueryCollection query)
+    internal static async Task HandleAsync(HttpContext ctx, string userDataDir, string endpoint, IQueryCollection query)
     {
-        var token = TmdbSettings.ReadToken();
+        var token = TmdbSettings.ReadToken(userDataDir);
         if (string.IsNullOrWhiteSpace(token)) { ctx.Response.StatusCode = 503; return; }
         string remote;
         if (endpoint == "tmdb/search")

@@ -278,12 +278,12 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "tmdb/config":
-                    await TmdbSettings.HandleGetAsync(ctx).ConfigureAwait(false);
+                    await TmdbSettings.HandleGetAsync(ctx, runtime.Config.UserDataDir).ConfigureAwait(false);
                     return;
                 case "tmdb/search":
                 case "tmdb/images":
                 case "tmdb/preview":
-                    await TmdbSearchService.HandleAsync(ctx, endpoint, query).ConfigureAwait(false);
+                    await TmdbSearchService.HandleAsync(ctx, runtime.Config.UserDataDir, endpoint, query).ConfigureAwait(false);
                     return;
                 case "online/search":
                 case "online/images":
@@ -321,7 +321,7 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "tmdb/config":
-                    await TmdbSettings.HandlePostAsync(ctx).ConfigureAwait(false);
+                    await TmdbSettings.HandlePostAsync(ctx, runtime.Config.UserDataDir).ConfigureAwait(false);
                     return;
 
                 case "art":
