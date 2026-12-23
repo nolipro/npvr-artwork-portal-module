@@ -88,7 +88,9 @@ The demo video is also available directly in the repository:
 
 ### Smart Artwork Search demo (TVmaze and TMDB)
 
-The demo video is available directly in the repository:
+https://github.com/user-attachments/assets/14a04430-c25b-4abd-be7c-2e7eec9d52d4
+
+The demo video is also available directly in the repository:
 [docs/Search_Online.mp4](docs/Search_Online.mp4) — shows adding artwork through Smart Artwork
 Search with TVmaze (no key) and optional TMDB, including preview and confirmation.
 

@@ -96,7 +96,9 @@ La vidéo de démonstration est aussi disponible directement dans le dépôt :
 
 ### Démo de la recherche d’artworks (TVmaze et TMDB)
 
-La vidéo de démonstration est disponible directement dans le dépôt :
+https://github.com/user-attachments/assets/14a04430-c25b-4abd-be7c-2e7eec9d52d4
+
+La vidéo de démonstration est aussi disponible directement dans le dépôt :
 [docs/Search_Online.mp4](docs/Search_Online.mp4) — montre l’ajout d’artworks via Smart Artwork
 Search avec TVmaze (sans clé) et TMDB en option, avec aperçu et confirmation.
 
