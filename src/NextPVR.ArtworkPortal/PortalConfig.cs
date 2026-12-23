@@ -5,9 +5,9 @@ namespace NextPVR.ArtworkPortal;
 
 public static class PortalInfo
 {
-    public const string Version = "2.4.0-rc.1";
+    public const string Version = "2.4.0";
     public const string ModuleAssemblyName = "NextPVR.ArtworkPortal";
-    public const string ModuleDependencyVersion = "2.4.0-rc";
+    public const string ModuleDependencyVersion = "2.4.0";
     public const string BasePath = "/artwork-portal";
 }
 
