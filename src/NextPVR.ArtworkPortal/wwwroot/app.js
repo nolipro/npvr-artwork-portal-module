@@ -52,6 +52,7 @@
     applyReadOnly();
     await loadStatus();
     await loadShows();
+    await initTvtvHtmlImport();
   }
 
   function applyReadOnly() {
@@ -517,6 +518,134 @@
     }
   });
 
+  // BEGIN TVTV_HTML_IMPORT_TEST_UI — test only, never for production hosts.
+  async function initTvtvHtmlImport() {
+    // The test module is mounted on this loopback port; never expose upload UI
+    // when the same artwork-portal bundle is used by a production hostname.
+    if (window.location.protocol !== 'http:' ||
+        !['localhost', '127.0.0.1'].includes(window.location.hostname) ||
+        window.location.port !== '18867' || !state.authed) return;
+
+    let config;
+    try {
+      const res = await fetch('api/epg/tvtv', {
+        method: 'GET', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (!res.ok) return;
+      config = await res.json();
+    } catch (_) { return; }
+    if (!config || config.enabled !== true) return;
+    if ($('#tvtvHtmlImportTest')) return;
+
+    const section = document.createElement('section');
+    section.id = 'tvtvHtmlImportTest';
+    section.setAttribute('aria-label', 'Importation HTML TVTV (test)');
+    section.style.cssText = 'margin:1rem 0;padding:1rem;border:1px solid #526c92;border-radius:10px;background:#111a2c;color:#e8eefb';
+
+    const title = document.createElement('h3');
+    title.textContent = 'TVTV · Importation HTML (TEST uniquement)';
+    title.style.cssText = 'margin:0 0 .5rem;font-size:1.1rem';
+    const explanation = document.createElement('p');
+    explanation.textContent = 'Choisir 73120-fragment.html. Le fichier est envoyé seulement au serveur de test local ; aucun téléchargement depuis TVTV.ca ni mise à jour EPG NextPVR.';
+    explanation.style.cssText = 'margin:.3rem 0 .8rem';
+
+    const fileInput = document.createElement('input');
+    fileInput.type = 'file';
+    fileInput.id = 'tvtvHtmlFile';
+    fileInput.accept = '.html,.htm,text/html';
+    fileInput.setAttribute('aria-label', 'Choisir un fragment HTML TVTV');
+    fileInput.style.cssText = 'display:block;max-width:100%;margin:.5rem 0';
+
+    const upload = document.createElement('button');
+    upload.type = 'button';
+    upload.id = 'btnTvtvHtmlImport';
+    upload.textContent = 'Importer le HTML';
+    upload.style.cssText = 'padding:.5rem 1rem;border-radius:6px;border:1px solid #7299c9;background:#25486c;color:white;cursor:pointer';
+    upload.disabled = !!state.readOnly;
+
+    const status = document.createElement('p');
+    status.id = 'tvtvHtmlImportStatus';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.style.cssText = 'margin:.7rem 0 .25rem';
+    status.textContent = state.readOnly ? 'Lecture seule : importation désactivée.' : 'Aucun fichier importé.';
+
+    const result = document.createElement('pre');
+    result.id = 'tvtvHtmlImportResult';
+    result.setAttribute('aria-label', 'Réponse de l’API TVTV');
+    result.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 0';
+
+    section.append(title, explanation, fileInput, upload, status, result);
+    // Place it inside the authenticated application rather than a standalone
+    // page, so NextPVR session cookies and same-origin CSRF policy apply.
+    els.mainView.insertBefore(section, els.mainView.firstChild);
+
+    const maxBytes = 32 * 1024 * 1024;
+    fileInput.addEventListener('change', () => {
+      result.textContent = '';
+      status.textContent = fileInput.files && fileInput.files[0]
+        ? `Fichier choisi : ${fileInput.files[0].name}` : 'Aucun fichier choisi.';
+    });
+    upload.addEventListener('click', async () => {
+      if (state.readOnly) { status.textContent = 'Lecture seule : importation désactivée.'; return; }
+      if (upload.dataset.busy === '1') return;
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) { status.textContent = 'Choisir d’abord le fichier 73120-fragment.html.'; return; }
+      if (!/\.html?$/i.test(file.name)) { status.textContent = 'Fichier .html ou .htm requis.'; return; }
+      if (!file.size || file.size > maxBytes) {
+        status.textContent = 'Le fichier doit contenir des données et ne pas dépasser 32 Mio.';
+        return;
+      }
+      upload.dataset.busy = '1';
+      upload.disabled = true;
+      fileInput.disabled = true;
+      status.textContent = 'Importation en cours…';
+      result.textContent = '';
+      try {
+        const response = await fetch('api/epg/tvtv', {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {
+            'Content-Type': 'text/html; charset=utf-8',
+            'Accept': 'application/json',
+            'X-Portal-Action': '1' // required by CheckCsrf in HostingStartup.cs
+          },
+          body: file // RAW HTML bytes, not multipart/form-data or JSON
+        });
+        const payload = await response.json().catch(() => null);
+        result.textContent = JSON.stringify(payload || { error: 'Réponse non JSON.' }, null, 2);
+        if (response.status === 401 && typeof state.onUnauthorized === 'function') {
+          state.onUnauthorized();
+        }
+        if (!response.ok || !payload || payload.ok !== true) {
+          status.textContent = `Échec de l’importation (HTTP ${response.status}).`;
+          return;
+        }
+        status.textContent = `Importation réussie : ${payload.channels} chaîne(s), ${payload.programmes} émission(s).`;
+        // Confirm presence of the generated independent XMLTV file.
+        try {
+          const check = await fetch('api/epg/tvtv', {
+            method: 'GET', credentials: 'same-origin', cache: 'no-store',
+            headers: { 'Accept': 'application/json' }
+          });
+          if (check.ok) {
+            const current = await check.json();
+            result.textContent = JSON.stringify({ import: payload, verification: current }, null, 2);
+          }
+        } catch (_) { /* successful import is still reported above */ }
+      } catch (_) {
+        status.textContent = 'Connexion au serveur local impossible.';
+        result.textContent = '';
+      } finally {
+        upload.dataset.busy = '0';
+        upload.disabled = !!state.readOnly;
+        fileInput.disabled = false;
+      }
+    });
+  }
+  // END TVTV_HTML_IMPORT_TEST_UI
   // ---------- démarrage ----------
 
   async function boot() {
