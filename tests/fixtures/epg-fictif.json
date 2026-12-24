@@ -1,0 +1,24 @@
+{
+  "channels": [
+    { "id": "fictive.1", "name": "Chaîne exemple & locale" },
+    { "id": "fictive.2", "name": "Chaîne de test" }
+  ],
+  "programmes": [
+    {
+      "channel": "fictive.1",
+      "start": "2026-12-25T19:30:00-05:00",
+      "stop": "2026-12-25T20:00:00-05:00",
+      "title": "Nouvelles & météo",
+      "description": "Fiction <uniquement>",
+      "category": "Actualités",
+      "language": "fr"
+    },
+    {
+      "channel": "fictive.2",
+      "start": "2026-12-26T00:00:00Z",
+      "stop": "2026-12-26T01:00:00Z",
+      "title": "Film fictif",
+      "language": "en"
+    }
+  ]
+}

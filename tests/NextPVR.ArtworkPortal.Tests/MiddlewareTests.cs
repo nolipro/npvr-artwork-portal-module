@@ -333,6 +333,7 @@ public static class MiddlewareTests
         Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
         Check.Contains("id=\"readOnlyNotice\"", indexText, "read-only notice");
         Check.Contains("id=\"btnBackups\"", indexText, "backups button");
+        Check.Contains("id=\"btnEpg\"", indexText, "EPG settings button");
         Check.Contains("id=\"btnDiagnostics\"", indexText, "diagnostics button");
         Check.Contains("id=\"backupsDialog\"", indexText, "backups dialog");
         Check.Contains("id=\"diagnosticsDialog\"", indexText, "diagnostics dialog");
@@ -346,6 +347,7 @@ public static class MiddlewareTests
             ("/artwork-portal/common.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/detail.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/app.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/epg.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/favicon.svg", "image/svg+xml"),
         };
         foreach (var (path, contentType) in assets)
@@ -417,6 +419,9 @@ public static class MiddlewareTests
         Check.Contains("showSession('session.required')", appJs, "app.js session notice");
         Check.False(appJs.Contains("api/login", StringComparison.Ordinal) || appJs.Contains("api/logout", StringComparison.Ordinal), "app.js has no local auth API");
         Check.Contains("P.api('api/backups')", appJs, "app.js lists backups");
+        Check.Contains("api/backups/thumbnail?name=", appJs, "app.js embeds backup preview");
+        Check.Contains("data-action=\"restore-backup\"", appJs, "restore action still present");
+        Check.Contains("data-action=\"delete-backup\"", appJs, "delete action still present");
         Check.Contains("P.api('api/backups/restore'", appJs, "app.js restores backups");
         Check.Contains("P.api('api/backups/delete'", appJs, "app.js deletes backups");
         Check.Contains("data-action=\"delete-backup\"", appJs, "app.js renders a delete button per backup");
@@ -448,6 +453,7 @@ public static class MiddlewareTests
         Check.Contains(".badge-readonly", styleCss, "read-only badge styles");
         Check.Contains(".readonly-notice", styleCss, "read-only notice styles");
         Check.Contains(".backups-list", styleCss, "backups dialog styles");
+        Check.Contains(".backup-thumb", styleCss, "backups thumbnail matches current layout");
         Check.Contains(".backup-actions", styleCss, "backup action buttons layout styles");
         Check.Contains(".diagnostics-json", styleCss, "diagnostics dialog styles");
 

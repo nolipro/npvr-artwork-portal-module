@@ -649,6 +649,8 @@ public static class MutationsTests
         Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(addItem["files"])), "list add files");
         Check.Equal(Show + ".banner.jpg", string.Join(",", StringList(addItem["addedFiles"])), "list add addedFiles");
         Check.Equal(Show + ".jpg", string.Join(",", StringList(replaceItem["files"])), "list replace files");
+        Check.Equal(Show + ".jpg", replaceItem["thumbnailFile"], "replacement backup previews saved poster");
+        Check.Equal(null, addItem["thumbnailFile"], "catalog-only backup displays neutral placeholder");
         Check.Equal(0, StringList(replaceItem["addedFiles"]).Count, "list replace addedFiles empty");
         Check.True(((string)addItem["time"]!).Length > 0, "list time populated");
         var expectedBytes = Directory.GetDirectories(f.Config.BackupDir)

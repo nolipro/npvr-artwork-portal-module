@@ -200,6 +200,19 @@ public sealed class MutationsService
         return Array.IndexOf(BackupFileSuffixes, suffix) >= 0;
     }
 
+    private static string? ThumbnailFile(BackupManifestInfo manifest)
+    {
+        // Use the *backed-up* image, never the current live artwork. A backup that
+        // contains only catalog.xml or "addedFiles" has no image snapshot.
+        var order = new[] { ".jpg", ".landscape.jpg", ".fanart.jpg", ".banner.jpg" };
+        foreach (var suffix in order)
+        {
+            var file = manifest.Base + suffix;
+            if (manifest.Files.Contains(file, StringComparer.Ordinal)) return file;
+        }
+        return null;
+    }
+
     private static bool TryReadStringArray(JsonElement root, string property, bool required, out List<string> values)
     {
         values = new List<string>();
@@ -272,6 +285,7 @@ public sealed class MutationsService
                     var name = Path.GetFileName(path);
                     var dir = ResolveBackupDir(name);
                     if (dir == null || !string.Equals(dir, Path.GetFullPath(path), StringComparison.Ordinal)) continue;
+                    if (IsLinkOrReparsePoint(dir)) continue;
                     var manifest = await ReadManifestAsync(name, dir).ConfigureAwait(false);
                     if (manifest == null) continue;
                     bytes += DirStats(dir).Bytes;
@@ -283,6 +297,7 @@ public sealed class MutationsService
                         ["base"] = manifest.Base,
                         ["files"] = manifest.Files,
                         ["addedFiles"] = manifest.AddedFiles,
+                        ["thumbnailFile"] = ThumbnailFile(manifest),
                     });
                 }
             }
@@ -302,6 +317,41 @@ public sealed class MutationsService
             ["count"] = list.Count,
             ["bytes"] = bytes,
         };
+    }
+
+    /// <summary>Authenticated, bounded JPEG preview of the snapshot stored inside a backup.</summary>
+    public async Task ServeBackupThumbnailAsync(Microsoft.AspNetCore.Http.HttpContext ctx, string? name)
+    {
+        var dir = ResolveBackupDir(name);
+        if (dir == null || IsLinkOrReparsePoint(dir)) throw new HttpError(404, "Backup not found.");
+        var manifest = await ReadManifestAsync(name!, dir).ConfigureAwait(false);
+        var file = manifest == null ? null : ThumbnailFile(manifest);
+        if (file == null) throw new HttpError(404, "No saved image in backup.");
+        var path = Path.Combine(dir, file);
+        if (!IsRegularFile(path)) throw new HttpError(404, "Backup image not found.");
+        var size = new FileInfo(path).Length;
+        if (size is <= 0 or > 20 * 1024 * 1024)
+            throw new HttpError(404, "Image too large for preview.");
+        var dimensions = ImageTools.ImageInfo(path);
+        if (dimensions == null || dimensions.Width > 12000 || dimensions.Height > 12000 ||
+            (long)dimensions.Width * dimensions.Height > 48_000_000)
+            throw new HttpError(404, "Invalid preview dimensions.");
+
+        // A temporary file is never placed in the backup itself. It is removed after
+        // each request and cannot be used to overwrite a user's saved image.
+        var temp = Path.Combine(Path.GetTempPath(), "npvr-backup-thumb-" + Guid.NewGuid().ToString("N") + ".jpg");
+        try
+        {
+            if (!ImageTools.CreateThumbnail(path, temp)) throw new HttpError(404, "Preview not available.");
+            ctx.Response.StatusCode = 200;
+            ctx.Response.ContentType = "image/jpeg";
+            ctx.Response.Headers.CacheControl = "private, max-age=60";
+            ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            if (Microsoft.AspNetCore.Http.HttpMethods.IsHead(ctx.Request.Method)) return;
+            await using var stream = File.OpenRead(temp);
+            await stream.CopyToAsync(ctx.Response.Body, ctx.RequestAborted).ConfigureAwait(false);
+        }
+        finally { TryDelete(temp); }
     }
 
     private static async Task CopyAtomicAsync(string source, string destination)

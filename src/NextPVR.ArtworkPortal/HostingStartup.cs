@@ -77,6 +77,7 @@ public sealed class PortalRuntime
     public LibraryService Library { get; }
     public MutationsService Mutations { get; }
     public GridSuggestionsService Grid { get; }
+    public EpgSettings Epg { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -96,6 +97,7 @@ public sealed class PortalRuntime
         Library = new LibraryService(config);
         Mutations = new MutationsService(config, Library);
         Grid = new GridSuggestionsService(config);
+        Epg = new EpgSettings(config.UserDataDir);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -108,6 +110,7 @@ public sealed class PortalRuntime
         Add(assets, "common.js", "application/javascript; charset=utf-8");
         Add(assets, "detail.js", "application/javascript; charset=utf-8");
         Add(assets, "app.js", "application/javascript; charset=utf-8");
+        Add(assets, "epg.js", "application/javascript; charset=utf-8");
         Add(assets, "style.css", "text/css; charset=utf-8");
         Add(assets, "theme-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "favicon.svg", "image/svg+xml");
@@ -280,6 +283,14 @@ public static class PortalMiddleware
         {
             switch (endpoint)
             {
+                case "epg/config":
+                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg)).ConfigureAwait(false);
+                    return;
+                case "epg/xmltv":
+                    // XMLTV is available only to an authenticated portal session; it is
+                    // intentionally not a public URL or an automatic NextPVR feed.
+                    await EpgApi.DownloadAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    return;
                 case "tmdb/config":
                     await TmdbSettings.HandleGetAsync(ctx, runtime.Config.UserDataDir).ConfigureAwait(false);
                     return;
@@ -301,6 +312,9 @@ public static class PortalMiddleware
                     return;
                 case "backups":
                     await WriteJsonAsync(ctx, 200, await runtime.Mutations.ListBackupsAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    return;
+                case "backups/thumbnail":
+                    await runtime.Mutations.ServeBackupThumbnailAsync(ctx, LibraryService.QueryValue(query, "name")).ConfigureAwait(false);
                     return;
                 case "diagnostics":
                     await WriteJsonAsync(ctx, 200, await DiagnosticsService.BuildAsync(runtime, ctx.RequestAborted).ConfigureAwait(false)).ConfigureAwait(false);
@@ -337,6 +351,12 @@ public static class PortalMiddleware
                 throw new HttpError(403, PortalI18n.T("http.readOnly"));
             switch (endpoint)
             {
+                case "epg/config":
+                    await EpgApi.SaveAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    return;
+                case "epg/import":
+                    await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    return;
                 case "tmdb/config":
                     await TmdbSettings.HandlePostAsync(ctx, runtime.Config.UserDataDir).ConfigureAwait(false);
                     return;

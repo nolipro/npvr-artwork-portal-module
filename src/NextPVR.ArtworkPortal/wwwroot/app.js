@@ -366,12 +366,17 @@
     els.backupsList.innerHTML = list.map((b) => {
       const files = Array.isArray(b.files) ? b.files : [];
       const added = Array.isArray(b.addedFiles) ? b.addedFiles : [];
+      const savedImage = typeof b.thumbnailFile === 'string' && b.thumbnailFile.length > 0;
+      const thumb = savedImage
+        ? `<img class="backup-thumb-img" src="api/backups/thumbnail?name=${encodeURIComponent(b.name)}" alt="${escAttr(t('backups.thumbnailAlt'))}" loading="lazy" decoding="async">`
+        : `<span class="backup-thumb-empty" aria-label="${escAttr(t('backups.noThumbnail'))}">▧</span>`;
       const filesText = files.length
         ? files.map((f) => esc(f)).join(', ')
         : esc(t('backups.noFiles'));
       const addedText = added.length ? ` · + ${added.map((f) => esc(f)).join(', ')}` : '';
       const disabled = state.readOnly ? ' disabled' : '';
       return `<div class="backup-item" role="listitem">
+        <div class="backup-thumb" title="${escAttr(savedImage ? b.thumbnailFile : t('backups.noThumbnail'))}">${thumb}</div>
         <div class="backup-main">
           <strong>${esc(backupActionLabel(b.action))} · ${esc(b.base)}</strong>
           <small>${esc(backupTime(b.time))} · <code>${esc(b.name)}</code></small>
@@ -394,6 +399,18 @@
       els.backupsList.innerHTML = `<p class="hint">${esc(t('backups.loadFailed'))} — ${esc(e.message)}</p>`;
     }
   }
+
+  // If a saved image cannot be decoded, retain the entry metadata and actions.
+  if (els.backupsList) els.backupsList.addEventListener('error', (event) => {
+    const img = event.target;
+    if (img && img.matches && img.matches('img.backup-thumb-img')) {
+      const placeholder = document.createElement('span');
+      placeholder.className = 'backup-thumb-empty';
+      placeholder.textContent = '▧';
+      placeholder.setAttribute('aria-label', t('backups.noThumbnail'));
+      img.replaceWith(placeholder);
+    }
+  }, true);
 
   function openBackups() {
     if (!els.backupsDialog) return;

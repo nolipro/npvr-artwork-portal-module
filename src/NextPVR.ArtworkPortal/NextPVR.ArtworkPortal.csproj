@@ -39,6 +39,7 @@
     <EmbeddedResource Include="wwwroot/common.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.common.js" />
     <EmbeddedResource Include="wwwroot/detail.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.detail.js" />
     <EmbeddedResource Include="wwwroot/app.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.app.js" />
+    <EmbeddedResource Include="wwwroot/epg.js" LogicalName="NextPVR.ArtworkPortal.wwwroot.epg.js" />
     <EmbeddedResource Include="wwwroot/tmdb-logo-approved.svg" LogicalName="NextPVR.ArtworkPortal.wwwroot.tmdb-logo-approved.svg" />
   </ItemGroup>
 
