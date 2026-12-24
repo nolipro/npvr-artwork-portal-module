@@ -8,6 +8,7 @@ public static class Program
         ConfigAndCatalogTests.Register(tests);
         ImageAndLibraryTests.Register(tests);
         MutationsTests.Register(tests);
+        GridTests.Register(tests);
         MiddlewareTests.Register(tests);
         InstallerTests.Register(tests);
         UiIntegrationTests.Register(tests);

@@ -29,6 +29,9 @@ public sealed class MutationsService
     };
 
     private static readonly Regex SlugUnsafe = new(@"[^\p{L}\p{N}_-]+", RegexOptions.Compiled);
+    private static readonly Regex BackupNamePattern = new(@"^\d{8}-\d{6}-[\p{L}\p{N}_-]{1,190}\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+    private static readonly string[] BackupFileSuffixes = [".jpg", ".fanart.jpg", ".landscape.jpg", ".banner.jpg", "-catalog.xml"];
+    private const long MaxManifestBytes = 512 * 1024;
 
     private readonly PortalConfig _config;
     private readonly LibraryService _lib;
@@ -83,7 +86,8 @@ public sealed class MutationsService
         string action,
         string baseName,
         IEnumerable<string?> files,
-        Dictionary<string, object?> meta)
+        Dictionary<string, object?> meta,
+        bool prune = true)
     {
         Directory.CreateDirectory(_config.BackupDir);
         var slug = SlugUnsafe.Replace(baseName, "_");
@@ -119,8 +123,355 @@ public sealed class MutationsService
         var manifestJson = JsonSerializer.Serialize(manifest, ManifestJsonOptions);
         await PortalUtil.WriteTextAtomicAsync(Path.Combine(dir, "manifest.json"), manifestJson).ConfigureAwait(false);
 
-        try { await PruneBackupsAsync().ConfigureAwait(false); } catch { /* ignore pruning errors */ }
+        if (prune)
+        {
+            try { await PruneBackupsAsync().ConfigureAwait(false); } catch { /* ignore pruning errors */ }
+        }
         return new BackupResult { Dir = dir, Saved = saved };
+    }
+
+    private sealed class BackupManifestInfo
+    {
+        public required string Name { get; init; }
+        public required string Action { get; init; }
+        public required string Base { get; init; }
+        public required string Time { get; init; }
+        public required List<string> Files { get; init; }
+        public required List<string> AddedFiles { get; init; }
+    }
+
+    private static bool IsSafeBackupName(string? name)
+    {
+        if (string.IsNullOrEmpty(name) || name.Length > 200) return false;
+        if (name.Contains("..", StringComparison.Ordinal)
+            || name.Contains('/') || name.Contains('\\') || name.Contains('\0')) return false;
+        return BackupNamePattern.IsMatch(name);
+    }
+
+    private string? ResolveBackupDir(string? name)
+    {
+        if (!IsSafeBackupName(name)) return null;
+        try
+        {
+            var root = Path.GetFullPath(_config.BackupDir);
+            var full = Path.GetFullPath(Path.Combine(root, name!));
+            var parent = Path.GetDirectoryName(full);
+            if (!string.Equals(parent, root, StringComparison.Ordinal)) return null;
+            return full;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static bool IsRegularFile(string path)
+    {
+        try
+        {
+            var fi = new FileInfo(path);
+            return fi.Exists && (fi.Attributes & FileAttributes.ReparsePoint) == 0;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool IsLinkOrReparsePoint(string path)
+    {
+        try
+        {
+            if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0) return true;
+            return new DirectoryInfo(path).LinkTarget != null;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    private static bool IsAllowedBackupFile(string baseName, string? file)
+    {
+        if (string.IsNullOrEmpty(file) || file.Length <= baseName.Length) return false;
+        if (file.Contains("..", StringComparison.Ordinal) || file.IndexOfAny(['/', '\\', '\0']) >= 0) return false;
+        if (!file.StartsWith(baseName, StringComparison.Ordinal)) return false;
+        var suffix = file[baseName.Length..];
+        return Array.IndexOf(BackupFileSuffixes, suffix) >= 0;
+    }
+
+    private static bool TryReadStringArray(JsonElement root, string property, bool required, out List<string> values)
+    {
+        values = new List<string>();
+        if (!root.TryGetProperty(property, out var el))
+            return !required;
+        if (el.ValueKind != JsonValueKind.Array) return false;
+        foreach (var item in el.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String) return false;
+            var s = item.GetString();
+            if (string.IsNullOrEmpty(s) || s.Length > 512) return false;
+            values.Add(s);
+        }
+        return true;
+    }
+
+    private static async Task<BackupManifestInfo?> ReadManifestAsync(string name, string dir)
+    {
+        try
+        {
+            var manifestPath = Path.Combine(dir, "manifest.json");
+            if (!IsRegularFile(manifestPath)) return null;
+            var fi = new FileInfo(manifestPath);
+            if (fi.Length <= 0 || fi.Length > MaxManifestBytes) return null;
+            var raw = await File.ReadAllTextAsync(manifestPath).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(raw);
+            var root = doc.RootElement;
+            if (root.ValueKind != JsonValueKind.Object) return null;
+
+            var action = root.TryGetProperty("action", out var a) && a.ValueKind == JsonValueKind.String ? a.GetString() ?? "" : "";
+            var baseName = root.TryGetProperty("base", out var b) && b.ValueKind == JsonValueKind.String ? b.GetString() ?? "" : "";
+            var time = root.TryGetProperty("time", out var tm) && tm.ValueKind == JsonValueKind.String ? tm.GetString() ?? "" : "";
+            if (action.Length is < 1 or > 64 || baseName.Length is < 1 or > 255) return null;
+            if (baseName.Contains("..", StringComparison.Ordinal)
+                || baseName.IndexOfAny(['/', '\\', '\0']) >= 0) return null;
+            if (!TryReadStringArray(root, "files", required: true, out var files)) return null;
+            if (!TryReadStringArray(root, "addedFiles", required: false, out var added)) return null;
+
+            foreach (var f in files.Concat(added))
+                if (!IsAllowedBackupFile(baseName, f)) return null;
+            foreach (var f in files)
+                if (!IsRegularFile(Path.Combine(dir, f))) return null;
+
+            return new BackupManifestInfo
+            {
+                Name = name,
+                Action = action,
+                Base = baseName,
+                Time = time,
+                Files = files,
+                AddedFiles = added,
+            };
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    public async Task<Dictionary<string, object?>> ListBackupsAsync()
+    {
+        var list = new List<Dictionary<string, object?>>();
+        long bytes = 0;
+        try
+        {
+            if (Directory.Exists(_config.BackupDir))
+            {
+                foreach (var path in Directory.GetDirectories(_config.BackupDir))
+                {
+                    var name = Path.GetFileName(path);
+                    var dir = ResolveBackupDir(name);
+                    if (dir == null || !string.Equals(dir, Path.GetFullPath(path), StringComparison.Ordinal)) continue;
+                    var manifest = await ReadManifestAsync(name, dir).ConfigureAwait(false);
+                    if (manifest == null) continue;
+                    bytes += DirStats(dir).Bytes;
+                    list.Add(new Dictionary<string, object?>(StringComparer.Ordinal)
+                    {
+                        ["name"] = name,
+                        ["time"] = manifest.Time,
+                        ["action"] = manifest.Action,
+                        ["base"] = manifest.Base,
+                        ["files"] = manifest.Files,
+                        ["addedFiles"] = manifest.AddedFiles,
+                    });
+                }
+            }
+        }
+        catch
+        {
+            // ignore listing errors (unreadable backup root, permissions)
+        }
+        list.Sort((a, b) =>
+        {
+            var byTime = string.CompareOrdinal((string?)b["time"], (string?)a["time"]);
+            return byTime != 0 ? byTime : string.CompareOrdinal((string?)b["name"], (string?)a["name"]);
+        });
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["backups"] = list,
+            ["count"] = list.Count,
+            ["bytes"] = bytes,
+        };
+    }
+
+    private static async Task CopyAtomicAsync(string source, string destination)
+    {
+        var dir = Path.GetDirectoryName(destination)
+            ?? throw new IOException("restore destination has no directory");
+        Directory.CreateDirectory(dir);
+        var tmp = Path.Combine(dir, $".portal-restore-{PortalUtil.RandomHex(8)}.tmp");
+        try
+        {
+            await using (var src = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.Read, 64 * 1024, FileOptions.Asynchronous))
+            await using (var dst = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 64 * 1024, FileOptions.Asynchronous))
+            {
+                await src.CopyToAsync(dst).ConfigureAwait(false);
+                await dst.FlushAsync().ConfigureAwait(false);
+            }
+            if (!OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(tmp,
+                        UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+                }
+                catch { /* best effort */ }
+            }
+            File.Move(tmp, destination, overwrite: true);
+            tmp = null;
+        }
+        finally
+        {
+            if (tmp != null) TryDelete(tmp);
+        }
+    }
+
+    public async Task<Dictionary<string, object?>> HandleRestoreBackupAsync(string? rawName)
+    {
+        var name = (rawName ?? "").Trim();
+        var dir = ResolveBackupDir(name);
+        if (dir == null)
+            throw new HttpError(400, T("backup.invalidName"));
+        if (!Directory.Exists(dir))
+            throw new HttpError(404, T("backup.notFound"));
+        var manifest = await ReadManifestAsync(name, dir).ConfigureAwait(false);
+        if (manifest == null)
+            throw new HttpError(400, T("backup.invalidManifest"));
+
+        foreach (var f in manifest.Files)
+        {
+            if (!IsRegularFile(Path.Combine(dir, f)))
+                throw new HttpError(400, T("backup.invalidManifest"));
+        }
+
+        Directory.CreateDirectory(_config.ShowsDir);
+
+        var filesToRestore = manifest.Files.Distinct(StringComparer.Ordinal).ToList();
+        var addedToDelete = manifest.AddedFiles
+            .Where(f => !filesToRestore.Contains(f, StringComparer.Ordinal))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        // Record the current state first so the restore itself can be undone.
+        var savedNow = new List<string>();
+        var restoreCreates = new List<string>();
+        foreach (var f in filesToRestore)
+        {
+            var dest = Path.Combine(_config.ShowsDir, f);
+            if (IsRegularFile(dest)) savedNow.Add(f);
+            else restoreCreates.Add(f);
+        }
+        foreach (var f in addedToDelete)
+        {
+            var dest = Path.Combine(_config.ShowsDir, f);
+            if (IsRegularFile(dest)) savedNow.Add(f);
+        }
+
+        BackupResult? preBackup = null;
+        if (savedNow.Count > 0 || restoreCreates.Count > 0)
+        {
+            preBackup = await CreateBackupAsync(
+                "pre-restore",
+                manifest.Base,
+                savedNow,
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["restoredBackup"] = name,
+                    ["addedFiles"] = restoreCreates,
+                },
+                prune: false).ConfigureAwait(false);
+        }
+
+        // Copy from the source backup before any pruning, so an old backup is never
+        // removed before its files have been restored.
+        var restored = new List<string>();
+        foreach (var f in filesToRestore)
+        {
+            var src = Path.Combine(dir, f);
+            var dest = Path.Combine(_config.ShowsDir, f);
+            await CopyAtomicAsync(src, dest).ConfigureAwait(false);
+            restored.Add(f);
+        }
+
+        var removed = new List<string>();
+        foreach (var f in addedToDelete)
+        {
+            var dest = Path.Combine(_config.ShowsDir, f);
+            if (File.Exists(dest))
+            {
+                File.Delete(dest);
+                removed.Add(f);
+            }
+        }
+
+        try { await PruneBackupsAsync().ConfigureAwait(false); } catch { /* ignore pruning errors */ }
+        _lib.InvalidateScan();
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["ok"] = true,
+            ["base"] = manifest.Base,
+            ["restored"] = restored,
+            ["removed"] = removed,
+            ["backup"] = preBackup != null ? Path.GetFileName(preBackup.Dir) : null,
+            ["message"] = T("backup.restored"),
+            ["messageKey"] = "backup.restored",
+        };
+    }
+
+    public async Task<Dictionary<string, object?>> HandleDeleteBackupAsync(string? rawName)
+    {
+        var name = (rawName ?? "").Trim();
+        var dir = ResolveBackupDir(name);
+        if (dir == null)
+            throw new HttpError(400, T("backup.invalidName"));
+        if (!Directory.Exists(dir))
+            throw new HttpError(404, T("backup.notFound"));
+        // Never follow a symlink/junction planted in the backup folder: only a real
+        // backup directory inside artwork-portal-backups may be removed.
+        if (IsLinkOrReparsePoint(dir))
+            throw new HttpError(400, T("backup.invalidManifest"));
+        var manifest = await ReadManifestAsync(name, dir).ConfigureAwait(false);
+        if (manifest == null)
+            throw new HttpError(400, T("backup.invalidManifest"));
+
+        // Re-check confinement after validation and before deleting anything.
+        var root = Path.GetFullPath(_config.BackupDir);
+        var full = Path.GetFullPath(dir);
+        if (!string.Equals(Path.GetDirectoryName(full), root, StringComparison.Ordinal)
+            || IsLinkOrReparsePoint(full))
+            throw new HttpError(400, T("backup.invalidManifest"));
+
+        var stats = DirStats(full);
+        try
+        {
+            Directory.Delete(full, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            PortalLog.Warn($"[backup-delete] {name}: {ex.GetType().Name}");
+            throw new HttpError(500, T("error.internal"));
+        }
+
+        return new Dictionary<string, object?>(StringComparer.Ordinal)
+        {
+            ["ok"] = true,
+            ["name"] = name,
+            ["base"] = manifest.Base,
+            ["bytes"] = stats.Bytes,
+            ["message"] = T("backup.deleted"),
+            ["messageKey"] = "backup.deleted",
+        };
     }
 
     private Task PruneBackupsAsync()
@@ -302,6 +653,7 @@ public sealed class MutationsService
                     ["newFile"] = targetFile,
                     ["previousSize"] = previous.Exists ? previous.Size : 0L,
                     ["newSize"] = newSize,
+                    ["addedFiles"] = previous.Exists ? new List<string>() : new List<string> { targetFile },
                 }).ConfigureAwait(false);
 
             stage = Path.Combine(_config.ShowsDir, $".portal-upload-{tmpId}.tmp");
@@ -631,6 +983,12 @@ public sealed class MutationsService
             }
             lines.Add("</Catalog>");
             lines.Add("");
+            await CreateBackupAsync(
+                "create-catalog", show.Base, Array.Empty<string?>(),
+                new Dictionary<string, object?>(StringComparer.Ordinal)
+                {
+                    ["addedFiles"] = new List<string> { cat.File },
+                }).ConfigureAwait(false);
             await PortalUtil.WriteTextAtomicAsync(catPath, string.Join("\n", lines)).ConfigureAwait(false);
             _lib.InvalidateScan();
             return new Dictionary<string, object?>(StringComparer.Ordinal)

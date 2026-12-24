@@ -8,9 +8,42 @@ sans mot de passe supplémentaire.
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.4.1**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.0**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.0
+
+- **Grille Channels lisible** : dans **Settings → Channels**, les lignes du tableau des chaînes
+  reprennent la palette de la liste **Settings → Devices** — cartes bleu nuit arrondies
+  (`--ap-panel`) sur le fond de page, noms de chaînes ambre (`--ap-accent-2`), détails discrets
+  (`--ap-muted`), source EPG verte (`--ap-ok`) et panneau plus clair (`--ap-panel-2`) au survol et
+  à la sélection — au lieu des bandes grises ou des surbrillances colorées qui juraient avec la
+  palette du portail.
+- **Source « Grille TV » pour les artworks** : en plus de TVmaze et TMDB, **Rechercher en ligne**
+  propose les images déjà référencées par le guide TV de NextPVR. Le module lit en lecture seule
+  `EPG_EVENT.title`, `md5` (URL `https://zpmc.tmsimg.com/assets/…`) et `start_time` dans
+  `npvr.db3`, regroupe les résultats par œuvre et par image (tri par fréquence, puis récence),
+  et affiche les aperçus via un proxy interne (`api/grid/preview`) limité à l’hôte d’images TMS et
+  à 5 Mo. Si la base est absente ou illisible, la source reste visible mais indique
+  « Grille TV indisponible » sans bloquer les autres sources.
+- **Sauvegardes : restauration, annulation (undo) et suppression définitive** : la nouvelle
+  fenêtre **Sauvegardes** liste les dossiers de `artwork-portal-backups/` et permet de restaurer une
+  sauvegarde en un clic. Avant toute restauration, une sauvegarde `pre-restore` de l’état courant
+  est créée (avec la liste `addedFiles` des fichiers recréés), ce qui permet d’annuler la
+  restauration en restaurant cette sauvegarde. Les fichiers ajoutés par l’opération d’origine sont
+  supprimés, les copies sont atomiques et les noms/manifestes sont validés strictement. Chaque
+  sauvegarde dispose aussi d’un bouton **Supprimer** avec confirmation explicite :
+  `POST /api/backups/delete` efface uniquement ce dossier de sauvegarde (validation stricte du
+  nom/manifeste, liens symboliques refusés) sans toucher aux artworks ni au catalog courants.
+- **Diagnostic** : le bouton **Diagnostic** (ou `GET /api/diagnostics`) produit un rapport JSON
+  expurgé (version, runtime, configuration, chemins, statistiques, état TMDB en booléens, grille TV,
+  sauvegardes) copiable en un clic pour le support. Aucun jeton, mot de passe ou secret n’y figure.
+- **Mode lecture seule** : `PORTAL_READ_ONLY=1` (ou `true`, `yes`, `on`) désactive toutes les
+  écritures API (`403`, message localisé `http.readOnly`) tout en laissant la consultation
+  disponible ; l’interface affiche un badge et un bandeau « Lecture seule » et désactive les
+  actions de modification. `readOnly` est exposé par `api/me` et `api/status`.
+- **Version du module** : 2.5.0.
 
 ### Nouveautés de la 2.4.1
 
@@ -155,10 +188,18 @@ d’autre.
   pour que NextPVR le régénère.
 - **Cache des miniatures** : générées dans le cache du module (JPEG 480 px, jamais agrandies) ;
   l’action « vider le cache » vide à la fois le dossier `thumbs` de NextPVR et le cache du module.
-- **Sauvegardes automatiques** : avant chaque upload, import URL, suppression d’artwork,
-  réparation du catalog qui modifie le fichier ou suppression du catalog, copie les fichiers
-  existants concernés (ancien artwork et/ou `catalog.xml` précédent) dans
-  `artwork-portal-backups/` avec un `manifest.json`.
+- **Sauvegardes automatiques, restauration et undo** : avant chaque upload, import URL,
+  suppression d’artwork, action catalog ou restauration, copie les fichiers existants concernés
+  (ancien artwork et/ou `catalog.xml` précédent) dans `artwork-portal-backups/` avec un
+  `manifest.json`. La fenêtre **Sauvegardes** permet de restaurer un dossier ; une sauvegarde
+  `pre-restore` de l’état courant est créée au préalable pour pouvoir annuler la restauration, et
+  les fichiers créés par l’opération d’origine sont supprimés. Chaque sauvegarde peut aussi être
+  supprimée définitivement depuis la fenêtre après une confirmation explicite.
+- **Diagnostic** : rapport JSON expurgé (version, runtime, configuration, chemins, statistiques,
+  état TMDB en booléens, grille TV, sauvegardes) copiable depuis l’interface ; aucun secret.
+- **Mode lecture seule** : `PORTAL_READ_ONLY=1` (ou `true`, `yes`, `on`) bloque toutes les
+  écritures API en `403` tout en conservant la consultation ; l’interface affiche un badge et un
+  bandeau et désactive les actions de modification.
 - **Sécurité** : API conditionnée à la session, en-tête CSRF + contrôle de l’`Origin` sur chaque
   écriture, CSP stricte sur la page, `nosniff` / `no-referrer` / `X-Frame-Options: DENY` sur les
   réponses de la page, des ressources statiques et de l’API JSON (les images d’artwork envoient
@@ -166,9 +207,11 @@ d’autre.
 - **Interface bilingue (FR/EN)** : suit la langue du navigateur à la première visite, peut être
   basculée à tout moment et mémorise le choix. Les messages d’erreur et de statut de l’API sont
   localisés eux aussi.
-- **Smart Artwork Search (TVmaze / TMDB facultatif)** : recherche en ligne depuis la fiche d’une
-  œuvre, aperçu des artworks candidats puis ajout ou remplacement après confirmation. TMDB peut
-  être configuré depuis le navigateur avec le mot de passe administrateur NextPVR (voir
+- **Smart Artwork Search (TVmaze / TMDB facultatif / Grille TV)** : recherche en ligne depuis la
+  fiche d’une œuvre, aperçu des artworks candidats puis ajout ou remplacement après confirmation.
+  La source **Grille TV** s’appuie sur les images référencées par le guide TV de NextPVR
+  (`npvr.db3`, lu en lecture seule) et affiche ses aperçus via le proxy interne du module. TMDB
+  peut être configuré depuis le navigateur avec le mot de passe administrateur NextPVR (voir
   `TMDB-SETUP.fr.md`) ; aucune modification de `.env` ni redémarrage n’est nécessaire.
   `TMDB_READ_ACCESS_TOKEN` reste pris en charge et prioritaire.
 - **Zéro dépendance d’exécution supplémentaire** : utilise le runtime ASP.NET Core et SkiaSharp
@@ -228,8 +271,8 @@ favoris. Les pages de NextPVR utilisent le thème Artwork Portal par défaut ; b
 
 ### Utiliser l’image dans une pile NextPVR existante
 
-Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.4.1 .`), puis faites
-pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.4.1` au lieu de
+Construisez l’image une fois (`docker build -t nextpvr-artwork-portal:2.5.0 .`), puis faites
+pointer votre service NextPVR existant vers `image: nextpvr-artwork-portal:2.5.0` au lieu de
 `nextpvr/nextpvr_amd64:stable`, en conservant votre entrypoint, votre environnement, vos volumes,
 vos ports et vos périphériques actuels. L’image ajoute seulement
 `/app/NextPVR.ArtworkPortal.dll`, met à jour `/app/NextPVRServer.deps.json` et définit
@@ -298,6 +341,7 @@ export ASPNETCORE_HOSTINGSTARTUPASSEMBLIES=NextPVR.ArtworkPortal
 | `NPVR_PUBLIC_URL` | `../index.html` | Cible du bouton « Ouvrir dans NextPVR », relative à `/artwork-portal/index.html` ou absolue. |
 | `NPVR_THEME` | `portal` (activé) | Thème Artwork Portal pour l’interface web de NextPVR. Le thème actif se choisit dans **Settings → Thème** (Artwork par défaut). Mettez `off` (ou `none`, `classic`, `false`, `0`) pour forcer le thème d’origine de NextPVR et verrouiller l’interrupteur Settings ; toute autre valeur autorise le choix dans Settings. |
 | `PORTAL_LANG` | locale système (`LC_ALL`/`LC_MESSAGES`/`LANG`), sinon `en` | Langue (`fr` ou `en`) des lignes de journal du module. |
+| `PORTAL_READ_ONLY` | *(désactivé)* | `1` (ou `true`, `yes`, `on`) active le mode lecture seule : toutes les écritures API renvoient `403` et l’interface désactive les actions de modification. La consultation, les sauvegardes (liste) et le diagnostic restent disponibles. |
 | `MAX_UPLOAD_MB` | `25` | Taille maximale d’un upload ou d’un import par URL, en Mo. Minimum 1 ; décimales acceptées (p. ex. `2.5`). |
 | `BACKUP_KEEP` | `80` | Nombre de dossiers de sauvegarde conservés dans `artwork-portal-backups/`. Minimum 5. |
 
@@ -317,6 +361,8 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
     (supprimable sans risque) ;
   - `artwork-portal-theme.txt` — thème choisi dans Settings (`artwork` par défaut ou `original` ;
     le supprimer réinitialise le choix sur Artwork).
+  - `npvr.db3` — base de NextPVR **lue en lecture seule** pour la source Grille TV ; le module ne
+    la modifie jamais.
 - **`NPVR_CONTAINER_SHOWS`** est le chemin équivalent **tel que NextPVR le voit** ; il sert à
   écrire les entrées `Poster` / `FanArt` / `Landscape` / `Banner` dans `catalog.xml`, par exemple
   `<Poster>/config/media/shows/Ma Série_12345678.jpg</Poster>`. Avec une installation Docker
@@ -325,7 +371,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   de NextPVR (`docker logs`) :
 
   ```text
-  [artwork-portal] Artwork Portal module v2.4.1 loaded inside NextPVR (catalog 1.2)
+  [artwork-portal] Artwork Portal module v2.5.0 loaded inside NextPVR (catalog 1.2)
   [artwork-portal] NextPVR user data: /config
   [artwork-portal] media/shows      : /config/media/shows
   [artwork-portal] thumbs           : /config/thumbs
@@ -334,6 +380,7 @@ de l’API suivent `X-Portal-Lang`, puis `Accept-Language`, puis `fr` par défau
   [artwork-portal] containerShows   : /config/media/shows
   [artwork-portal] NextPVR link     : ../index.html
   [artwork-portal] NextPVR theme    : enabled (Artwork Portal palette)
+  [artwork-portal] read-only mode  : disabled
   ```
 
 ## Guide des tailles d’images
@@ -363,7 +410,7 @@ manque ; la bannière est signalée à part dans `missing` et dans les statistiq
   avant le pipeline de NextPVR met en mémoire tampon les réponses `GET` des pages `.html` à la
   racine et de `components/page-header.js`, puis les réécrit en mémoire. Chaque page HTML racine
   (sauf `/artwork-portal/*`) reçoit
-  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.4.1">`
+  `<link id="nextpvr-theme" rel="stylesheet" href="artwork-portal/theme-nextpvr.css?v=2.5.0">`
   avant `</head>` lorsque le thème effectif est Artwork ; `settings.html` reçoit les entrées
   **Thème** et **Artwork Portal** du menu latéral ainsi que le panneau de thème (choix, état actif
   et mention de verrouillage par l’environnement sont rendus depuis la préférence enregistrée à
@@ -439,22 +486,106 @@ fichier ou suppression du catalog, le module crée
 
 | Action | Quand | Champs supplémentaires du manifest |
 |---|---|---|
-| `upload` | envoi d’image (ajout ou remplacement) | `kind`, `source` (`upload`), `previousFile`, `newFile`, `previousSize`, `newSize` |
+| `upload` | envoi d’image (ajout ou remplacement) | `kind`, `source` (`upload`), `previousFile`, `newFile`, `previousSize`, `newSize`, `addedFiles` |
 | `import-url` | image importée depuis une URL | idem, avec `source: "url"` |
 | `delete-art` | suppression d’un artwork | `kind`, `deleted` |
 | `fix-catalog` | réparation de `catalog.xml` avec changements | `changes` (p. ex. `["+ Landscape"]`) |
 | `delete-catalog` | suppression de `catalog.xml` | — |
+| `create-catalog` | création d’un catalog minimal absent | `addedFiles` (`[<œuvre>-catalog.xml]`) |
+| `pre-restore` | sauvegarde automatique avant chaque restauration | `restoredBackup` (nom du dossier restauré), `addedFiles` (fichiers recréés par la restauration) |
 
-La création d’un catalog absent écrit un nouveau fichier de façon atomique et ne crée pas de
-dossier de sauvegarde, puisque aucun fichier existant n’est remplacé.
+La création d’un catalog absent écrit un nouveau fichier de façon atomique et enregistre une
+sauvegarde `create-catalog` qui liste ce fichier dans `addedFiles` (aucun fichier existant n’est
+remplacé).
 
 Chaque dossier contient les fichiers qui existaient avant la modification (ancien artwork et/ou
 `catalog.xml` précédent, éventuellement aucun ; le tableau `files` les liste) ainsi que
-`manifest.json` avec `time` (UTC), `action`, `base` et `files`. Seuls les `BACKUP_KEEP` dossiers les
-plus récents sont conservés ; les plus anciens sont élagués après chaque nouvelle sauvegarde. Les
-sauvegardes vivent dans le dossier de données utilisateur de NextPVR, qui les ignore. La
-restauration est manuelle : recopiez les fichiers sauvegardés dans `media/shows/` (y compris
-`<œuvre>-catalog.xml` s’il est présent).
+`manifest.json` avec `time` (UTC), `action`, `base`, `files` et `addedFiles` (fichiers créés par
+l’opération). Seuls les `BACKUP_KEEP` dossiers les plus récents sont conservés ; les plus anciens
+sont élagués après chaque nouvelle sauvegarde (après la copie source lors d’une restauration). Les
+sauvegardes vivent dans le dossier de données utilisateur de NextPVR, qui les ignore.
+
+**Restauration et annulation (undo)** : la fenêtre **Sauvegardes** (`GET /api/backups`) liste les
+sauvegardes valides, triées par date puis nom décroissants. La restauration
+(`POST /api/backups/restore`, corps `{ "name": "<dossier>" }`) :
+
+1. valide strictement le nom du dossier
+   (`^\d{8}-\d{6}-[\p{L}\p{N}_-]{1,190}\z`) et le manifeste (champs, tailles, fichiers limités à
+   `base + suffixe` ou `base + "-catalog.xml"`, sans traversée de chemin) ;
+2. sauvegarde d’abord l’état courant dans un dossier `pre-restore` (fichiers actuels dans `files`,
+   fichiers qui seront recréés dans `addedFiles`) ;
+3. recopie chaque fichier sauvegardé dans `media/shows/` de façon atomique
+   (`.portal-restore-<id>.tmp` puis renommage) ;
+4. supprime les fichiers listés dans `addedFiles` du dossier restauré (artworks/catalogs créés par
+   l’opération d’origine) ;
+5. élague les sauvegardes au-delà de `BACKUP_KEEP` et renvoie `ok`, `base`, `restored`, `removed`,
+   `backup` (nom du dossier `pre-restore` ou `null`), `message` et `messageKey`.
+
+Pour **annuler** une restauration, restaurez simplement la sauvegarde `pre-restore` créée à
+l’étape 2 : l’état d’avant la restauration est rétabli (et une nouvelle sauvegarde `pre-restore`
+est créée à son tour). La restauration manuelle reste possible en recopiant les fichiers d’un
+dossier dans `media/shows/`.
+
+**Suppression définitive** : chaque ligne de la fenêtre **Sauvegardes** comporte un bouton rouge
+**Supprimer** qui demande une confirmation explicite (l’action est irréversible).
+`POST /api/backups/delete`, corps `{ "name": "<dossier>" }`, trime puis valide strictement le nom
+du dossier et le manifeste avec les mêmes règles que la restauration, refuse les liens
+symboliques/points de reparse, supprime uniquement le dossier résolu directement sous
+`artwork-portal-backups/` et renvoie `ok`, `name`, `base`, `bytes` (octets supprimés), `message` et
+`messageKey` (`backup.deleted`). Les artworks et catalogs courants ne sont pas modifiés ;
+l’authentification (`401`), le CSRF/origine (`403`) et le mode lecture seule
+(`403 http.readOnly`) s’appliquent.
+
+### Grille TV
+
+La source **Grille TV** de **Rechercher en ligne** réutilise les images déjà associées aux
+programmes du guide TV de NextPVR :
+
+- le module ouvre `<userData>/npvr.db3` en **lecture seule** (`Microsoft.Data.Sqlite`, mode
+  `ReadOnly`) et lit `EPG_EVENT.title`, `md5` et `start_time` ;
+- seules les valeurs `md5` contenant une URL valide
+  `https://zpmc.tmsimg.com/assets/<nom>.(jpg|jpeg|png|webp)` (hôte, port 443, chemin `/assets/`,
+  sans paramètre ni fragment, sans `..`) sont retenues ;
+- les titres sont normalisés (suffixes d’identifiant/épisode/année, `_`, accents, casse) puis
+  comparés exactement, par préfixe, puis par sous-chaîne à partir de 3 caractères ; les résultats
+  sont regroupés par URL et triés par fréquence décroissante, puis par dernière diffusion, puis par
+  URL, avec au plus 12 suggestions ;
+- les aperçus passent par `GET /api/grid/preview?url=…` (proxy interne : redirections désactivées,
+  types JPEG/PNG/WebP uniquement, 5 Mo maximum, délais courts, statuts `400`/`413`/`415`/`502`/`504`) ;
+- si `npvr.db3` (ou la table `EPG_EVENT`) est absent ou illisible, la réponse reste `200` avec
+  `available: false`, `suggestions: []`, `messageKey: "grid.unavailable"` et un message localisé
+  (l’interface affiche « Grille TV indisponible » sans bloquer TVmaze/TMDB). Les résultats sont
+  mis en cache brièvement (20 s si disponible, 8 s en cas d’indisponibilité) et invalidés quand le
+  fichier change.
+
+### Diagnostic
+
+`GET /api/diagnostics` (session NextPVR requise, autorisé en lecture seule) renvoie un rapport JSON
+sans secret, copiable depuis le bouton **Diagnostic** de l’interface :
+
+- `version`, `moduleDependencyVersion` ;
+- `runtime` : framework, version .NET, OS, architecture ;
+- `config` : `readOnly`, `themeEnabled`, `themeEnvForced`, `theme`, `maxUploadBytes`,
+  `backupKeep`, `lang`, `basePath` ;
+- `storage` : chemins résolus, existence de `media/shows` et de `npvr.db3` ;
+- `tmdb` : booléens uniquement (`configured`, `managedByEnvironment`, `webConfigurationEnabled`,
+  `browserSetupAvailable`) — aucun jeton, aucune clé ni variable d’environnement ;
+- `grid` : `available`, `databasePresent`, `events`, `assets` ;
+- `stats` et `scannedAt`, `statsError` éventuel ;
+- `backups` : `count` et `bytes`.
+
+### Mode lecture seule
+
+`PORTAL_READ_ONLY=1` (ou `true`, `yes`, `on`) active un mode lecture seule global :
+
+- les requêtes `POST` de l’API sont refusées avec `403` et le message localisé `http.readOnly`,
+  après les contrôles d’authentification (`401`) et CSRF/origine (`403`) ;
+- les lectures (`GET`) restent disponibles, y compris `api/backups`, `api/diagnostics` et
+  `api/grid/suggestions` ;
+- `readOnly: true` est exposé par `GET /api/me` et `GET /api/status` ;
+- l’interface affiche un badge et un bandeau **Lecture seule** et désactive les actions de
+  modification (upload, suppression, import URL, catalog, thème, cache, restauration, suppression
+  de sauvegarde, configuration TMDB).
 
 ### catalog.xml
 
@@ -475,7 +606,8 @@ restauration est manuelle : recopiez les fichiers sauvegardés dans `media/shows
   n’expose aucun endpoint local de connexion/déconnexion. Il n’est accessible que là où le serveur
   web de NextPVR l’est, et sous les mêmes réglages d’accès distant que NextPVR.
 - **Garde de l’API** : tous les endpoints sauf `GET /api/me` (qui indique seulement
-  `{ authed, configured }`) renvoient un `401` JSON sans session NextPVR valide.
+  `{ authed, configured, readOnly }`) renvoient un `401` JSON sans session NextPVR valide. En mode
+  lecture seule, toute écriture renvoie `403` (`http.readOnly`) après ces contrôles.
 - **CSRF** : chaque `POST` de l’API exige l’en-tête `X-Portal-Action: 1` ; si un en-tête `Origin`
   est présent, son autorité doit être égale au `Host` de la requête (insensible à la casse).
   En-tête absent ou non concordant → `403`. L’interface du navigateur envoie l’en-tête
@@ -513,32 +645,43 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 | Méthode | Endpoint | Description |
 |---|---|---|
-| `GET` | `/api/me` | `{ authed, configured }` (public ; indique seulement l’état de session). |
-| `GET` | `/api/status` | Statistiques, chemins, limites, statistiques de sauvegardes (`?refresh=1` pour rescanner). |
+| `GET` | `/api/me` | `{ authed, configured, readOnly }` (public ; indique seulement l’état de session et le mode lecture seule). |
+| `GET` | `/api/status` | Statistiques, chemins, limites, statistiques de sauvegardes, `readOnly` (`?refresh=1` pour rescanner). |
 | `GET` | `/api/shows` | Liste paginée (`q`, `filter`, `sort`, `page`, `perPage` 12–96, `refresh=1`). |
 | `GET` | `/api/show?base=…` | Détail artworks et catalog d’une œuvre. |
 | `GET` | `/api/art?base=…&kind=…` | Image d’un artwork (`thumb=1` pour une miniature 480 px, `v=…` pour un cache immuable). |
 | `GET` | `/api/theme` | `{ "theme": "artwork" \| "original", "enabled": bool, "envForced": bool }`. |
+| `GET` | `/api/grid/suggestions?q=…` | Suggestions d’images issues de la grille TV (`available`, `suggestions[]` avec `url`, `preview`, `count`, `lastSeen`). |
+| `GET` | `/api/grid/preview?url=…` | Aperçu proxifié d’une image `zpmc.tmsimg.com` validée. |
+| `GET` | `/api/backups` | Liste des sauvegardes valides (`backups[]`, `count`, `bytes`). |
+| `GET` | `/api/diagnostics` | Rapport de diagnostic JSON expurgé (autorisé en lecture seule). |
 | `POST` | `/api/theme` | `{ "theme": "artwork" \| "original" }` — enregistre le choix de thème de Settings. |
 | `POST` | `/api/art?base=…&kind=…` | Envoi d’une image (corps binaire brut). |
 | `POST` | `/api/art/from-url` | `{ "base": "…", "kind": "…", "url": "https://…" }`. |
 | `POST` | `/api/art/delete` | `{ "base": "…", "kind": "…" }`. |
 | `POST` | `/api/catalog` | `{ "base": "…", "action": "fix" \| "create" \| "delete" }`. |
 | `POST` | `/api/cache/clear` | Vide `thumbs/` de NextPVR et le cache de miniatures du module. |
+| `POST` | `/api/backups/restore` | `{ "name": "<dossier-de-sauvegarde>" }` — restaure une sauvegarde (sauvegarde `pre-restore` créée). |
+| `POST` | `/api/backups/delete` | `{ "name": "<dossier-de-sauvegarde>" }` — supprime définitivement un dossier de sauvegarde (œuvres intactes). |
 
 - `kind` vaut `poster`, `fanart`, `landscape` ou `banner`.
 - Valeurs de `filter` : `all` (défaut), `incomplete`, `no-poster`, `suspect`, `no-catalog`,
   `complete` ; `sort` : `title` (défaut), `updated`, `issues`. Les valeurs inconnues renvoient
   `400`.
 - Codes de statut utilisés : `200`, `304` (art), `400` (validation / JSON invalide / filtre
-  invalide), `401` (pas de session NextPVR), `403` (CSRF/origine), `404` (œuvre, artwork, catalog
-  ou endpoint inconnu), `405` (méthode), `409` (catalog déjà présent / illisible), `413` (trop
-  volumineux), `415` (image non reconnue ou illisible), `502` (échec d’URL distante), `503`
-  (dossier shows inaccessible).
+  invalide / titre ou URL de grille invalide / nom ou manifeste de sauvegarde invalide), `401` (pas
+  de session NextPVR), `403` (CSRF/origine, ou écriture en mode lecture seule), `404` (œuvre,
+  artwork, catalog, sauvegarde ou endpoint inconnu), `405` (méthode), `409` (catalog déjà présent /
+  illisible), `413` (trop volumineux, y compris aperçu de grille > 5 Mo), `415` (image non reconnue
+  ou illisible, ou aperçu de grille non JPEG/PNG/WebP), `502` (échec d’URL distante ou aperçu
+  injoignable), `503` (dossier shows inaccessible), `504` (délai dépassé pour l’aperçu de grille).
 - Exemple de réponse de `POST /api/art` : `ok`, `show`, `message`, `messageKey`,
   `catalogUpdated`, `warning`, `backup` (nom du dossier ou `null`). `POST /api/art/delete` renvoie
   `ok`, `show`, `message`, `messageKey`. `POST /api/catalog` renvoie `ok`, `show`, `message`,
   `messageKey`, `changes` (pour `fix`) et `messageVars` quand le message est pluralisé.
+  `POST /api/backups/restore` renvoie `ok`, `base`, `restored`, `removed`, `backup`, `message`,
+  `messageKey` ; `GET /api/grid/suggestions` renvoie `available` et `suggestions` (plus
+  `messageKey`/`message` si indisponible).
 
 ## Limites
 
@@ -562,6 +705,10 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   orphelines uniquement ; les autres métadonnées ne sont pas touchées.
 - **Import URL** : le serveur NextPVR peut atteindre des hôtes http/https de son réseau (SSRF) ;
   acceptable uniquement si l’accès web à NextPVR est réservé à des administrateurs de confiance.
+- **Grille TV** : la source dépend de `npvr.db3` (guide TV NextPVR) et des images TMS référencées
+  dans `EPG_EVENT.md5` (`zpmc.tmsimg.com`) ; sans base ou sans table `EPG_EVENT`, elle indique
+  simplement qu’elle est indisponible. Les aperçus sont chargés depuis cet hôte via le proxy du
+  module, jamais depuis le navigateur.
 - **Plateforme** : l’image fournie est Linux `amd64` (héritée de
   `nextpvr/nextpvr_amd64:stable`).
 - **Aucun service hébergé** : voir [Auto-hébergement uniquement](#auto-hébergement-uniquement).
@@ -586,7 +733,12 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   `/artwork-portal/…` et `/login.html` restent sur la même origine.
 - **`403` sur les écritures** : les appels API directs exigent `X-Portal-Action: 1` (et un `Origin`
   correspondant au `Host` lorsqu’il est envoyé). Un reverse proxy qui change le `Host` sans changer
-  l’`Origin` provoque ce refus.
+  l’`Origin` provoque ce refus. Si le message est « Portail en lecture seule », vérifiez
+  `PORTAL_READ_ONLY` dans l’environnement du conteneur.
+- **Grille TV indisponible** : vérifiez que `<userData>/npvr.db3` existe et contient la table
+  `EPG_EVENT` avec des URLs `https://zpmc.tmsimg.com/assets/…` dans `md5` ; le diagnostic
+  (`GET /api/diagnostics`, section `grid`) indique la présence de la base et le nombre d’événements
+  et d’images exploitables.
 - **`413`** : fichier ou image distante supérieure à `MAX_UPLOAD_MB`.
 - **`415`** : image qui n’est pas JPEG/PNG/WebP/GIF, corrompue, ou décodage JPEG impossible.
 - **Échec d’import URL (`502`)** : le message indique la raison localisée (hôte introuvable,
@@ -596,14 +748,14 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 - **Permission refusée** : l’utilisateur du processus NextPVR doit pouvoir écrire dans son dossier
   de données utilisateur (`media/shows/`, `artwork-portal-backups/`, `artwork-portal-cache/`).
 - **Lien absent, ancienne interface ou NextPVR sans thème derrière Cloudflare/un CDN** : la
-  version 2.4.1 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
+  version 2.5.0 utilise des URLs de ressources versionnées et des en-têtes CDN `no-store`. Si une
   ancienne réponse est encore en cache côté edge ou navigateur, purgez le cache de la zone pour
   l’hôte ou forcez un rechargement complet (Ctrl/Cmd+Shift+R) ; sinon vérifiez que le proxy
   transmet les pages `.html` racine (connexion, index, guide, lecteur, sous-pages de settings…),
   `/components/page-header.js` et `/artwork-portal/*` à NextPVR sans remplacer leurs en-têtes de
   cache.
 - **NextPVR sans thème ou partiellement thémé** : rechargez complètement une fois et vérifiez que
-  `/artwork-portal/theme-nextpvr.css?v=2.4.1` renvoie `200` sur le même hôte/port. Le thème cible
+  `/artwork-portal/theme-nextpvr.css?v=2.5.0` renvoie `200` sur le même hôte/port. Le thème cible
   le balisage de NextPVR v7.2 ; une future évolution de l’interface NextPVR pourra nécessiter une
   mise à jour de la feuille de style. Mettez `NPVR_THEME=off` pour comparer avec le thème Cyborg
   d’origine — seul le lien du thème est alors omis, le reste du module continue de fonctionner.
@@ -616,27 +768,29 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
-./scripts/test.sh           # lance la suite de tests (46 tests, sans framework externe)
-docker build -t nextpvr-artwork-portal:2.4.1 .
+./scripts/test.sh           # lance la suite de tests (59 tests, sans framework externe)
+docker build -t nextpvr-artwork-portal:2.5.0 .
 ```
 
 Les deux scripts nécessitent le SDK .NET 10 (`dotnet` dans le `PATH`, ou
 `DOTNET_BIN=/chemin/vers/dotnet`). La suite de tests fonctionne sans NextPVR ni Docker et couvre la
-résolution et les replis de configuration, la lecture/édition de `catalog.xml`, la
-détection/dimensions/conversion/miniatures d’images (SkiaSharp, y compris le rendu complet des
-quadrants), le scan/filtre/tri/pagination/détail/sert des artworks/vidage du cache de la
-bibliothèque, les mutations (upload, conversion, mise à jour des catalog, sauvegardes, import URL
-avec redirections et correspondance des raisons réseau, suppression, actions catalog, élagage des
-sauvegardes), le middleware (enregistrement du hosting startup, startup filter, redirections et
-pont de connexion, ressources statiques et CSP, authentification, CSRF/Origin, méthodes,
-lectures, écritures et limites, choix de langue, autorisation administrateur TMDB navigateur et
-ancien mode), l’intégration à l’interface NextPVR (lien de
-navigation, entrée du menu de gauche de Settings et lien du thème sur les pages HTML racine,
-interrupteur de thème et idempotence, capture des réponses avec compression et gestion du cache
-conditionnel) et l’installateur
-(idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est également validée
-de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures, import URL,
-suppression, actions catalog, sauvegardes et déconnexion).
+résolution et les replis de configuration (y compris `PORTAL_READ_ONLY`), la lecture/édition de
+`catalog.xml`, la détection/dimensions/conversion/miniatures d’images (SkiaSharp, y compris le
+rendu complet des quadrants), le scan/filtre/tri/pagination/détail/sert des artworks/vidage du
+cache de la bibliothèque, les mutations (upload, conversion, mise à jour des catalog, sauvegardes,
+import URL avec redirections et correspondance des raisons réseau, suppression, actions catalog,
+élagage des sauvegardes, liste/restauration/annulation et validation stricte des sauvegardes), la
+source Grille TV (normalisation des titres, validation d’URL, suggestions SQLite en lecture seule,
+cas base/table absente ou corrompue, proxy d’aperçu et limites), le middleware (enregistrement du
+hosting startup, startup filter, redirections et pont de connexion, ressources statiques et CSP,
+authentification, CSRF/Origin, méthodes, lectures, écritures et limites, mode lecture seule,
+diagnostic expurgé, API sauvegardes et grille, choix de langue, autorisation administrateur TMDB
+navigateur et ancien mode), l’intégration à l’interface NextPVR (lien de navigation, entrée du
+menu de gauche de Settings et lien du thème sur les pages HTML racine, interrupteur de thème et
+idempotence, capture des réponses avec compression et gestion du cache conditionnel) et
+l’installateur (idempotence/mise à niveau de `patch-deps`, CLI `install`). L’image Docker est
+également validée de bout en bout contre NextPVR 7.2.0 (flux de connexion, uploads, miniatures,
+import URL, suppression, actions catalog, sauvegardes et déconnexion).
 
 ```text
 src/NextPVR.ArtworkPortal/          module chargé dans NextPVR
@@ -644,12 +798,14 @@ src/NextPVR.ArtworkPortal/          module chargé dans NextPVR
   ArtworkSearchService.cs           passerelle de recherche TVmaze/TMDB et normalisation des candidats
   TmdbSearchService.cs              proxy API TMDB avec jeton d’environnement ou stocké
   TmdbSettings.cs                   autorisation admin TMDB navigateur/ancien mode et stockage propriétaire du jeton
+  GridSuggestionsService.cs         suggestions Grille TV (npvr.db3 en lecture seule), proxy d’aperçu et état grille
+  DiagnosticsService.cs             rapport de diagnostic JSON expurgé
   NextPvrUi.cs                      injection à l’exécution du lien de navigation, de l’entrée Settings et du thème
   LibraryService.cs                 scan, recherche/filtres/pagination, envoi artworks/miniatures, vidage du cache
-  MutationsService.cs               upload, import URL, suppression, actions catalog, sauvegardes
+  MutationsService.cs               upload, import URL, suppression, actions catalog, sauvegardes, restauration/undo
   ImageTools.cs                     détection par signature, dimensions, conversion JPEG, miniatures
   XmlCatalog.cs                     lecture et édition de catalog.xml
-  PortalConfig.cs                   résolution données/chemins/limites et journal de démarrage
+  PortalConfig.cs                   résolution données/chemins/limites, lecture seule et journal de démarrage
   I18n.cs / PortalLog.cs            messages serveur FR/EN et journalisation
   PortalUtil.cs / HttpError.cs      utilitaires et type d’erreur
   wwwroot/                          interface bilingue embarquée (HTML/CSS/JS, sans build) et thème NextPVR
@@ -668,8 +824,8 @@ MIT — voir [LICENSE](LICENSE).
 Si vous trouvez ce projet utile, vous pouvez soutenir son développement sur
 [Buy Me a Coffee](https://buymeacoffee.com/nolipro).
 
-## Artwork Portal 2.4.1
+## Artwork Portal 2.5.0
 
-Voir `CHANGELOG.md`, `RELEASE-NOTES-2.4.1.fr.md`, `TMDB-SETUP.fr.md`, `ADMIN-TMDB.fr.md`,
-`MISE-A-JOUR-NEXTPVR.fr.md` et `TMDB-ATTRIBUTION.md`. La démo de la recherche d’artworks est dans
+Voir `CHANGELOG.md`, `TMDB-SETUP.fr.md`, `ADMIN-TMDB.fr.md`, `MISE-A-JOUR-NEXTPVR.fr.md` et
+`TMDB-ATTRIBUTION.md`. La démo de la recherche d’artworks est dans
 [docs/Search_Online.mp4](docs/Search_Online.mp4).

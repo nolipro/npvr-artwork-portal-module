@@ -50,14 +50,14 @@ public static class Cli
 
     private static void PrintUsage(TextWriter w)
     {
-        w.WriteLine("PortalInstaller 2.4.1 — NextPVR Artwork Portal module deployment helper");
+        w.WriteLine("PortalInstaller 2.5.0 — NextPVR Artwork Portal module deployment helper");
         w.WriteLine();
         w.WriteLine("Usage:");
         w.WriteLine("  PortalInstaller patch-deps [--deps <file>] [--version <v>] [--check]");
         w.WriteLine("  PortalInstaller install [--source <dir>] [--app-dir <dir>] [--deps <file>] [--version <v>]");
         w.WriteLine();
         w.WriteLine("patch-deps  Adds NextPVR.ArtworkPortal to NextPVRServer.deps.json (idempotent).");
-        w.WriteLine("            Default deps file: /app/NextPVRServer.deps.json, default version: 2.4.1.");
+        w.WriteLine("            Default deps file: /app/NextPVRServer.deps.json, default version: 2.5.0.");
         w.WriteLine("            --check only verifies; exits 0 if already patched, 2 if a patch is needed.");
         w.WriteLine("install     Copies NextPVR.ArtworkPortal.dll from --source (default: current directory)");
         w.WriteLine("            into --app-dir (default: /app) and patches the deps file.");

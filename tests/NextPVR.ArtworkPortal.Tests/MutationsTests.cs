@@ -19,6 +19,11 @@ public static class MutationsTests
         tests.Add(("mutations.delete-art", DeleteArt));
         tests.Add(("mutations.catalog-actions", CatalogActions));
         tests.Add(("mutations.backup-pruning", BackupPruning));
+        tests.Add(("mutations.backups-list-restore-undo", BackupsListRestoreUndo));
+        tests.Add(("mutations.backup-delete", BackupDelete));
+        tests.Add(("mutations.restore-create-catalog-undo", RestoreCreateCatalogUndo));
+        tests.Add(("mutations.restore-prune-after-copy", RestorePruneAfterCopy));
+        tests.Add(("mutations.restore-validation", RestoreValidation));
     }
 
     // ---------- helpers ----------
@@ -588,5 +593,437 @@ public static class MutationsTests
         Check.Equal(0, zero["count"], "zero backups count");
         Check.Equal(0L, zero["bytes"], "zero backups bytes");
         Check.Equal(5, f.Config.BackupKeep, "config BackupKeep min 5");
+    }
+
+    // ---------- backup listing / restore / undo ----------
+
+    private static List<string> StringList(object? value)
+        => ((List<string>)value!).ToList();
+
+    private static List<string> ManifestStringList(JsonElement manifest, string property)
+        => manifest.GetProperty(property).EnumerateArray().Select(e => e.GetString()!).ToList();
+
+    private static async Task BackupsListRestoreUndo()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        var f = Build("restore");
+        var catalogBefore = File.ReadAllText(CatalogPath(f.Config));
+
+        // 1. Add a banner: the backup holds the previous catalog and records the file it creates.
+        var added = await f.Mutations.HandleUploadAsync(Show, "banner", TestImages.Png(60, 40));
+        var addBackupName = (string)added["backup"]!;
+        var addBackupDir = Path.Combine(f.Config.BackupDir, addBackupName);
+        var bannerPath = Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg");
+        var bannerBytes = File.ReadAllBytes(bannerPath);
+        var catalogAfterBanner = File.ReadAllText(CatalogPath(f.Config));
+        Check.True(catalogAfterBanner != catalogBefore, "catalog changed by banner add");
+        var addManifest = ReadManifest(addBackupDir);
+        Check.Equal(Show + "-catalog.xml", string.Join(",", ManifestFiles(addManifest)), "add backup files");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", ManifestStringList(addManifest, "addedFiles")), "add backup addedFiles");
+
+        // 2. Replace the poster: the backup holds the previous poster and creates nothing.
+        var newPoster = TestImages.Jpg(100, 150, seed: 77);
+        var replaced = await f.Mutations.HandleUploadAsync(Show, "poster", newPoster);
+        var replaceBackupName = (string)replaced["backup"]!;
+        Check.True(replaceBackupName != addBackupName, "distinct backup names");
+        var replaceManifest = ReadManifest(Path.Combine(f.Config.BackupDir, replaceBackupName));
+        Check.Equal(Show + ".jpg", string.Join(",", ManifestFiles(replaceManifest)), "replace backup files");
+        Check.Equal(0, ManifestStringList(replaceManifest, "addedFiles").Count, "replace backup creates nothing");
+
+        // 3. Listing returns both backups, newest first, with their metadata.
+        var listed = await f.Mutations.ListBackupsAsync();
+        Check.Equal(2, listed["count"], "list count");
+        var items = (List<Dictionary<string, object?>>)listed["backups"]!;
+        Check.Equal(2, items.Count, "list items");
+        for (var i = 1; i < items.Count; i++)
+        {
+            var byTime = string.CompareOrdinal((string?)items[i - 1]["time"], (string?)items[i]["time"]);
+            var byName = string.CompareOrdinal((string?)items[i - 1]["name"], (string?)items[i]["name"]);
+            Check.True(byTime > 0 || (byTime == 0 && byName > 0), "backups sorted by time then name descending");
+        }
+        var addItem = items.Single(x => (string?)x["name"] == addBackupName);
+        var replaceItem = items.Single(x => (string?)x["name"] == replaceBackupName);
+        Check.Equal("upload", addItem["action"], "list add action");
+        Check.Equal("upload", replaceItem["action"], "list replace action");
+        Check.Equal(Show, addItem["base"], "list base");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(addItem["files"])), "list add files");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", StringList(addItem["addedFiles"])), "list add addedFiles");
+        Check.Equal(Show + ".jpg", string.Join(",", StringList(replaceItem["files"])), "list replace files");
+        Check.Equal(0, StringList(replaceItem["addedFiles"]).Count, "list replace addedFiles empty");
+        Check.True(((string)addItem["time"]!).Length > 0, "list time populated");
+        var expectedBytes = Directory.GetDirectories(f.Config.BackupDir)
+            .Sum(d => Directory.GetFiles(d).Sum(p => new FileInfo(p).Length));
+        Check.Equal(expectedBytes, (long)listed["bytes"]!, "list bytes");
+        Check.Equal(expectedBytes, (long)(await f.Mutations.BackupStatsAsync())["bytes"]!, "stats bytes match listing");
+
+        // 4. Restore the banner-add backup: catalog reverts, banner is removed, poster is untouched.
+        var restored = await f.Mutations.HandleRestoreBackupAsync(addBackupName);
+        Check.Equal(true, restored["ok"], "restore ok");
+        Check.Equal("backup.restored", restored["messageKey"], "restore messageKey");
+        Check.Equal("Backup restored (pre-restore backup created)", restored["message"], "restore message");
+        Check.Equal(Show, restored["base"], "restore base");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(restored["restored"])), "restore restored files");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", StringList(restored["removed"])), "restore removed added file");
+        Check.Equal(catalogBefore, File.ReadAllText(CatalogPath(f.Config)), "catalog restored");
+        Check.False(File.Exists(bannerPath), "banner removed by restore");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(newPoster), "poster untouched by banner restore");
+        var preBackupName = (string)restored["backup"]!;
+        Check.True(!string.IsNullOrEmpty(preBackupName), "pre-restore backup name");
+        var preBackupDir = Path.Combine(f.Config.BackupDir, preBackupName);
+        Check.True(Directory.Exists(preBackupDir), "pre-restore backup dir exists");
+        var preManifest = ReadManifest(preBackupDir);
+        Check.Equal("pre-restore", preManifest.GetProperty("action").GetString(), "pre-restore action");
+        Check.Equal(Show, preManifest.GetProperty("base").GetString(), "pre-restore base");
+        Check.Equal(addBackupName, preManifest.GetProperty("restoredBackup").GetString(), "pre-restore records source");
+        Check.Equal($"{Show}-catalog.xml,{Show}.banner.jpg", string.Join(",", ManifestFiles(preManifest)), "pre-restore saved current state");
+        Check.Equal(0, ManifestStringList(preManifest, "addedFiles").Count, "pre-restore creates nothing");
+        Check.True(File.ReadAllBytes(Path.Combine(preBackupDir, Show + ".banner.jpg")).SequenceEqual(bannerBytes), "pre-restore contains current banner");
+        Check.Equal(catalogAfterBanner, File.ReadAllText(Path.Combine(preBackupDir, Show + "-catalog.xml")), "pre-restore contains current catalog");
+        NoTempLeftovers(f);
+
+        // 5. Undo the restore by restoring the pre-restore backup.
+        var undo = await f.Mutations.HandleRestoreBackupAsync(preBackupName);
+        Check.Equal(true, undo["ok"], "undo ok");
+        Check.Equal($"{Show}-catalog.xml,{Show}.banner.jpg", string.Join(",", StringList(undo["restored"])), "undo restored files");
+        Check.Equal(0, StringList(undo["removed"]).Count, "undo removed nothing");
+        Check.True(File.Exists(bannerPath), "undo restores banner");
+        Check.True(File.ReadAllBytes(bannerPath).SequenceEqual(bannerBytes), "undo banner bytes");
+        Check.Equal(catalogAfterBanner, File.ReadAllText(CatalogPath(f.Config)), "undo restores catalog");
+        var undoPreName = (string)undo["backup"]!;
+        Check.True(!string.IsNullOrEmpty(undoPreName), "undo pre-restore backup name");
+        var undoPreManifest = ReadManifest(Path.Combine(f.Config.BackupDir, undoPreName));
+        Check.Equal("pre-restore", undoPreManifest.GetProperty("action").GetString(), "undo pre backup action");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", ManifestFiles(undoPreManifest)), "undo pre backup saved current catalog");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", ManifestStringList(undoPreManifest, "addedFiles")), "undo pre backup records recreated file");
+        NoTempLeftovers(f);
+
+        // 6. Restoring the poster-replace backup brings the original poster back.
+        var posterRestored = await f.Mutations.HandleRestoreBackupAsync(replaceBackupName);
+        Check.Equal(Show + ".jpg", string.Join(",", StringList(posterRestored["restored"])), "poster restore files");
+        Check.Equal(0, StringList(posterRestored["removed"]).Count, "poster restore removed nothing");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(f.Large), "original poster restored");
+        Check.True(File.Exists(bannerPath), "banner still present after poster restore");
+        NoTempLeftovers(f);
+    }
+
+    private static async Task BackupDelete()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        var f = Build("backup-delete");
+
+        // Two real backups: one catalog/banner operation and one poster replacement.
+        var added = await f.Mutations.HandleUploadAsync(Show, "banner", TestImages.Png(60, 40));
+        var addName = (string)added["backup"]!;
+        var replaced = await f.Mutations.HandleUploadAsync(Show, "poster", TestImages.Jpg(100, 150, seed: 77));
+        var replaceName = (string)replaced["backup"]!;
+        Check.True(addName != replaceName, "distinct backups before delete");
+
+        var addDir = Path.Combine(f.Config.BackupDir, addName);
+        var replaceDir = Path.Combine(f.Config.BackupDir, replaceName);
+        var expectedBytes = Directory.GetFiles(addDir).Sum(p => new FileInfo(p).Length);
+        var beforeList = await f.Mutations.ListBackupsAsync();
+        Check.Equal(2, beforeList["count"], "two backups before delete");
+        var beforeBytes = (long)beforeList["bytes"]!;
+
+        // Snapshot current artwork files and catalog: deleting a backup must not touch them.
+        var posterAfterReplace = File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg"));
+        var fanartBefore = File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".fanart.jpg"));
+        var bannerBefore = File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg"));
+        var catalogBefore = File.ReadAllText(CatalogPath(f.Config));
+
+        // Delete trims the name first and removes only the targeted backup directory.
+        var deleted = await f.Mutations.HandleDeleteBackupAsync("  " + addName + "  ");
+        Check.Equal(true, deleted["ok"], "delete ok");
+        Check.Equal("backup.deleted", deleted["messageKey"], "delete messageKey");
+        Check.Equal("Backup permanently deleted", deleted["message"], "delete message");
+        Check.Equal(addName, deleted["name"], "delete returns trimmed name");
+        Check.Equal(Show, deleted["base"], "delete base");
+        Check.Equal(expectedBytes, (long)deleted["bytes"]!, "delete reports removed bytes");
+        Check.False(Directory.Exists(addDir), "deleted backup folder removed from disk");
+        Check.True(Directory.Exists(replaceDir), "other backup untouched");
+
+        Check.True(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")), "banner untouched by backup delete");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")).SequenceEqual(bannerBefore), "banner bytes untouched");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(posterAfterReplace), "poster untouched by backup delete");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".fanart.jpg")).SequenceEqual(fanartBefore), "fanart untouched by backup delete");
+        Check.Equal(catalogBefore, File.ReadAllText(CatalogPath(f.Config)), "catalog untouched by backup delete");
+
+        // Listing and stats reflect the deletion.
+        var afterList = await f.Mutations.ListBackupsAsync();
+        Check.Equal(1, afterList["count"], "list count after delete");
+        var items = (List<Dictionary<string, object?>>)afterList["backups"]!;
+        Check.Equal(replaceName, items.Single()["name"], "remaining backup is the other one");
+        Check.Equal(beforeBytes - expectedBytes, (long)afterList["bytes"]!, "list bytes after delete");
+        var stats = await f.Mutations.BackupStatsAsync();
+        Check.Equal(1, stats["count"], "stats count after delete");
+        Check.Equal(beforeBytes - expectedBytes, (long)stats["bytes"]!, "stats bytes after delete");
+        NoTempLeftovers(f);
+
+        // Invalid names are rejected before any filesystem access.
+        foreach (var bad in new string?[]
+        {
+            null, "", "   ", ".", "..", "../x", "a/b", "a\\b", "20200101-000000-upload-x/../y",
+            "20200101-000000-upload-Show 1", "20200101-000000-", "20200101-00000-upload-Show_1",
+            "20200101-000000-upload-" + new string('a', 200), "abc", "20200101-000000-upload-Show_1\0x",
+        })
+        {
+            await Check.ThrowsHttpAsync(() => f.Mutations.HandleDeleteBackupAsync(bad), 400, "Invalid backup name");
+        }
+        using (PortalI18n.UseLanguage("fr"))
+        {
+            await Check.ThrowsHttpAsync(() => f.Mutations.HandleDeleteBackupAsync("../x"), 400, "Nom de sauvegarde invalide");
+        }
+
+        // A well-formed name that does not exist is a 404 and leaves the real backup intact.
+        await Check.ThrowsHttpAsync(() => f.Mutations.HandleDeleteBackupAsync("20990101-000000-upload-Show_10001-aa"), 404, "Backup not found");
+        Check.True(Directory.Exists(replaceDir), "unknown name does not remove the remaining backup");
+
+        // A folder with an invalid manifest is refused and kept on disk.
+        var invalidName = "20200101-000000-upload-Show_10001-zz";
+        var invalidDir = Path.Combine(f.Config.BackupDir, invalidName);
+        Directory.CreateDirectory(invalidDir);
+        File.WriteAllText(Path.Combine(invalidDir, "manifest.json"), "{}");
+        await Check.ThrowsHttpAsync(() => f.Mutations.HandleDeleteBackupAsync(invalidName), 400, "Backup manifest is invalid or incomplete");
+        Check.True(Directory.Exists(invalidDir), "invalid manifest folder is not deleted");
+        Directory.Delete(invalidDir, true);
+
+        // A symlink planted in the backups folder (even pointing to a valid backup) is refused
+        // and its target is left untouched.
+        var outsideRoot = TestEnv.PathOf("backup-delete-outside");
+        var outsideDir = Path.Combine(outsideRoot, "target");
+        Directory.CreateDirectory(outsideDir);
+        File.WriteAllBytes(Path.Combine(outsideDir, Show + ".jpg"), new byte[] { 9, 9, 9 });
+        File.WriteAllText(Path.Combine(outsideDir, "manifest.json"), JsonSerializer.Serialize(new
+        {
+            time = "2026-01-01T00:00:00.000Z",
+            action = "upload",
+            @base = Show,
+            files = new[] { Show + ".jpg" },
+        }));
+        var linkName = "20200101-000000-upload-Show_10001-link";
+        var linkPath = Path.Combine(f.Config.BackupDir, linkName);
+        Directory.CreateSymbolicLink(linkPath, outsideDir);
+        await Check.ThrowsHttpAsync(() => f.Mutations.HandleDeleteBackupAsync(linkName), 400, "Backup manifest is invalid or incomplete");
+        Check.True(Directory.Exists(outsideDir), "symlink target folder survives delete refusal");
+        Check.True(File.Exists(Path.Combine(outsideDir, Show + ".jpg")), "symlink target file survives delete refusal");
+        Directory.Delete(linkPath);
+
+        // French message and deleting the last backup leaves empty stats.
+        using (PortalI18n.UseLanguage("fr"))
+        {
+            var frDeleted = await f.Mutations.HandleDeleteBackupAsync(replaceName);
+            Check.Equal("backup.deleted", frDeleted["messageKey"], "fr delete messageKey");
+            Check.Equal("Sauvegarde supprimée définitivement", frDeleted["message"], "fr delete message");
+        }
+        Check.False(Directory.Exists(replaceDir), "second backup removed");
+        var empty = await f.Mutations.ListBackupsAsync();
+        Check.Equal(0, empty["count"], "no backups after deleting both");
+        Check.Equal(0L, empty["bytes"], "no bytes after deleting both");
+        Check.Equal(0, (await f.Mutations.BackupStatsAsync())["count"], "stats count zero after deleting both");
+        Check.True(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".jpg")), "show files remain after deleting all backups");
+        NoTempLeftovers(f);
+    }
+
+    private static async Task RestoreCreateCatalogUndo()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        var f = Build("restore-create");
+        await f.Mutations.HandleCatalogAsync(Body(("base", Show), ("action", "delete")));
+        Check.False(File.Exists(CatalogPath(f.Config)), "catalog deleted before create");
+
+        var created = await f.Mutations.HandleCatalogAsync(Body(("base", Show), ("action", "create")));
+        Check.Equal("mut.catalogCreated", created["messageKey"], "catalog created");
+        var createdXml = File.ReadAllText(CatalogPath(f.Config));
+
+        var createBackup = Directory.GetDirectories(f.Config.BackupDir)
+            .Select(d => (Dir: d, Manifest: ReadManifest(d)))
+            .Single(x => x.Manifest.GetProperty("action").GetString() == "create-catalog");
+        var createName = Path.GetFileName(createBackup.Dir);
+        Check.Equal(0, ManifestFiles(createBackup.Manifest).Length, "create-catalog backup saves no existing file");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", ManifestStringList(createBackup.Manifest, "addedFiles")), "create-catalog backup records created file");
+
+        var listed = await f.Mutations.ListBackupsAsync();
+        var listedCreate = ((List<Dictionary<string, object?>>)listed["backups"]!)
+            .Single(x => (string?)x["name"] == createName);
+        Check.Equal(0, StringList(listedCreate["files"]).Count, "listed create-catalog has empty files");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(listedCreate["addedFiles"])), "listed create-catalog addedFiles");
+
+        // Restoring the create-catalog backup deletes the catalog it created.
+        var restored = await f.Mutations.HandleRestoreBackupAsync(createName);
+        Check.Equal(0, StringList(restored["restored"]).Count, "create-catalog restore copies nothing");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(restored["removed"])), "create-catalog restore removes catalog");
+        Check.False(File.Exists(CatalogPath(f.Config)), "catalog removed by restore");
+        var preName = (string)restored["backup"]!;
+        Check.True(!string.IsNullOrEmpty(preName), "pre-restore backup created for catalog removal");
+        var preManifest = ReadManifest(Path.Combine(f.Config.BackupDir, preName));
+        Check.Equal(Show + "-catalog.xml", string.Join(",", ManifestFiles(preManifest)), "pre-restore saved catalog");
+        Check.Equal(0, ManifestStringList(preManifest, "addedFiles").Count, "pre-restore creates nothing");
+        Check.Equal(createdXml, File.ReadAllText(Path.Combine(f.Config.BackupDir, preName, Show + "-catalog.xml")), "pre-restore catalog bytes");
+
+        // Undoing restores the catalog and records that the undo itself re-created it.
+        var undo = await f.Mutations.HandleRestoreBackupAsync(preName);
+        Check.Equal(Show + "-catalog.xml", string.Join(",", StringList(undo["restored"])), "undo restores catalog");
+        Check.Equal(0, StringList(undo["removed"]).Count, "undo removes nothing");
+        Check.Equal(createdXml, File.ReadAllText(CatalogPath(f.Config)), "undo catalog bytes");
+        var undoPreName = (string)undo["backup"]!;
+        var undoPreManifest = ReadManifest(Path.Combine(f.Config.BackupDir, undoPreName));
+        Check.Equal(0, ManifestFiles(undoPreManifest).Length, "undo pre backup saved no current file");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", ManifestStringList(undoPreManifest, "addedFiles")), "undo pre backup records recreated catalog");
+        NoTempLeftovers(f);
+    }
+
+    private static void WriteSyntheticBackup(PortalConfig config, string name, string manifestJson, params string[] files)
+    {
+        var dir = Path.Combine(config.BackupDir, name);
+        Directory.CreateDirectory(dir);
+        foreach (var f in files) File.WriteAllBytes(Path.Combine(dir, f), new byte[] { 1, 2, 3 });
+        File.WriteAllText(Path.Combine(dir, "manifest.json"), manifestJson);
+    }
+
+    private static async Task RestorePruneAfterCopy()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        var f = Build("restore-prune", new Dictionary<string, string?> { ["BACKUP_KEEP"] = "5" });
+        var year = DateTime.Now.Year;
+        var oldPoster = TestImages.Jpg(90, 130, seed: 42);
+        Check.False(oldPoster.SequenceEqual(f.Large), "restore fixture poster differs");
+
+        // Source backup is the oldest directory and holds an older poster.
+        var sourceName = $"{year - 3}0101-000000-upload-Show_10001-00";
+        var sourceDir = Path.Combine(f.Config.BackupDir, sourceName);
+        Directory.CreateDirectory(sourceDir);
+        File.WriteAllBytes(Path.Combine(sourceDir, Show + ".jpg"), oldPoster);
+        File.WriteAllText(Path.Combine(sourceDir, "manifest.json"), JsonSerializer.Serialize(new
+        {
+            time = $"{year - 3}-01-01T00:00:00.000Z",
+            action = "upload",
+            @base = Show,
+            files = new[] { Show + ".jpg" },
+        }));
+
+        // Five newer backups fill the retention window.
+        for (var i = 1; i <= 5; i++)
+        {
+            var newerName = $"{year - 1}010{i}-000000-upload-Show_10001-0{i}";
+            WriteSyntheticBackup(f.Config, newerName, JsonSerializer.Serialize(new
+            {
+                time = $"{year - 1}-01-0{i}T00:00:00.000Z",
+                action = "upload",
+                @base = Show,
+                files = Array.Empty<string>(),
+            }));
+        }
+
+        var restored = await f.Mutations.HandleRestoreBackupAsync(sourceName);
+        Check.Equal(true, restored["ok"], "oldest backup restored");
+        Check.Equal(Show + ".jpg", string.Join(",", StringList(restored["restored"])), "oldest backup restored poster");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(oldPoster), "poster copied from source before pruning");
+
+        var preName = (string)restored["backup"]!;
+        Check.True(!string.IsNullOrEmpty(preName), "pre-restore backup kept");
+        var remaining = Directory.GetDirectories(f.Config.BackupDir).Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+        Check.Equal(5, remaining.Length, "pruned to BACKUP_KEEP=5 after restore");
+        Check.False(remaining.Contains(sourceName), "oldest source backup pruned after copy");
+        Check.True(remaining.Contains(preName), "pre-restore backup kept");
+        Check.True(remaining.Contains($"{year - 1}0105-000000-upload-Show_10001-05"), "newer backups kept");
+        Check.True(remaining.Contains($"{year - 1}0102-000000-upload-Show_10001-02"), "fifth newest backup kept");
+        Check.False(remaining.Contains($"{year - 1}0101-000000-upload-Show_10001-01"), "second oldest pruned");
+        NoTempLeftovers(f);
+    }
+
+    private static async Task RestoreValidation()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        var f = Build("restore-validation");
+        var posterBefore = File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg"));
+        var catalogBefore = File.ReadAllText(CatalogPath(f.Config));
+
+        // Invalid backup folder names are rejected before touching the filesystem.
+        foreach (var bad in new string?[]
+        {
+            null, "", "   ", ".", "..", "../x", "a/b", "a\\b", "20200101-000000-upload-x/../y",
+            "20200101-000000-upload-Show 1", "20200101-000000-", "20200101-00000-upload-Show_1",
+            "20200101-000000-upload-" + new string('a', 200), "abc", "20200101-000000-upload-Show_1\0x",
+        })
+        {
+            await Check.ThrowsHttpAsync(() => f.Mutations.HandleRestoreBackupAsync(bad), 400, "Invalid backup name");
+        }
+        using (PortalI18n.UseLanguage("fr"))
+        {
+            await Check.ThrowsHttpAsync(() => f.Mutations.HandleRestoreBackupAsync("../x"), 400, "Nom de sauvegarde invalide");
+        }
+
+        // A well-formed name that does not exist is a 404.
+        await Check.ThrowsHttpAsync(() => f.Mutations.HandleRestoreBackupAsync("20990101-000000-upload-Show_10001-aa"), 404, "Backup not found");
+
+        // Directories with invalid names or invalid manifests are ignored by the listing.
+        var ignoredName = "not-a-backup";
+        var ignoredDir = Path.Combine(f.Config.BackupDir, ignoredName);
+        Directory.CreateDirectory(ignoredDir);
+        File.WriteAllText(Path.Combine(ignoredDir, "manifest.json"), JsonSerializer.Serialize(new
+        {
+            time = "2026-01-01T00:00:00.000Z", action = "upload", @base = Show, files = Array.Empty<string>(),
+        }));
+        Check.Equal(0, (await f.Mutations.ListBackupsAsync())["count"], "invalid folder name skipped by listing");
+
+        var counter = 0;
+        async Task ExpectInvalid(string label, string? manifestJson, Action<string>? setup = null)
+        {
+            var name = $"20200101-000000-upload-Show_10001-{counter++:D2}";
+            var dir = Path.Combine(f.Config.BackupDir, name);
+            Directory.CreateDirectory(dir);
+            setup?.Invoke(dir);
+            if (manifestJson != null) File.WriteAllText(Path.Combine(dir, "manifest.json"), manifestJson);
+            await Check.ThrowsHttpAsync(() => f.Mutations.HandleRestoreBackupAsync(name), 400, "Backup manifest is invalid or incomplete");
+            var listed = await f.Mutations.ListBackupsAsync();
+            Check.False(((List<Dictionary<string, object?>>)listed["backups"]!).Any(x => (string?)x["name"] == name), $"invalid manifest {label} skipped by listing");
+            Directory.Delete(dir, true);
+        }
+
+        string Manifest(string action = "upload", string baseName = Show, string files = "[]", string? added = null, string? extra = null)
+        {
+            var addedPart = added != null ? $",\"addedFiles\":{added}" : "";
+            var extraPart = extra != null ? "," + extra : "";
+            return $"{{\"time\":\"2026-01-01T00:00:00.000Z\",\"action\":\"{action}\",\"base\":\"{baseName}\",\"files\":{files}{addedPart}{extraPart}}}";
+        }
+
+        await ExpectInvalid("missing manifest", null);
+        await ExpectInvalid("empty manifest", "");
+        await ExpectInvalid("malformed json", "{not json");
+        await ExpectInvalid("non-object json", "[]");
+        await ExpectInvalid("empty object", "{}");
+        await ExpectInvalid("missing action", "{\"base\":\"" + Show + "\",\"files\":[]}");
+        await ExpectInvalid("empty action", Manifest(action: ""));
+        await ExpectInvalid("action too long", Manifest(action: new string('a', 65)));
+        await ExpectInvalid("action non-string", "{\"action\":123,\"base\":\"" + Show + "\",\"files\":[]}");
+        await ExpectInvalid("missing base", "{\"action\":\"upload\",\"files\":[]}");
+        await ExpectInvalid("base with dot-dot", Manifest(baseName: "../Show"));
+        await ExpectInvalid("base with slash", Manifest(baseName: "a/b"));
+        await ExpectInvalid("base with backslash", Manifest(baseName: "a\\\\b"));
+        await ExpectInvalid("missing files", "{\"action\":\"upload\",\"base\":\"" + Show + "\"}");
+        await ExpectInvalid("files not array", Manifest(files: "\"Show_10001.jpg\""));
+        await ExpectInvalid("files with number", Manifest(files: "[1]"));
+        await ExpectInvalid("files with null", Manifest(files: "[null]"));
+        await ExpectInvalid("files with empty name", Manifest(files: "[\"\"]"));
+        await ExpectInvalid("file wrong base", Manifest(files: "[\"Other_10001.jpg\"]"));
+        await ExpectInvalid("file disallowed suffix", Manifest(files: "[\"Show_10001.exe\"]"));
+        await ExpectInvalid("file traversal", Manifest(files: "[\"../Show_10001.jpg\"]"));
+        await ExpectInvalid("file traversal in middle", Manifest(files: "[\"Show_10001/../Show_10001.jpg\"]"));
+        await ExpectInvalid("file manifest.json", Manifest(files: "[\"Show_10001.jpg/manifest.json\"]"));
+        await ExpectInvalid("listed file missing from backup", Manifest(files: "[\"Show_10001.jpg\"]"));
+        await ExpectInvalid("addedFiles not array", Manifest(added: "\"Show_10001.jpg\""));
+        await ExpectInvalid("addedFiles with number", Manifest(added: "[1]"));
+        await ExpectInvalid("addedFiles wrong base", Manifest(added: "[\"Other_10001.jpg\"]"));
+        await ExpectInvalid("addedFiles disallowed suffix", Manifest(added: "[\"Show_10001.exe\"]"));
+        await ExpectInvalid("addedFiles traversal", Manifest(added: "[\"../Show_10001.jpg\"]"));
+        await ExpectInvalid("manifest too large", Manifest(extra: "\"pad\":\"" + new string('x', 512 * 1024) + "\""));
+
+        // Nothing above modified the show, created a restore backup, or left temporary files.
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(posterBefore), "poster untouched by invalid restores");
+        Check.Equal(catalogBefore, File.ReadAllText(CatalogPath(f.Config)), "catalog untouched by invalid restores");
+        var backupDirs = Directory.Exists(f.Config.BackupDir) ? Directory.GetDirectories(f.Config.BackupDir) : Array.Empty<string>();
+        Check.Equal(1, backupDirs.Length, "only the ignored directory remains");
+        Check.Equal(ignoredDir, backupDirs[0], "no restore backup created by invalid manifests");
+        NoTempLeftovers(f);
     }
 }

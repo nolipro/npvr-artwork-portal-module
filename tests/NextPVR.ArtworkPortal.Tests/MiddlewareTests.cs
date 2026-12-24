@@ -5,6 +5,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Data.Sqlite;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,6 +25,10 @@ public static class MiddlewareTests
         tests.Add(("middleware.api-writes-and-limits", ApiWritesAndLimits));
         tests.Add(("middleware.api-theme-switch", ApiThemeSwitch));
         tests.Add(("middleware.api-tmdb-browser-admin", ApiTmdbBrowserAdmin));
+        tests.Add(("middleware.read-only", ReadOnlyMode));
+        tests.Add(("middleware.diagnostics", DiagnosticsEndpoint));
+        tests.Add(("middleware.backups-api", BackupsApi));
+        tests.Add(("middleware.grid-api", GridApi));
         tests.Add(("middleware.language", Language));
     }
 
@@ -316,12 +321,21 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.4.1\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.4.1\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.5.0\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.5.0\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
-        Check.Contains("href=\"./index.html?v=2.4.1\"", indexText, "reconnect link retriggers NextPVR login");
+        Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
+        Check.Contains("src=\"./i18n.js?v=2.5.0\"", indexText, "versioned relative i18n.js");
+        Check.Contains("src=\"./common.js?v=2.5.0\"", indexText, "versioned relative common.js");
+        Check.Contains("src=\"./detail.js?v=2.5.0\"", indexText, "versioned relative detail.js");
+        Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
+        Check.Contains("id=\"readOnlyNotice\"", indexText, "read-only notice");
+        Check.Contains("id=\"btnBackups\"", indexText, "backups button");
+        Check.Contains("id=\"btnDiagnostics\"", indexText, "diagnostics button");
+        Check.Contains("id=\"backupsDialog\"", indexText, "backups dialog");
+        Check.Contains("id=\"diagnosticsDialog\"", indexText, "diagnostics dialog");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
         var assets = new (string Path, string ContentType)[]
@@ -374,15 +388,68 @@ public static class MiddlewareTests
         Check.False(themeCss.Contains("url(http", StringComparison.OrdinalIgnoreCase), "theme has no remote assets");
         Check.False(themeCss.Contains("artwork-portal/", StringComparison.OrdinalIgnoreCase), "theme does not target portal pages");
 
+        // Settings -> Channels grid matches the Settings -> Devices list palette.
+        var channelsStart = themeCss.IndexOf(".device-channels-table {", StringComparison.Ordinal);
+        var channelsEnd = themeCss.IndexOf(".channelSelected {", channelsStart, StringComparison.Ordinal);
+        Check.True(channelsStart >= 0 && channelsEnd > channelsStart, "channels grid CSS block present");
+        var channelsCss = themeCss[channelsStart..channelsEnd];
+        Check.Contains("border-collapse: separate !important;", channelsCss, "channels grid uses card rows");
+        Check.Contains("border-spacing: 0 8px !important;", channelsCss, "channels grid rows are spaced like device cards");
+        Check.Contains(".device-channels-table tbody tr td {", channelsCss, "channels cells themed");
+        Check.Contains("background-color: var(--ap-panel) !important;", channelsCss, "channels rows use navy panel");
+        Check.Contains("border-radius: var(--ap-radius-sm) 0 0 var(--ap-radius-sm);", channelsCss, "channels row left corners rounded");
+        Check.Contains("border-radius: 0 var(--ap-radius-sm) var(--ap-radius-sm) 0;", channelsCss, "channels row right corners rounded");
+        Check.Contains("color: var(--ap-accent-2) !important;", channelsCss, "channels names use amber primary");
+        Check.Contains("color: var(--ap-muted) !important;", channelsCss, "channels details use muted text");
+        Check.Contains("color: var(--ap-ok) !important;", channelsCss, "channels EPG source uses green success");
+        Check.Contains(".device-channels-table.table-striped tbody tr:hover td", channelsCss, "channels hover themed");
+        Check.Contains(".device-channels-table.table-striped tbody tr.channelSelected td", channelsCss, "selected channel row highlighted");
+        Check.Contains("background-color: var(--ap-panel-2) !important;", channelsCss, "channels hover/selection uses alternate navy panel");
+        Check.False(channelsCss.Contains("rgba(96, 165, 250", StringComparison.Ordinal), "channels grid selection no longer uses blue overlay");
+        Check.False(channelsCss.Contains("rgba(245, 165, 36", StringComparison.Ordinal), "channels grid no longer uses amber overlay");
+        foreach (var grey in new[] { "#6c757d", "#f8f9fa", "#e9ecef", "#dee2e6", "#ced4da", "#adb5bd", "#f2f2f2", "#d3d3d3" })
+            Check.False(channelsCss.Contains(grey, StringComparison.OrdinalIgnoreCase), "channels grid no longer uses grey " + grey);
+
         // app.js uses relative API endpoints + NextPVR's own logout service + no local password login.
         var appJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js")));
         Check.Contains("fetch('api/me'", appJs, "app.js relative api/me");
         Check.Contains("../service?method=session.logout", appJs, "app.js NextPVR logout");
         Check.Contains("showSession('session.required')", appJs, "app.js session notice");
         Check.False(appJs.Contains("api/login", StringComparison.Ordinal) || appJs.Contains("api/logout", StringComparison.Ordinal), "app.js has no local auth API");
+        Check.Contains("P.api('api/backups')", appJs, "app.js lists backups");
+        Check.Contains("P.api('api/backups/restore'", appJs, "app.js restores backups");
+        Check.Contains("P.api('api/backups/delete'", appJs, "app.js deletes backups");
+        Check.Contains("data-action=\"delete-backup\"", appJs, "app.js renders a delete button per backup");
+        Check.Contains("backups.deleteConfirm", appJs, "app.js confirms permanent backup deletion");
+        Check.Contains("P.api('api/diagnostics')", appJs, "app.js loads diagnostics");
+        Check.Contains("state.readOnly", appJs, "app.js honors read-only mode");
+        Check.Contains("readOnlyBadge", appJs, "app.js toggles read-only badge");
+        Check.Contains("readOnlyNotice", appJs, "app.js toggles read-only notice");
+        Check.Contains("backups.confirm", appJs, "app.js confirms restore");
+        Check.Contains("diagnostics.copy", appJs, "app.js copies diagnostics");
         var detailJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/detail.js")));
         Check.False(detailJs.Contains("heic", StringComparison.OrdinalIgnoreCase) || detailJs.Contains("heif", StringComparison.OrdinalIgnoreCase), "detail.js offers no HEIC/HEIF upload");
         Check.Contains("accept=\"image/jpeg,image/png,image/webp,image/gif\"", detailJs, "detail.js accepted formats");
+        Check.Contains("value=\"grid\"", detailJs, "detail.js offers the TV guide source");
+        Check.Contains("P.api('api/grid/suggestions?q='", detailJs, "detail.js queries TV guide suggestions");
+        Check.Contains("item.preview", detailJs, "detail.js uses the preview proxy");
+        Check.Contains("readOnlyBlocked()", detailJs, "detail.js blocks mutations in read-only mode");
+        Check.Contains("readOnly.notice", detailJs, "detail.js shows the read-only banner");
+        var i18nJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/i18n.js")));
+        Check.Contains("'readOnly.badge'", i18nJs, "i18n read-only badge key");
+        Check.Contains("'Read-only'", i18nJs, "i18n English read-only label");
+        Check.Contains("'detail.sourceGrid'", i18nJs, "i18n TV guide source key");
+        Check.Contains("'backups.restore'", i18nJs, "i18n restore key");
+        Check.Contains("'backups.delete'", i18nJs, "i18n delete backup key");
+        Check.Contains("'backups.deleteConfirm'", i18nJs, "i18n delete backup confirmation key");
+        Check.Contains("'backups.deleted'", i18nJs, "i18n backup deleted key");
+        Check.Contains("'diagnostics.copy'", i18nJs, "i18n diagnostics copy key");
+        var styleCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/style.css")));
+        Check.Contains(".badge-readonly", styleCss, "read-only badge styles");
+        Check.Contains(".readonly-notice", styleCss, "read-only notice styles");
+        Check.Contains(".backups-list", styleCss, "backups dialog styles");
+        Check.Contains(".backup-actions", styleCss, "backup action buttons layout styles");
+        Check.Contains(".diagnostics-json", styleCss, "diagnostics dialog styles");
 
         // HEAD on static assets: headers only.
         var head = await SendAsync(f.Runtime, Ctx("/artwork-portal/app.js", method: "HEAD"));
@@ -633,7 +700,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.4.1", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.5.0", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1228,6 +1295,449 @@ public static class MiddlewareTests
         {
             foreach (var kv in saved) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
         }
+    }
+
+    private static void CreateGridDb(PortalConfig config, params (string Title, string? Md5, string Start)[] rows)
+    {
+        var dbPath = Path.Combine(config.UserDataDir, "npvr.db3");
+        var csb = new SqliteConnectionStringBuilder
+        {
+            DataSource = dbPath,
+            Mode = SqliteOpenMode.ReadWriteCreate,
+            Pooling = false,
+        };
+        using var conn = new SqliteConnection(csb.ToString());
+        conn.Open();
+        using (var create = conn.CreateCommand())
+        {
+            create.CommandText = "CREATE TABLE EPG_EVENT (oid INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, md5 TEXT, start_time TEXT NOT NULL)";
+            create.ExecuteNonQuery();
+        }
+        foreach (var row in rows)
+        {
+            using var insert = conn.CreateCommand();
+            insert.CommandText = "INSERT INTO EPG_EVENT (title, md5, start_time) VALUES ($title, $md5, $start)";
+            insert.Parameters.AddWithValue("$title", row.Title);
+            insert.Parameters.AddWithValue("$md5", (object?)row.Md5 ?? DBNull.Value);
+            insert.Parameters.AddWithValue("$start", row.Start);
+            insert.ExecuteNonQuery();
+        }
+    }
+
+    private static async Task ReadOnlyMode()
+    {
+        var f = Build("read-only", new Dictionary<string, string?>
+        {
+            ["MAX_UPLOAD_MB"] = "1",
+            ["PORTAL_READ_ONLY"] = "1",
+        });
+        var rt = f.Runtime;
+        var baseQ = Uri.EscapeDataString(Show);
+
+        Directory.CreateDirectory(Path.Combine(f.Config.CacheDir, "thumbs", "aa"));
+        var cacheFile = Path.Combine(f.Config.CacheDir, "thumbs", "aa", "keep.jpg");
+        File.WriteAllBytes(cacheFile, new byte[10]);
+        var catalogBefore = File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml"));
+        var posterBefore = File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg"));
+        Directory.CreateDirectory(Path.Combine(f.Config.UserDataDir, "artwork-portal"));
+        var tokenFile = Path.Combine(f.Config.UserDataDir, "artwork-portal", "tmdb-token.txt");
+        File.WriteAllText(tokenFile, "placeholder-token");
+
+        // /api/me exposes readOnly for both anonymous and authenticated callers.
+        var meAnon = await SendAsync(rt, Ctx("/artwork-portal/api/me"));
+        Check.Equal(true, BodyJson(meAnon).GetProperty("readOnly").GetBoolean(), "read-only exposed in /api/me anon");
+        var meAuthed = await SendAsync(rt, Ctx("/artwork-portal/api/me", session: AuthedSession()));
+        Check.Equal(true, BodyJson(meAuthed).GetProperty("readOnly").GetBoolean(), "read-only exposed in /api/me authed");
+
+        // Status reports readOnly true; a normal runtime reports false.
+        var status = await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en");
+        Check.Equal(200, status.Response.StatusCode, "read-only status 200");
+        Check.Equal(true, BodyJson(status).GetProperty("readOnly").GetBoolean(), "status readOnly true");
+        var writable = Build("read-write");
+        var normalMe = await SendAsync(writable.Runtime, Ctx("/artwork-portal/api/me"));
+        Check.Equal(false, BodyJson(normalMe).GetProperty("readOnly").GetBoolean(), "writable /api/me readOnly false");
+        var normalStatus = await GetAsync(writable.Runtime, "/artwork-portal/api/status", lang: "en");
+        Check.Equal(false, BodyJson(normalStatus).GetProperty("readOnly").GetBoolean(), "writable status readOnly false");
+
+        // Auth (401) and CSRF (403) still run before the read-only gate.
+        var anonPost = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", body: Encoding.UTF8.GetBytes("{}"),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(anonPost, 401, "Authentication required (NextPVR session)", "read-only anon POST is 401");
+        var noCsrf = await SendAsync(rt, Ctx("/artwork-portal/api/cache/clear", method: "POST", session: AuthedSession(),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(noCsrf, 403, "Request refused (missing protection header)", "read-only missing CSRF is 403 CSRF");
+
+        // Every write endpoint is refused with 403 http.readOnly in English and French.
+        var posts = new (string Path, string Body)[]
+        {
+            ("/artwork-portal/api/cache/clear", "{}"),
+            ($"/artwork-portal/api/art?base={baseQ}&kind=banner", "{}"),
+            ("/artwork-portal/api/art/from-url", JsonSerializer.Serialize(new { @base = Show, kind = "banner", url = "https://example.test/x.jpg" })),
+            ("/artwork-portal/api/art/delete", JsonSerializer.Serialize(new { @base = Show, kind = "fanart" })),
+            ("/artwork-portal/api/catalog", JsonSerializer.Serialize(new { @base = Show, action = "delete" })),
+            ("/artwork-portal/api/theme", "{\"theme\":\"original\"}"),
+            ("/artwork-portal/api/tmdb/config", "{\"action\":\"remove\"}"),
+            ("/artwork-portal/api/backups/restore", JsonSerializer.Serialize(new { name = "20990101-000000-upload-Show_1-aa" })),
+            ("/artwork-portal/api/backups/delete", JsonSerializer.Serialize(new { name = "20990101-000000-upload-Show_1-aa" })),
+            ("/artwork-portal/api/unknown", "{}"),
+        };
+        foreach (var (path, body) in posts)
+        {
+            var en = await PostJsonAsync(rt, path, body, lang: "en");
+            CheckJsonError(en, 403, "Portal is in read-only mode: changes are disabled", "read-only POST " + path);
+            var fr = await PostBytesAsync(rt, path, Encoding.UTF8.GetBytes(body), lang: "fr");
+            CheckJsonError(fr, 403, "Portail en lecture seule : les modifications sont désactivées", "read-only POST fr " + path);
+        }
+
+        // Blocked writes had no side effect.
+        Check.True(File.Exists(cacheFile), "read-only cache clear did not delete cache");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")), "read-only upload did not create banner");
+        Check.Equal(catalogBefore, File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")), "read-only catalog unchanged");
+        Check.True(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".fanart.jpg")), "read-only delete did not remove fanart");
+        Check.True(File.ReadAllBytes(Path.Combine(f.Config.ShowsDir, Show + ".jpg")).SequenceEqual(posterBefore), "read-only poster unchanged");
+        Check.Equal("artwork", new ThemePreference(f.Config.UserDataDir).Current, "read-only theme preference unchanged");
+        Check.True(File.Exists(tokenFile), "read-only tmdb remove did not delete token");
+        Check.False(Directory.Exists(f.Config.BackupDir), "read-only writes created no backups");
+
+        // Read endpoints stay available in read-only mode.
+        var reads = new[]
+        {
+            "/artwork-portal/api/status",
+            "/artwork-portal/api/shows",
+            "/artwork-portal/api/show?base=" + baseQ,
+            "/artwork-portal/api/art?base=" + baseQ + "&kind=poster",
+            "/artwork-portal/api/theme",
+            "/artwork-portal/api/tmdb/config",
+            "/artwork-portal/api/backups",
+            "/artwork-portal/api/diagnostics",
+            "/artwork-portal/api/grid/suggestions?q=Bluey",
+        };
+        foreach (var path in reads)
+        {
+            var ctx = await GetAsync(rt, path, lang: "en");
+            Check.Equal(200, ctx.Response.StatusCode, "read-only GET allowed " + path);
+        }
+        var grid = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=Bluey", lang: "en");
+        Check.Equal(false, BodyJson(grid).GetProperty("available").GetBoolean(), "read-only grid unavailable without database");
+        var badPreview = await GetAsync(rt, "/artwork-portal/api/grid/preview?url=" + Uri.EscapeDataString("https://evil.test/x.jpg"), lang: "en");
+        CheckJsonError(badPreview, 400, "Invalid TV guide image URL", "read-only grid preview still validates URL");
+        var index = await SendAsync(rt, Ctx("/artwork-portal/index.html"));
+        Check.Equal(200, index.Response.StatusCode, "read-only static index allowed");
+    }
+
+    private static async Task DiagnosticsEndpoint()
+    {
+        var envNames = new[] { "PORTAL_TMDB_ADMIN_KEY", "TMDB_READ_ACCESS_TOKEN", "PORTAL_ALLOW_TMDB_WEB_CONFIG", "PORTAL_TMDB_BROWSER_SETUP" };
+        var saved = envNames.ToDictionary(n => n, n => Environment.GetEnvironmentVariable(n));
+        foreach (var name in envNames) Environment.SetEnvironmentVariable(name, null);
+        try
+        {
+            var f = Build("diagnostics");
+            var rt = f.Runtime;
+
+            // Auth required, even in read-only mode.
+            var anon = await GetAsync(rt, "/artwork-portal/api/diagnostics", authed: false, lang: "en");
+            CheckJsonError(anon, 401, "Authentication required (NextPVR session)", "diagnostics requires auth");
+
+            const string adminKey = "fake-admin-key-DO-NOT-LEAK-1234567890";
+            const string envToken = "fake-tmdb-env-token-DO-NOT-LEAK-abcdef";
+            const string fileToken = "fake-tmdb-file-token-DO-NOT-LEAK-zyxwvu";
+            var tokenFile = Path.Combine(f.Config.UserDataDir, "artwork-portal", "tmdb-token.txt");
+            Directory.CreateDirectory(Path.GetDirectoryName(tokenFile)!);
+            File.WriteAllText(tokenFile, fileToken);
+
+            var diag = await GetAsync(rt, "/artwork-portal/api/diagnostics", lang: "en");
+            Check.Equal(200, diag.Response.StatusCode, "diagnostics 200");
+            Check.Equal("application/json; charset=utf-8", diag.Response.ContentType, "diagnostics content-type");
+            Check.Equal("no-store", diag.Response.Headers.CacheControl.ToString(), "diagnostics no-store");
+            var raw = BodyText(diag);
+            var dj = TestJson.Parse(raw);
+            Check.Equal("2.5.0", dj.GetProperty("version").GetString(), "diagnostics version");
+            Check.Equal("2.5.0", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
+            var rtInfo = dj.GetProperty("runtime");
+            Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("framework").GetString()), "diagnostics framework");
+            Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("dotnetVersion").GetString()), "diagnostics dotnetVersion");
+            Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("os").GetString()), "diagnostics os");
+            Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("architecture").GetString()), "diagnostics architecture");
+            var cfg = dj.GetProperty("config");
+            Check.Equal(false, cfg.GetProperty("readOnly").GetBoolean(), "diagnostics config.readOnly");
+            Check.Equal(true, cfg.GetProperty("themeEnabled").GetBoolean(), "diagnostics config.themeEnabled");
+            Check.Equal("artwork", cfg.GetProperty("theme").GetString(), "diagnostics config.theme");
+            Check.Equal(1024L * 1024, cfg.GetProperty("maxUploadBytes").GetInt64(), "diagnostics config.maxUploadBytes");
+            Check.Equal(80, cfg.GetProperty("backupKeep").GetInt32(), "diagnostics config.backupKeep");
+            Check.Equal("en", cfg.GetProperty("lang").GetString(), "diagnostics config.lang");
+            Check.Equal("/artwork-portal", cfg.GetProperty("basePath").GetString(), "diagnostics config.basePath");
+            var storage = dj.GetProperty("storage");
+            Check.Equal(f.Config.UserDataDir, storage.GetProperty("userDataDir").GetString(), "diagnostics storage.userDataDir");
+            Check.Equal(f.Config.ShowsDir, storage.GetProperty("showsDir").GetString(), "diagnostics storage.showsDir");
+            Check.Equal(f.Config.ThumbsDir, storage.GetProperty("thumbsDir").GetString(), "diagnostics storage.thumbsDir");
+            Check.Equal(f.Config.BackupDir, storage.GetProperty("backupDir").GetString(), "diagnostics storage.backupDir");
+            Check.Equal(f.Config.CacheDir, storage.GetProperty("cacheDir").GetString(), "diagnostics storage.cacheDir");
+            Check.Equal("/config/media/shows", storage.GetProperty("containerShows").GetString(), "diagnostics storage.containerShows");
+            Check.Equal(true, storage.GetProperty("showsDirExists").GetBoolean(), "diagnostics storage.showsDirExists");
+            Check.Equal(false, storage.GetProperty("npvrDatabasePresent").GetBoolean(), "diagnostics storage.npvrDatabasePresent");
+            var tmdb = dj.GetProperty("tmdb");
+            Check.Equal(true, tmdb.GetProperty("configured").GetBoolean(), "diagnostics tmdb.configured from file");
+            Check.Equal(false, tmdb.GetProperty("managedByEnvironment").GetBoolean(), "diagnostics tmdb.managedByEnvironment false");
+            Check.Equal(false, tmdb.GetProperty("webConfigurationEnabled").GetBoolean(), "diagnostics tmdb.webConfigurationEnabled false");
+            Check.Equal(false, tmdb.GetProperty("browserSetupAvailable").GetBoolean(), "diagnostics tmdb.browserSetupAvailable false");
+            var gridInfo = dj.GetProperty("grid");
+            Check.Equal(false, gridInfo.GetProperty("available").GetBoolean(), "diagnostics grid.available false");
+            Check.Equal(false, gridInfo.GetProperty("databasePresent").GetBoolean(), "diagnostics grid.databasePresent false");
+            Check.Equal(0, gridInfo.GetProperty("events").GetInt32(), "diagnostics grid.events");
+            Check.Equal(0, gridInfo.GetProperty("assets").GetInt32(), "diagnostics grid.assets");
+            Check.Equal(1, dj.GetProperty("stats").GetProperty("shows").GetInt32(), "diagnostics stats.shows");
+            Check.Equal(2, dj.GetProperty("stats").GetProperty("images").GetInt32(), "diagnostics stats.images");
+            Check.True(dj.GetProperty("scannedAt").GetInt64() > 0, "diagnostics scannedAt");
+            Check.Equal(0, dj.GetProperty("backups").GetProperty("count").GetInt32(), "diagnostics backups.count");
+            Check.Equal(0L, dj.GetProperty("backups").GetProperty("bytes").GetInt64(), "diagnostics backups.bytes");
+
+            // With environment secrets configured, only booleans are reported and no secret leaks.
+            Environment.SetEnvironmentVariable("PORTAL_TMDB_ADMIN_KEY", adminKey);
+            Environment.SetEnvironmentVariable("PORTAL_ALLOW_TMDB_WEB_CONFIG", "1");
+            Environment.SetEnvironmentVariable("TMDB_READ_ACCESS_TOKEN", envToken);
+            var diagEnv = await GetAsync(rt, "/artwork-portal/api/diagnostics", lang: "en");
+            var rawEnv = BodyText(diagEnv);
+            var ej = TestJson.Parse(rawEnv);
+            Check.Equal(true, ej.GetProperty("tmdb").GetProperty("configured").GetBoolean(), "diagnostics tmdb configured via env");
+            Check.Equal(true, ej.GetProperty("tmdb").GetProperty("managedByEnvironment").GetBoolean(), "diagnostics tmdb managedByEnvironment true");
+            Check.Equal(true, ej.GetProperty("tmdb").GetProperty("webConfigurationEnabled").GetBoolean(), "diagnostics tmdb webConfigurationEnabled true");
+            Check.Equal(false, ej.GetProperty("tmdb").GetProperty("browserSetupAvailable").GetBoolean(), "diagnostics tmdb browserSetupAvailable false with env token");
+            foreach (var secret in new[] { adminKey, envToken, fileToken, "placeholder-token" })
+                Check.False(rawEnv.Contains(secret, StringComparison.Ordinal), "diagnostics report never contains secrets");
+            foreach (var envName in new[] { "PORTAL_TMDB_ADMIN_KEY", "TMDB_READ_ACCESS_TOKEN" })
+                Check.False(rawEnv.Contains(envName, StringComparison.Ordinal), "diagnostics report never contains env names");
+
+            // Read-only runtime is allowed and reports the flag.
+            var ro = Build("diagnostics-ro", new Dictionary<string, string?>
+            {
+                ["MAX_UPLOAD_MB"] = "1",
+                ["PORTAL_READ_ONLY"] = "1",
+            });
+            var roResp = await GetAsync(ro.Runtime, "/artwork-portal/api/diagnostics", lang: "en");
+            Check.Equal(200, roResp.Response.StatusCode, "diagnostics allowed in read-only mode");
+            Check.Equal(true, BodyJson(roResp).GetProperty("config").GetProperty("readOnly").GetBoolean(), "diagnostics config.readOnly true");
+
+            // With a TV guide database, grid counts are reported.
+            var gf = Build("diagnostics-grid");
+            CreateGridDb(gf.Config, ("Bluey", "https://zpmc.tmsimg.com/assets/p1_e_v1_aa.jpg", "2026-01-01 10:00:00"));
+            var grt = new PortalRuntime(gf.Config);
+            var gj = BodyJson(await GetAsync(grt, "/artwork-portal/api/diagnostics", lang: "en"));
+            Check.Equal(true, gj.GetProperty("grid").GetProperty("available").GetBoolean(), "diagnostics grid available with database");
+            Check.Equal(true, gj.GetProperty("grid").GetProperty("databasePresent").GetBoolean(), "diagnostics grid databasePresent true");
+            Check.Equal(1, gj.GetProperty("grid").GetProperty("events").GetInt32(), "diagnostics grid events with database");
+            Check.Equal(1, gj.GetProperty("grid").GetProperty("assets").GetInt32(), "diagnostics grid assets with database");
+            Check.Equal(true, gj.GetProperty("storage").GetProperty("npvrDatabasePresent").GetBoolean(), "diagnostics storage npvrDatabasePresent true");
+        }
+        finally
+        {
+            foreach (var kv in saved) Environment.SetEnvironmentVariable(kv.Key, kv.Value);
+        }
+    }
+
+    private static async Task BackupsApi()
+    {
+        var f = Build("backups-api");
+        var rt = f.Runtime;
+        var baseQ = Uri.EscapeDataString(Show);
+
+        var anonList = await GetAsync(rt, "/artwork-portal/api/backups", authed: false, lang: "en");
+        CheckJsonError(anonList, 401, "Authentication required (NextPVR session)", "backups requires auth");
+        var anonRestore = await SendAsync(rt, Ctx("/artwork-portal/api/backups/restore", method: "POST", body: Encoding.UTF8.GetBytes("{}"),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(anonRestore, 401, "Authentication required (NextPVR session)", "restore requires auth");
+        var anonDelete = await SendAsync(rt, Ctx("/artwork-portal/api/backups/delete", method: "POST", body: Encoding.UTF8.GetBytes("{}"),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(anonDelete, 401, "Authentication required (NextPVR session)", "delete requires auth");
+
+        var empty = await GetAsync(rt, "/artwork-portal/api/backups", lang: "en");
+        Check.Equal(200, empty.Response.StatusCode, "backups empty 200");
+        Check.Equal("application/json; charset=utf-8", empty.Response.ContentType, "backups content-type");
+        Check.Equal("no-store", empty.Response.Headers.CacheControl.ToString(), "backups no-store");
+        var ej = BodyJson(empty);
+        Check.Equal(0, ej.GetProperty("count").GetInt32(), "backups empty count");
+        Check.Equal(0L, ej.GetProperty("bytes").GetInt64(), "backups empty bytes");
+        Check.Equal(0, ej.GetProperty("backups").GetArrayLength(), "backups empty list");
+
+        // Upload a missing banner: creates a backup with the old catalog and the added banner.
+        var initialCatalog = File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml"));
+        var added = await PostBytesAsync(rt, $"/artwork-portal/api/art?base={baseQ}&kind=banner", TestImages.Png(60, 40));
+        Check.Equal(200, added.Response.StatusCode, "upload for backup status");
+        var backupName = BodyJson(added).GetProperty("backup").GetString()!;
+        var catalogAfterBanner = File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml"));
+        Check.True(catalogAfterBanner != initialCatalog, "banner upload changed catalog");
+
+        var list = await GetAsync(rt, "/artwork-portal/api/backups", lang: "en");
+        var lj = BodyJson(list);
+        Check.Equal(1, lj.GetProperty("count").GetInt32(), "backups count after upload");
+        Check.True(lj.GetProperty("bytes").GetInt64() > 0, "backups bytes after upload");
+        var entry = lj.GetProperty("backups")[0];
+        Check.Equal(backupName, entry.GetProperty("name").GetString(), "backups entry name");
+        Check.Equal("upload", entry.GetProperty("action").GetString(), "backups entry action");
+        Check.Equal(Show, entry.GetProperty("base").GetString(), "backups entry base");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", entry.GetProperty("files").EnumerateArray().Select(e => e.GetString())), "backups entry files");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", entry.GetProperty("addedFiles").EnumerateArray().Select(e => e.GetString())), "backups entry addedFiles");
+        Check.False(string.IsNullOrEmpty(entry.GetProperty("time").GetString()), "backups entry time");
+
+        // Restore requires CSRF.
+        var noCsrf = await SendAsync(rt, Ctx("/artwork-portal/api/backups/restore", method: "POST", session: AuthedSession(),
+            body: Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { name = backupName })),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(noCsrf, 403, "Request refused (missing protection header)", "restore requires CSRF");
+
+        // Validation through the API.
+        var badName = await PostJsonAsync(rt, "/artwork-portal/api/backups/restore", JsonSerializer.Serialize(new { name = "../x" }), lang: "en");
+        CheckJsonError(badName, 400, "Invalid backup name", "restore invalid name via API");
+        var noName = await PostJsonAsync(rt, "/artwork-portal/api/backups/restore", "{}", lang: "en");
+        CheckJsonError(noName, 400, "Invalid backup name", "restore missing name via API");
+        var notFound = await PostJsonAsync(rt, "/artwork-portal/api/backups/restore", JsonSerializer.Serialize(new { name = "20990101-000000-upload-Show_10001-aa" }), lang: "en");
+        CheckJsonError(notFound, 404, "Backup not found", "restore unknown via API");
+
+        var restored = await PostJsonAsync(rt, "/artwork-portal/api/backups/restore", JsonSerializer.Serialize(new { name = backupName }), lang: "en");
+        Check.Equal(200, restored.Response.StatusCode, "restore status");
+        Check.Equal("application/json; charset=utf-8", restored.Response.ContentType, "restore content-type");
+        Check.Equal("no-store", restored.Response.Headers.CacheControl.ToString(), "restore no-store");
+        var rj = BodyJson(restored);
+        Check.Equal(true, rj.GetProperty("ok").GetBoolean(), "restore ok");
+        Check.Equal("backup.restored", rj.GetProperty("messageKey").GetString(), "restore messageKey");
+        Check.Equal("Backup restored (pre-restore backup created)", rj.GetProperty("message").GetString(), "restore message");
+        Check.Equal(Show, rj.GetProperty("base").GetString(), "restore base");
+        Check.Equal(Show + "-catalog.xml", string.Join(",", rj.GetProperty("restored").EnumerateArray().Select(e => e.GetString())), "restore restored list");
+        Check.Equal(Show + ".banner.jpg", string.Join(",", rj.GetProperty("removed").EnumerateArray().Select(e => e.GetString())), "restore removed list");
+        Check.False(string.IsNullOrEmpty(rj.GetProperty("backup").GetString()), "restore pre-backup name");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")), "restore removed banner");
+        Check.Equal(initialCatalog, File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")), "restore reverted catalog");
+
+        // Listing after restore shows both the original and the pre-restore backup.
+        var after = BodyJson(await GetAsync(rt, "/artwork-portal/api/backups", lang: "en"));
+        Check.Equal(2, after.GetProperty("count").GetInt32(), "backups count after restore");
+        var afterItems = after.GetProperty("backups").EnumerateArray().ToList();
+        Check.True(afterItems.Any(x => x.GetProperty("name").GetString() == backupName), "original backup still listed");
+        var preEntry = afterItems.Single(x => x.GetProperty("action").GetString() == "pre-restore");
+        Check.Equal(Show + "-catalog.xml," + Show + ".banner.jpg", string.Join(",", preEntry.GetProperty("files").EnumerateArray().Select(e => e.GetString())), "pre-restore entry saved current files");
+        Check.Equal(0, preEntry.GetProperty("addedFiles").GetArrayLength(), "pre-restore entry creates nothing");
+
+        var status = BodyJson(await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en"));
+        Check.Equal(2, status.GetProperty("backups").GetProperty("count").GetInt32(), "status backup count after restore");
+
+        // Delete requires CSRF.
+        var noCsrfDelete = await SendAsync(rt, Ctx("/artwork-portal/api/backups/delete", method: "POST", session: AuthedSession(),
+            body: Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { name = backupName })),
+            setup: c => c.Request.Headers["X-Portal-Lang"] = "en"));
+        CheckJsonError(noCsrfDelete, 403, "Request refused (missing protection header)", "delete requires CSRF");
+
+        // Validation through the API.
+        var badDeleteName = await PostJsonAsync(rt, "/artwork-portal/api/backups/delete", JsonSerializer.Serialize(new { name = "../x" }), lang: "en");
+        CheckJsonError(badDeleteName, 400, "Invalid backup name", "delete invalid name via API");
+        var noDeleteName = await PostJsonAsync(rt, "/artwork-portal/api/backups/delete", "{}", lang: "en");
+        CheckJsonError(noDeleteName, 400, "Invalid backup name", "delete missing name via API");
+        var missingDelete = await PostJsonAsync(rt, "/artwork-portal/api/backups/delete", JsonSerializer.Serialize(new { name = "20990101-000000-upload-Show_10001-aa" }), lang: "en");
+        CheckJsonError(missingDelete, 404, "Backup not found", "delete unknown via API");
+
+        // Delete the original upload backup: the directory is removed, shows are untouched.
+        var expectedDeletedBytes = Directory.GetFiles(Path.Combine(f.Config.BackupDir, backupName)).Sum(p => new FileInfo(p).Length);
+        var deleted = await PostJsonAsync(rt, "/artwork-portal/api/backups/delete", JsonSerializer.Serialize(new { name = backupName }), lang: "en");
+        Check.Equal(200, deleted.Response.StatusCode, "delete status");
+        Check.Equal("application/json; charset=utf-8", deleted.Response.ContentType, "delete content-type");
+        Check.Equal("no-store", deleted.Response.Headers.CacheControl.ToString(), "delete no-store");
+        var delj = BodyJson(deleted);
+        Check.Equal(true, delj.GetProperty("ok").GetBoolean(), "delete ok");
+        Check.Equal("backup.deleted", delj.GetProperty("messageKey").GetString(), "delete messageKey");
+        Check.Equal("Backup permanently deleted", delj.GetProperty("message").GetString(), "delete message");
+        Check.Equal(backupName, delj.GetProperty("name").GetString(), "delete name");
+        Check.Equal(Show, delj.GetProperty("base").GetString(), "delete base");
+        Check.Equal(expectedDeletedBytes, delj.GetProperty("bytes").GetInt64(), "delete bytes");
+        Check.False(Directory.Exists(Path.Combine(f.Config.BackupDir, backupName)), "delete removed backup dir");
+        Check.Equal(initialCatalog, File.ReadAllText(Path.Combine(f.Config.ShowsDir, Show + "-catalog.xml")), "delete did not modify catalog");
+        Check.False(File.Exists(Path.Combine(f.Config.ShowsDir, Show + ".banner.jpg")), "delete did not recreate banner");
+
+        var afterDelete = BodyJson(await GetAsync(rt, "/artwork-portal/api/backups", lang: "en"));
+        Check.Equal(1, afterDelete.GetProperty("count").GetInt32(), "backups count after delete");
+        var remainingEntry = afterDelete.GetProperty("backups").EnumerateArray().Single();
+        Check.Equal(preEntry.GetProperty("name").GetString(), remainingEntry.GetProperty("name").GetString(), "pre-restore backup remains after delete");
+        var statusAfterDelete = BodyJson(await GetAsync(rt, "/artwork-portal/api/status?refresh=1", lang: "en"));
+        Check.Equal(1, statusAfterDelete.GetProperty("backups").GetProperty("count").GetInt32(), "status backup count after delete");
+
+        // Invalid manifest is reported as a 400 (restore and delete) and the folder is kept on delete.
+        var invalidName = "20200101-000000-upload-Show_10001-zz";
+        var invalidDir = Path.Combine(f.Config.BackupDir, invalidName);
+        Directory.CreateDirectory(invalidDir);
+        File.WriteAllText(Path.Combine(invalidDir, "manifest.json"), "{}");
+        var invalidManifest = await PostJsonAsync(rt, "/artwork-portal/api/backups/restore", JsonSerializer.Serialize(new { name = invalidName }), lang: "en");
+        CheckJsonError(invalidManifest, 400, "Backup manifest is invalid or incomplete", "restore invalid manifest via API");
+        var invalidDelete = await PostJsonAsync(rt, "/artwork-portal/api/backups/delete", JsonSerializer.Serialize(new { name = invalidName }), lang: "en");
+        CheckJsonError(invalidDelete, 400, "Backup manifest is invalid or incomplete", "delete invalid manifest via API");
+        Check.True(Directory.Exists(invalidDir), "invalid manifest folder kept after refused delete");
+        Directory.Delete(invalidDir, true);
+
+        // Deleting the last backup works in French and empties the listing.
+        var preName = preEntry.GetProperty("name").GetString()!;
+        var frDeleted = await PostBytesAsync(rt, "/artwork-portal/api/backups/delete",
+            Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new { name = preName })), lang: "fr");
+        Check.Equal(200, frDeleted.Response.StatusCode, "fr delete status");
+        Check.Equal("Sauvegarde supprimée définitivement", BodyJson(frDeleted).GetProperty("message").GetString(), "fr delete message");
+        Check.Equal(0, BodyJson(await GetAsync(rt, "/artwork-portal/api/backups", lang: "en")).GetProperty("count").GetInt32(), "no backups after deleting the last one");
+    }
+
+    private static async Task GridApi()
+    {
+        var f = Build("grid-api");
+        var rt = f.Runtime;
+        const string asset = "https://zpmc.tmsimg.com/assets/p1_e_v1_aa.jpg";
+
+        var anonSug = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=Bluey", authed: false, lang: "en");
+        CheckJsonError(anonSug, 401, "Authentication required (NextPVR session)", "grid suggestions requires auth");
+        var anonPreview = await GetAsync(rt, "/artwork-portal/api/grid/preview?url=" + Uri.EscapeDataString(asset), authed: false, lang: "en");
+        CheckJsonError(anonPreview, 401, "Authentication required (NextPVR session)", "grid preview requires auth");
+
+        // Missing database: available false with 200 and a localized reason.
+        var missing = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=Bluey", lang: "en");
+        Check.Equal(200, missing.Response.StatusCode, "grid missing db status");
+        Check.Equal("application/json; charset=utf-8", missing.Response.ContentType, "grid missing content-type");
+        Check.Equal("no-store", missing.Response.Headers.CacheControl.ToString(), "grid suggestions no-store");
+        var mj = BodyJson(missing);
+        Check.Equal(false, mj.GetProperty("available").GetBoolean(), "grid missing available false");
+        Check.Equal("grid.unavailable", mj.GetProperty("messageKey").GetString(), "grid missing messageKey");
+        Check.Equal("TV guide unavailable (npvr.db3 missing or unreadable)", mj.GetProperty("message").GetString(), "grid missing message");
+        Check.Equal(0, mj.GetProperty("suggestions").GetArrayLength(), "grid missing no suggestions");
+
+        // Blank, missing or oversized query is rejected.
+        var blank = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=", lang: "en");
+        CheckJsonError(blank, 400, "Invalid title for TV guide search", "grid blank title");
+        var missingQ = await GetAsync(rt, "/artwork-portal/api/grid/suggestions", lang: "en");
+        CheckJsonError(missingQ, 400, "Invalid title for TV guide search", "grid missing q");
+        var longQ = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=" + new string('a', 161), lang: "en");
+        CheckJsonError(longQ, 400, "Invalid title for TV guide search", "grid long title");
+        var blankFr = await GetAsync(rt, "/artwork-portal/api/grid/suggestions?q=", lang: "fr");
+        CheckJsonError(blankFr, 400, "Titre invalide pour la recherche dans la grille TV", "grid blank title fr");
+
+        // Preview validates the URL before any remote call.
+        var badPreview = await GetAsync(rt, "/artwork-portal/api/grid/preview?url=" + Uri.EscapeDataString("https://evil.test/assets/x.jpg"), lang: "en");
+        CheckJsonError(badPreview, 400, "Invalid TV guide image URL", "grid preview invalid host");
+        var noUrl = await GetAsync(rt, "/artwork-portal/api/grid/preview", lang: "en");
+        CheckJsonError(noUrl, 400, "Invalid TV guide image URL", "grid preview missing url");
+        var httpUrl = await GetAsync(rt, "/artwork-portal/api/grid/preview?url=" + Uri.EscapeDataString("http://zpmc.tmsimg.com/assets/p1_e_v1_aa.jpg"), lang: "en");
+        CheckJsonError(httpUrl, 400, "Invalid TV guide image URL", "grid preview http rejected");
+
+        // With a database, suggestions are returned most frequent first, with a relative preview URL.
+        var dbFixture = Build("grid-api-db");
+        CreateGridDb(dbFixture.Config,
+            ("Bluey_12345", asset, "2026-01-01 10:00:00"),
+            ("Bluey S01E02", asset, "2026-01-02 10:00:00"),
+            ("Bluey", "https://zpmc.tmsimg.com/assets/p2_e_v2_aa.jpg", "2026-01-03 10:00:00"));
+        var dbRt = new PortalRuntime(dbFixture.Config);
+        var ok = await GetAsync(dbRt, "/artwork-portal/api/grid/suggestions?q=Bluey", lang: "en");
+        Check.Equal(200, ok.Response.StatusCode, "grid suggestions status");
+        Check.Equal("application/json; charset=utf-8", ok.Response.ContentType, "grid suggestions content-type");
+        var sj = BodyJson(ok);
+        Check.Equal(true, sj.GetProperty("available").GetBoolean(), "grid suggestions available");
+        var sugg = sj.GetProperty("suggestions");
+        Check.Equal(2, sugg.GetArrayLength(), "grid suggestions count");
+        Check.Equal(asset, sugg[0].GetProperty("url").GetString(), "grid most frequent first");
+        Check.Equal(2, sugg[0].GetProperty("count").GetInt32(), "grid first count");
+        Check.Equal("2026-01-02 10:00:00", sugg[0].GetProperty("lastSeen").GetString(), "grid first lastSeen");
+        Check.Equal("api/grid/preview?url=" + Uri.EscapeDataString(asset), sugg[0].GetProperty("preview").GetString(), "grid preview URL is relative");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p2_e_v2_aa.jpg", sugg[1].GetProperty("url").GetString(), "grid second suggestion");
     }
 
     private static async Task Language()

@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
-  <link rel="icon" href="./favicon.svg?v=2.4.1" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.4.1">
+  <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
+  <link rel="stylesheet" href="./style.css?v=2.5.0">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -19,7 +19,7 @@
       <h1 id="sessionTitle">Artwork Portal</h1>
       <p class="login-sub" data-i18n="login.subtitle">Gestion des artworks NextPVR</p>
       <p id="sessionMessage" class="session-note" role="alert" data-i18n="session.required">Session NextPVR requise.</p>
-      <a class="btn btn-primary btn-block" href="./index.html?v=2.4.1" data-i18n="session.reconnect">Se connecter à NextPVR</a>
+      <a class="btn btn-primary btn-block" href="./index.html?v=2.5.0" data-i18n="session.reconnect">Se connecter à NextPVR</a>
       <p class="login-foot" data-i18n="session.foot">Vous serez redirigé vers la page de connexion de NextPVR, puis ramené au portail.</p>
     </div>
   </section>
@@ -28,7 +28,7 @@
   <div id="mainView" class="hidden">
     <header class="topbar">
       <div class="topbar-inner">
-        <a class="brand" href="./index.html?v=2.4.1" aria-label="Artwork Portal">
+        <a class="brand" href="./index.html?v=2.5.0" aria-label="Artwork Portal">
           <span class="brand-logo" aria-hidden="true">
             <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M3 14l5-5 4 4 3-3 6 6"/><circle cx="8.5" cy="8.5" r="1.4"/><path d="M8 21h8"/></svg>
           </span>
@@ -36,6 +36,7 @@
         </a>
         <nav class="topbar-actions" aria-label="Actions principales" data-i18n-aria-label="app.navAria">
           <a id="btnOpenNPVR" class="btn btn-ghost" href="#" hidden><span data-i18n="app.openNextpvr">Ouvrir NextPVR</span> <span aria-hidden="true">↗</span></a>
+          <span id="readOnlyBadge" class="badge-readonly" hidden data-i18n="readOnly.badge" data-i18n-title="readOnly.badgeTitle" title="Mode lecture seule (PORTAL_READ_ONLY) : les modifications sont désactivées">Lecture seule</span>
           <button class="lang-toggle" type="button" data-lang-toggle>EN</button>
           <button id="btnLogout" class="btn btn-ghost" type="button" title="Se déconnecter" data-i18n-title="app.logoutTitle" data-i18n="app.logout">Déconnexion</button>
         </nav>
@@ -43,6 +44,10 @@
     </header>
 
     <main class="page">
+      <div id="readOnlyNotice" class="readonly-notice" role="status" hidden>
+        <strong data-i18n="readOnly.badge">Lecture seule</strong>
+        <span data-i18n="readOnly.notice">Mode lecture seule activé : consultation possible, modifications désactivées (PORTAL_READ_ONLY).</span>
+      </div>
       <section class="hero">
         <div class="hero-copy">
           <h1 data-i18n="app.heroTitle">Artworks NextPVR</h1>
@@ -51,6 +56,8 @@
         <div class="hero-actions">
           <button id="btnRefresh" class="btn btn-ghost" type="button" data-i18n="app.refresh">Rafraîchir</button>
           <button id="btnClearCache" class="btn btn-ghost" type="button" data-i18n="app.clearCache">Vider le cache thumbs</button>
+          <button id="btnBackups" class="btn btn-ghost" type="button" data-i18n="backups.open">Sauvegardes</button>
+          <button id="btnDiagnostics" class="btn btn-ghost" type="button" data-i18n="diagnostics.open">Diagnostic</button>
         </div>
       </section>
 
@@ -113,9 +120,40 @@
     </form>
   </dialog>
 
-  <script src="./i18n.js" defer></script>
-  <script src="./common.js" defer></script>
-  <script src="./detail.js" defer></script>
-  <script src="./app.js?v=2.4.1" defer></script>
+  <!-- Sauvegardes -->
+  <dialog id="backupsDialog" class="dialog dialog-wide" aria-labelledby="backupsTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h3 id="backupsTitle" data-i18n="backups.title">Sauvegardes et restauration</h3>
+        <button type="button" id="closeBackups" class="icon-btn" aria-label="Fermer" data-i18n-aria-label="common.close">✕</button>
+      </div>
+      <p class="hint" data-i18n="backups.hint">Chaque modification crée une sauvegarde dans artwork-portal-backups. Restaurer remplace les fichiers concernés et crée une sauvegarde préalable pour pouvoir annuler.</p>
+      <div id="backupsList" class="backups-list" role="list"></div>
+      <div class="dialog-actions">
+        <button type="button" id="backupsClose" class="btn btn-ghost" data-i18n="common.close">Fermer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Diagnostic -->
+  <dialog id="diagnosticsDialog" class="dialog dialog-wide" aria-labelledby="diagnosticsTitle">
+    <div class="dialog-inner">
+      <div class="dialog-head">
+        <h3 id="diagnosticsTitle" data-i18n="diagnostics.title">Diagnostic du portail</h3>
+        <button type="button" id="closeDiagnostics" class="icon-btn" aria-label="Fermer" data-i18n-aria-label="common.close">✕</button>
+      </div>
+      <p class="hint" data-i18n="diagnostics.hint">Rapport expurgé (aucun jeton ni mot de passe). Copiez-le pour le partager.</p>
+      <pre id="diagnosticsJson" class="diagnostics-json"></pre>
+      <div class="dialog-actions">
+        <button type="button" id="diagnosticsCopy" class="btn btn-primary" data-i18n="diagnostics.copy">Copier le rapport</button>
+        <button type="button" id="diagnosticsClose" class="btn btn-ghost" data-i18n="common.close">Fermer</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="./i18n.js?v=2.5.0" defer></script>
+  <script src="./common.js?v=2.5.0" defer></script>
+  <script src="./detail.js?v=2.5.0" defer></script>
+  <script src="./app.js?v=2.5.0" defer></script>
 </body>
 </html>

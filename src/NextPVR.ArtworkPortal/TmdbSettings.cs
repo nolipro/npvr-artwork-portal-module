@@ -61,6 +61,14 @@ internal static class TmdbSettings
         await JsonSerializer.SerializeAsync(ctx.Response.Body, data, cancellationToken: ctx.RequestAborted);
     }
 
+    internal static Dictionary<string, object?> DiagnosticsState(string userDataDir) => new(StringComparer.Ordinal)
+    {
+        ["configured"] = ReadToken(userDataDir).Length > 0,
+        ["managedByEnvironment"] = EnvToken.Length > 0,
+        ["webConfigurationEnabled"] = LegacyWebConfigEnabled,
+        ["browserSetupAvailable"] = EnvToken.Length == 0 && BrowserSetupAllowed && TryReadNextPvrAdmin(userDataDir, out _),
+    };
+
     internal static Task HandleGetAsync(HttpContext ctx, string userDataDir) => Json(ctx, 200, new
     {
         configured = ReadToken(userDataDir).Length > 0,

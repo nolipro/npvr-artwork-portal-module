@@ -78,7 +78,7 @@
     lang: () => I18n.lang(),
     t,
     state: {
-      authed: false, status: null, stats: null,
+      authed: false, readOnly: false, status: null, stats: null,
       q: '', filter: 'all', sort: 'title', page: 1, pages: 1, total: 0, items: [],
       onUnauthorized: null, onShowChanged: null,
     },

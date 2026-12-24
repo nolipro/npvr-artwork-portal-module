@@ -17,6 +17,7 @@
     <ProjectReference Include="..\..\tools\PortalInstaller\PortalInstaller.csproj" />
     <!-- Full runtime/native assets for the test host (the module itself excludes them). -->
     <PackageReference Include="SkiaSharp" Version="4.153.1" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12" />
   </ItemGroup>
 
 </Project>

@@ -5,9 +5,9 @@ namespace NextPVR.ArtworkPortal;
 
 public static class PortalInfo
 {
-    public const string Version = "2.4.1";
+    public const string Version = "2.5.0";
     public const string ModuleAssemblyName = "NextPVR.ArtworkPortal";
-    public const string ModuleDependencyVersion = "2.4.1";
+    public const string ModuleDependencyVersion = "2.5.0";
     public const string BasePath = "/artwork-portal";
 }
 
@@ -25,6 +25,7 @@ public sealed class PortalConfig
     public long MaxUploadBytes { get; }
     public int BackupKeep { get; }
     public bool ThemeEnabled { get; }
+    public bool ReadOnly { get; }
     public int TinyBytesLimit => TinyBytes;
 
     private PortalConfig(
@@ -37,7 +38,8 @@ public sealed class PortalConfig
         string nextPvrUrl,
         long maxUploadBytes,
         int backupKeep,
-        bool themeEnabled)
+        bool themeEnabled,
+        bool readOnly)
     {
         UserDataDir = userDataDir;
         ShowsDir = showsDir;
@@ -49,6 +51,7 @@ public sealed class PortalConfig
         MaxUploadBytes = maxUploadBytes;
         BackupKeep = backupKeep;
         ThemeEnabled = themeEnabled;
+        ReadOnly = readOnly;
     }
 
     public static PortalConfig Resolve(Func<string, string?>? env = null, bool allowReflection = true)
@@ -86,10 +89,21 @@ public sealed class PortalConfig
         keep = Math.Max(5, keep);
 
         var themeEnabled = !IsThemeDisabled(env("NPVR_THEME"));
+        var readOnly = IsTruthy(env("PORTAL_READ_ONLY"));
 
         return new PortalConfig(
             userDataDir, showsDir, thumbsDir, backupDir, cacheDir,
-            containerShows, nextPvrUrl, maxUploadBytes, keep, themeEnabled);
+            containerShows, nextPvrUrl, maxUploadBytes, keep, themeEnabled, readOnly);
+    }
+
+    private static bool IsTruthy(string? value)
+    {
+        var v = value?.Trim();
+        if (string.IsNullOrEmpty(v)) return false;
+        return v.Equals("1", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("true", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("yes", StringComparison.OrdinalIgnoreCase)
+            || v.Equals("on", StringComparison.OrdinalIgnoreCase);
     }
 
     private static bool IsThemeDisabled(string? value)
@@ -115,6 +129,7 @@ public sealed class PortalConfig
         PortalLog.Info(PortalLog.LogT("log.nextpvrUrl", PortalI18n.Vars(("url", NextPvrUrl))));
         var enabled = effectiveTheme ?? ThemeEnabled;
         PortalLog.Info(PortalLog.LogT(enabled ? "log.themeEnabled" : "log.themeDisabled"));
+        PortalLog.Info(PortalLog.LogT(ReadOnly ? "log.readOnlyEnabled" : "log.readOnlyDisabled"));
     }
 
     private static string ResolveUserDataDirectory(Func<string, string?> env, bool allowReflection)

@@ -6,6 +6,7 @@ public static class ConfigAndCatalogTests
     {
         tests.Add(("config.resolution", ConfigResolution));
         tests.Add(("config.overrides-and-fallbacks", ConfigOverrides));
+        tests.Add(("config.read-only", ConfigReadOnly));
         tests.Add(("theme.preference", ThemePreferenceTests));
         tests.Add(("catalog.parse", CatalogParse));
         tests.Add(("catalog.set-remove-escape", CatalogMutations));
@@ -81,6 +82,32 @@ public static class ConfigAndCatalogTests
             var ct = PortalConfig.Resolve(k => env2.TryGetValue(k, out var v) ? v : null, allowReflection: false);
             Check.False(ct.ThemeEnabled, $"NPVR_THEME={disabledValue} disables theme");
         }
+        return Task.CompletedTask;
+    }
+
+    private static Task ConfigReadOnly()
+    {
+        var env = new Dictionary<string, string?>(StringComparer.Ordinal)
+        {
+            ["NEXTPVR_DATADIR_USERDATA"] = Path.Combine(TestEnv.Root, "ro-data"),
+        };
+        var def = PortalConfig.Resolve(k => env.TryGetValue(k, out var v) ? v : null, allowReflection: false);
+        Check.False(def.ReadOnly, "read-only disabled by default");
+
+        foreach (var truthy in new[] { "1", "true", "TRUE", "True", "yes", "YES", "on", "ON", " 1 ", " true " })
+        {
+            env["PORTAL_READ_ONLY"] = truthy;
+            var c = PortalConfig.Resolve(k => env.TryGetValue(k, out var v) ? v : null, allowReflection: false);
+            Check.True(c.ReadOnly, $"PORTAL_READ_ONLY={truthy} enables read-only");
+        }
+        foreach (var falsy in new[] { "0", "false", "FALSE", "no", "off", "2", "enabled", "", "   " })
+        {
+            env["PORTAL_READ_ONLY"] = falsy;
+            var c = PortalConfig.Resolve(k => env.TryGetValue(k, out var v) ? v : null, allowReflection: false);
+            Check.False(c.ReadOnly, $"PORTAL_READ_ONLY={falsy} does not enable read-only");
+        }
+        env.Remove("PORTAL_READ_ONLY");
+        Check.False(PortalConfig.Resolve(k => env.TryGetValue(k, out var v) ? v : null, allowReflection: false).ReadOnly, "unset keeps writes enabled");
         return Task.CompletedTask;
     }
 

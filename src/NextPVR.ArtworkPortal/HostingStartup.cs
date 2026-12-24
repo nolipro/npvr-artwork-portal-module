@@ -76,6 +76,7 @@ public sealed class PortalRuntime
     public ThemePreference ThemePreference { get; }
     public LibraryService Library { get; }
     public MutationsService Mutations { get; }
+    public GridSuggestionsService Grid { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -94,6 +95,7 @@ public sealed class PortalRuntime
         ThemePreference = new ThemePreference(config.UserDataDir);
         Library = new LibraryService(config);
         Mutations = new MutationsService(config, Library);
+        Grid = new GridSuggestionsService(config);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -264,6 +266,7 @@ public static class PortalMiddleware
             {
                 ["authed"] = IsAuthed(ctx),
                 ["configured"] = true,
+                ["readOnly"] = runtime.Config.ReadOnly,
             }).ConfigureAwait(false);
             return;
         }
@@ -289,6 +292,18 @@ public static class PortalMiddleware
                 case "online/images":
                 case "online/preview":
                     await ArtworkSearchService.HandleAsync(ctx, endpoint, query).ConfigureAwait(false);
+                    return;
+                case "grid/suggestions":
+                    await runtime.Grid.HandleSuggestionsAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "grid/preview":
+                    await runtime.Grid.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "backups":
+                    await WriteJsonAsync(ctx, 200, await runtime.Mutations.ListBackupsAsync().ConfigureAwait(false)).ConfigureAwait(false);
+                    return;
+                case "diagnostics":
+                    await WriteJsonAsync(ctx, 200, await DiagnosticsService.BuildAsync(runtime, ctx.RequestAborted).ConfigureAwait(false)).ConfigureAwait(false);
                     return;
                 case "status":
                     await WriteJsonAsync(ctx, 200, await HandleStatusAsync(runtime, query).ConfigureAwait(false)).ConfigureAwait(false);
@@ -318,6 +333,8 @@ public static class PortalMiddleware
         if (method == "POST")
         {
             CheckCsrf(ctx);
+            if (runtime.Config.ReadOnly)
+                throw new HttpError(403, PortalI18n.T("http.readOnly"));
             switch (endpoint)
             {
                 case "tmdb/config":
@@ -383,6 +400,24 @@ public static class PortalMiddleware
                     await WriteJsonAsync(ctx, 200, result).ConfigureAwait(false);
                     return;
                 }
+                case "backups/restore":
+                {
+                    var body = await ReadJsonObjectAsync(ctx).ConfigureAwait(false);
+                    var name = body.TryGetValue("name", out var n) && n != null ? n.Trim() : "";
+                    var result = await runtime.Mutations.HandleRestoreBackupAsync(name).ConfigureAwait(false);
+                    PortalLog.Info($"[restore] {name} → {LogMessage(result)}");
+                    await WriteJsonAsync(ctx, 200, result).ConfigureAwait(false);
+                    return;
+                }
+                case "backups/delete":
+                {
+                    var body = await ReadJsonObjectAsync(ctx).ConfigureAwait(false);
+                    var name = body.TryGetValue("name", out var n) && n != null ? n.Trim() : "";
+                    var result = await runtime.Mutations.HandleDeleteBackupAsync(name).ConfigureAwait(false);
+                    PortalLog.Info($"[delete-backup] {name} → {LogMessage(result)}");
+                    await WriteJsonAsync(ctx, 200, result).ConfigureAwait(false);
+                    return;
+                }
                 case "theme":
                 {
                     var body = await ReadJsonObjectAsync(ctx).ConfigureAwait(false);
@@ -430,6 +465,7 @@ public static class PortalMiddleware
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["version"] = PortalInfo.Version,
+            ["readOnly"] = runtime.Config.ReadOnly,
             ["nextpvrUrl"] = runtime.Config.NextPvrUrl,
             ["showsDir"] = runtime.Config.ShowsDir,
             ["thumbsDir"] = runtime.Config.ThumbsDir,

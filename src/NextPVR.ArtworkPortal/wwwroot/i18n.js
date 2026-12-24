@@ -221,6 +221,51 @@
       'detail.catalogDeleteConfirm': 'Supprimer le catalog.xml de « {title} » ?\n\nUne sauvegarde sera créée. NextPVR le régénérera au prochain accès (les artworks locaux restent en place).',
       'detail.catalogCreateConfirm': 'Créer un catalog.xml minimal pour « {title} » ?\n\nIl référencera uniquement les artworks présents dans media/shows (Version 1.2, sans description).',
       'detail.catalogUpdated': 'Catalog mis à jour',
+
+      // Lecture seule
+      'readOnly.badge': 'Lecture seule',
+      'readOnly.badgeTitle': 'Mode lecture seule (PORTAL_READ_ONLY) : les modifications sont désactivées',
+      'readOnly.notice': 'Mode lecture seule activé : consultation possible, modifications désactivées (PORTAL_READ_ONLY).',
+      'readOnly.blocked': 'Mode lecture seule : modification désactivée.',
+
+      // Grille TV (source d’artwork)
+      'detail.sourceGrid': 'Grille TV',
+      'detail.gridUnavailable': 'Grille TV indisponible (npvr.db3 absent ou illisible).',
+      'detail.gridNoResults': 'Aucune image trouvée dans la grille TV',
+      'detail.gridCount': '{count} diffusion{s} · dernière le {last}',
+
+      // Sauvegardes et restauration
+      'backups.open': 'Sauvegardes',
+      'backups.title': 'Sauvegardes et restauration',
+      'backups.hint': 'Chaque modification crée une sauvegarde dans artwork-portal-backups. Restaurer remplace les fichiers concernés et crée une sauvegarde préalable pour pouvoir annuler. Supprimer efface définitivement une sauvegarde.',
+      'backups.empty': 'Aucune sauvegarde trouvée.',
+      'backups.loading': 'Chargement des sauvegardes…',
+      'backups.loadFailed': 'Impossible de charger les sauvegardes',
+      'backups.restore': 'Restaurer',
+      'backups.confirm': 'Restaurer la sauvegarde « {name} » ?\n\nLes fichiers actuels seront d’abord sauvegardés, puis remplacés par ceux de cette sauvegarde. Les fichiers ajoutés par l’opération d’origine seront supprimés.',
+      'backups.restored': 'Sauvegarde restaurée',
+      'backups.delete': 'Supprimer',
+      'backups.deleteConfirm': 'Supprimer définitivement la sauvegarde « {name} » ?\n\nCette action est irréversible : le dossier de sauvegarde et tous ses fichiers seront effacés. Les artworks actuels ne sont pas modifiés.',
+      'backups.deleted': 'Sauvegarde supprimée définitivement',
+      'backups.files': 'fichiers',
+      'backups.noFiles': 'manifeste seul',
+      'backups.actions.upload': 'Envoi',
+      'backups.actions.import-url': 'Import URL',
+      'backups.actions.delete-art': 'Suppression artwork',
+      'backups.actions.delete-catalog': 'Suppression catalog',
+      'backups.actions.fix-catalog': 'Réparation catalog',
+      'backups.actions.create-catalog': 'Création catalog',
+      'backups.actions.pre-restore': 'Avant restauration',
+
+      // Diagnostic
+      'diagnostics.open': 'Diagnostic',
+      'diagnostics.title': 'Diagnostic du portail',
+      'diagnostics.hint': 'Rapport expurgé (aucun jeton ni mot de passe). Copiez-le pour le partager.',
+      'diagnostics.loading': 'Chargement du diagnostic…',
+      'diagnostics.loadFailed': 'Impossible de charger le diagnostic',
+      'diagnostics.copy': 'Copier le rapport',
+      'diagnostics.copied': 'Rapport copié',
+      'diagnostics.copyFail': 'Copie impossible : sélectionnez le texte.',
     },
 
     en: {
@@ -440,6 +485,51 @@
       'detail.catalogDeleteConfirm': 'Delete catalog.xml for “{title}”?\n\nA backup will be created. NextPVR will regenerate it on next access (local artwork files remain in place).',
       'detail.catalogCreateConfirm': 'Create a minimal catalog.xml for “{title}”?\n\nIt will only reference artwork files present in media/shows (Version 1.2, no description).',
       'detail.catalogUpdated': 'Catalog updated',
+
+      // Read-only mode
+      'readOnly.badge': 'Read-only',
+      'readOnly.badgeTitle': 'Read-only mode (PORTAL_READ_ONLY): changes are disabled',
+      'readOnly.notice': 'Read-only mode enabled: browsing is available, changes are disabled (PORTAL_READ_ONLY).',
+      'readOnly.blocked': 'Read-only mode: changes are disabled.',
+
+      // TV guide artwork source
+      'detail.sourceGrid': 'TV guide',
+      'detail.gridUnavailable': 'TV guide unavailable (npvr.db3 missing or unreadable).',
+      'detail.gridNoResults': 'No image found in the TV guide',
+      'detail.gridCount': '{count} airing{s} · last {last}',
+
+      // Backups and restore
+      'backups.open': 'Backups',
+      'backups.title': 'Backups and restore',
+      'backups.hint': 'Every change creates a backup in artwork-portal-backups. Restoring replaces the affected files and first creates a pre-restore backup so it can be undone. Deleting permanently erases a backup.',
+      'backups.empty': 'No backups found.',
+      'backups.loading': 'Loading backups…',
+      'backups.loadFailed': 'Could not load backups',
+      'backups.restore': 'Restore',
+      'backups.confirm': 'Restore the “{name}” backup?\n\nCurrent files will be backed up first, then replaced by those from this backup. Files added by the original operation will be removed.',
+      'backups.restored': 'Backup restored',
+      'backups.delete': 'Delete',
+      'backups.deleteConfirm': 'Permanently delete the “{name}” backup?\n\nThis cannot be undone: the backup folder and all its files will be erased. Current artwork files are not changed.',
+      'backups.deleted': 'Backup permanently deleted',
+      'backups.files': 'files',
+      'backups.noFiles': 'manifest only',
+      'backups.actions.upload': 'Upload',
+      'backups.actions.import-url': 'URL import',
+      'backups.actions.delete-art': 'Artwork delete',
+      'backups.actions.delete-catalog': 'Catalog delete',
+      'backups.actions.fix-catalog': 'Catalog repair',
+      'backups.actions.create-catalog': 'Catalog create',
+      'backups.actions.pre-restore': 'Pre-restore',
+
+      // Diagnostics
+      'diagnostics.open': 'Diagnostics',
+      'diagnostics.title': 'Portal diagnostics',
+      'diagnostics.hint': 'Sanitized report (no tokens or passwords). Copy it to share.',
+      'diagnostics.loading': 'Loading diagnostics…',
+      'diagnostics.loadFailed': 'Could not load diagnostics',
+      'diagnostics.copy': 'Copy report',
+      'diagnostics.copied': 'Report copied',
+      'diagnostics.copyFail': 'Copy unavailable: select the text manually.',
     },
   };
 

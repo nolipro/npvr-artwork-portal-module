@@ -462,6 +462,62 @@ a { color: var(--accent-2); }
 .online-image:hover { border-color: #ffb536; }
 .online-image:focus-visible { outline: 3px solid #ffb536; outline-offset: 2px; }
 
+/* ---------- Read-only mode ---------- */
+.badge-readonly {
+  display: inline-flex; align-items: center; padding: .3rem .55rem; border-radius: 999px;
+  background: rgba(251, 191, 36, .12); border: 1px solid rgba(251, 191, 36, .45);
+  color: #fde68a; font-size: .72rem; font-weight: 700; line-height: 1.2; white-space: nowrap;
+}
+.badge-readonly[hidden] { display: none; }
+.readonly-notice {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px;
+  margin: 0 0 12px; padding: 9px 12px; border-radius: 10px;
+  background: rgba(251, 191, 36, .08); border: 1px solid rgba(251, 191, 36, .3);
+  color: #fde7b0; font-size: .82rem; line-height: 1.45;
+}
+.readonly-notice[hidden] { display: none; }
+.readonly-notice strong { color: #fff; white-space: nowrap; }
+.btn.disabled, .btn[aria-disabled="true"], .online-config.disabled { opacity: .55; pointer-events: none; }
+.d-banner.ro { background: rgba(251, 191, 36, .08); border-color: rgba(251, 191, 36, .3); color: #fde7b0; }
+
+/* ---------- Backups and diagnostics dialogs ---------- */
+.dialog-wide { max-width: min(720px, calc(100vw - 32px)); }
+.dialog-inner {
+  display: flex; flex-direction: column; gap: 10px;
+  padding: 20px 20px 16px; max-height: min(78vh, 720px);
+}
+.dialog-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dialog-head h3 { margin: 0; }
+.backups-list {
+  display: flex; flex-direction: column; gap: 8px; overflow: auto;
+  min-height: 60px; max-height: 46vh; padding-right: 2px;
+}
+.backup-item {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  padding: 9px 10px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--panel);
+}
+.backup-main { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.backup-main strong { font-size: .84rem; overflow-wrap: anywhere; }
+.backup-main small { color: var(--muted); font-size: .72rem; overflow-wrap: anywhere; }
+.backup-main code { font-family: var(--mono); font-size: .7rem; color: var(--muted-2); }
+.backup-files { color: var(--muted-2); font-size: .72rem; overflow-wrap: anywhere; }
+.backup-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.backup-item .btn { flex: none; }
+.diagnostics-json {
+  margin: 0; padding: 12px; border-radius: 10px; border: 1px solid var(--line-soft);
+  background: #0b1220; color: #dbe7ff; font-family: var(--mono); font-size: .74rem;
+  line-height: 1.45; overflow: auto; max-height: 46vh; white-space: pre; tab-size: 2;
+}
+.online-image-meta {
+  display: block; margin-top: 3px; color: var(--muted);
+  font-size: .66rem; line-height: 1.3; overflow-wrap: anywhere;
+}
+@media (max-width: 460px) {
+  .backup-item { flex-direction: column; align-items: stretch; }
+  .backup-actions { width: 100%; }
+  .backup-actions .btn { flex: 1; width: auto; }
+}
+
 .online-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 7px; }
 .online-search .online-header h2, .online-search .online-header h3,
 .online-search .online-header strong { margin: 0; font-family: var(--font); font-size: .86rem; font-weight: 700; line-height: 1.45; }

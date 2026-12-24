@@ -31,6 +31,8 @@ public static class PortalI18n
             ["log.themeEnabled"] = "thème NextPVR  : activé (palette Artwork Portal)",
             ["log.themeDisabled"] = "thème NextPVR  : désactivé (thème d’origine)",
             ["log.themeSelected"] = "thème NextPVR  : {theme} (choisi dans Settings)",
+            ["log.readOnlyEnabled"] = "lecture seule   : activée (aucune écriture autorisée)",
+            ["log.readOnlyDisabled"] = "lecture seule   : désactivée",
 
             // Settings theme switch
             ["theme.menuLabel"] = "Thème",
@@ -51,6 +53,7 @@ public static class PortalI18n
             ["http.csrfMissing"] = "Requête refusée (en-tête de protection manquant)",
             ["http.badOrigin"] = "Origine non autorisée",
             ["http.authRequired"] = "Authentification requise (session NextPVR)",
+            ["http.readOnly"] = "Portail en lecture seule : les modifications sont désactivées",
             ["error.internal"] = "Erreur interne du serveur",
             ["error.unknownEndpoint"] = "Endpoint inconnu",
             ["error.methodNotAllowed"] = "Méthode non autorisée",
@@ -110,6 +113,18 @@ public static class PortalI18n
             ["mut.catalogFixed"] = "Catalog réparé ({count} modification{s})",
             ["mut.catalogAlreadyOk"] = "Catalog déjà cohérent",
 
+            // TV guide suggestions
+            ["grid.titleInvalid"] = "Titre invalide pour la recherche dans la grille TV",
+            ["grid.invalidUrl"] = "URL d’image de la grille TV invalide",
+            ["grid.unavailable"] = "Grille TV indisponible (npvr.db3 absent ou illisible)",
+
+            // Backup listing, restore and delete
+            ["backup.invalidName"] = "Nom de sauvegarde invalide",
+            ["backup.notFound"] = "Sauvegarde introuvable",
+            ["backup.invalidManifest"] = "Manifeste de sauvegarde invalide ou incomplet",
+            ["backup.restored"] = "Sauvegarde restaurée (sauvegarde préalable créée)",
+            ["backup.deleted"] = "Sauvegarde supprimée définitivement",
+
             // Network reasons
             ["net.timeout25"] = "délai dépassé (25 s)",
             ["net.timeout"] = "délai dépassé",
@@ -142,6 +157,8 @@ public static class PortalI18n
             ["log.themeEnabled"] = "NextPVR theme    : enabled (Artwork Portal palette)",
             ["log.themeDisabled"] = "NextPVR theme    : disabled (original theme)",
             ["log.themeSelected"] = "NextPVR theme    : {theme} (selected in Settings)",
+            ["log.readOnlyEnabled"] = "read-only mode  : enabled (all writes disabled)",
+            ["log.readOnlyDisabled"] = "read-only mode  : disabled",
 
             // Settings theme switch
             ["theme.menuLabel"] = "Theme",
@@ -162,6 +179,7 @@ public static class PortalI18n
             ["http.csrfMissing"] = "Request refused (missing protection header)",
             ["http.badOrigin"] = "Origin not allowed",
             ["http.authRequired"] = "Authentication required (NextPVR session)",
+            ["http.readOnly"] = "Portal is in read-only mode: changes are disabled",
             ["error.internal"] = "Internal server error",
             ["error.unknownEndpoint"] = "Unknown endpoint",
             ["error.methodNotAllowed"] = "Method not allowed",
@@ -220,6 +238,18 @@ public static class PortalI18n
             ["mut.catalogUnreadable"] = "catalog.xml is unreadable. Delete it so NextPVR can regenerate it.",
             ["mut.catalogFixed"] = "Catalog repaired ({count} change{s})",
             ["mut.catalogAlreadyOk"] = "Catalog already consistent",
+
+            // TV guide suggestions
+            ["grid.titleInvalid"] = "Invalid title for TV guide search",
+            ["grid.invalidUrl"] = "Invalid TV guide image URL",
+            ["grid.unavailable"] = "TV guide unavailable (npvr.db3 missing or unreadable)",
+
+            // Backup listing, restore and delete
+            ["backup.invalidName"] = "Invalid backup name",
+            ["backup.notFound"] = "Backup not found",
+            ["backup.invalidManifest"] = "Backup manifest is invalid or incomplete",
+            ["backup.restored"] = "Backup restored (pre-restore backup created)",
+            ["backup.deleted"] = "Backup permanently deleted",
 
             // Network reasons
             ["net.timeout25"] = "timed out (25 s)",

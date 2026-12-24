@@ -16,6 +16,16 @@
     if (typeof P.state.onShowChanged === 'function') P.state.onShowChanged();
   }
 
+  function isReadOnly() {
+    return !!(P.state && P.state.readOnly);
+  }
+
+  function readOnlyBlocked() {
+    if (!isReadOnly()) return false;
+    toast(t('readOnly.blocked'), 'warn');
+    return true;
+  }
+
   function skeletonHtml() {
     return `<div class="drawer-inner">
       <div class="d-head">
@@ -49,6 +59,9 @@
     const metaTxt = a.exists
       ? `${dims}${fmtBytes(a.size)} · ${esc(t('detail.modifiedOn', { date: fmtDate(a.mtimeMs) }))}${ratioWarn}`
       : esc(t('detail.noFile'));
+    const ro = isReadOnly();
+    const roAttr = ro ? ' disabled aria-disabled="true"' : '';
+    const roTitle = ro ? ` title="${escAttr(t('readOnly.blocked'))}"` : '';
     return `<section class="slot ${a.exists ? '' : 'is-missing'}" data-kind="${k}">
       <div class="slot-head">
         <div><h4 class="slot-title">${esc(m.label)}</h4><code class="slot-file">${esc(d.base + m.suffix)}</code></div>
@@ -58,10 +71,10 @@
       <div class="slot-preview">${preview}</div>
       <div class="slot-meta">${metaTxt}</div>
       <div class="slot-actions">
-        <label class="btn btn-primary btn-sm" tabindex="0" data-upload-label="${k}">${esc(t(a.exists ? 'detail.replace' : 'detail.add'))}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-upload-kind="${k}" hidden></label>
-        <button class="btn btn-ghost btn-sm" type="button" data-action="toggle-url" data-kind="${k}">${esc(t('detail.fromUrl'))}</button>
+        <label class="btn btn-primary btn-sm${ro ? ' disabled' : ''}" tabindex="${ro ? '-1' : '0'}" data-upload-label="${k}"${ro ? ' aria-disabled="true"' : ''}${roTitle}>${esc(t(a.exists ? 'detail.replace' : 'detail.add'))}<input type="file" accept="image/jpeg,image/png,image/webp,image/gif" data-upload-kind="${k}"${ro ? ' disabled' : ''} hidden></label>
+        <button class="btn btn-ghost btn-sm" type="button" data-action="toggle-url" data-kind="${k}"${roAttr}${roTitle}>${esc(t('detail.fromUrl'))}</button>
         <button class="btn btn-ghost btn-sm" type="button" data-action="search-online" data-kind="${k}">${esc(t('detail.searchOnline'))}</button>
-        ${a.exists ? `<button class="btn btn-danger-ghost btn-sm" type="button" data-action="delete-art" data-kind="${k}">${esc(t('common.delete'))}</button>` : ''}
+        ${a.exists ? `<button class="btn btn-danger-ghost btn-sm" type="button" data-action="delete-art" data-kind="${k}"${roAttr}${roTitle}>${esc(t('common.delete'))}</button>` : ''}
       </div>
       <form class="url-form" data-url-form="${k}" hidden>
         <input type="url" inputmode="url" autocomplete="off" spellcheck="false" placeholder="${escAttr(t('detail.urlPlaceholder'))}" aria-label="${escAttr(t('detail.urlAria', { label: m.label }))}" required>
@@ -126,9 +139,10 @@
     else if (cat.valid) infoTxt = esc(t('detail.catalog.versionInfo', { version: cat.info.version, size: fmtBytes(cat.size), date: fmtDate(cat.mtimeMs) }));
     else infoTxt = esc(t('detail.catalog.problem', { error: cat.error || t('detail.formatUnknown'), size: fmtBytes(cat.size), date: fmtDate(cat.mtimeMs) }));
     const actions = [];
-    if (cat.exists && cat.valid) actions.push(`<button class="btn btn-ghost btn-sm" type="button" data-action="catalog-fix">${esc(t('detail.catalog.fix'))}</button>`);
-    if (!cat.exists) actions.push(`<button class="btn btn-ghost btn-sm" type="button" data-action="catalog-create">${esc(t('detail.catalog.create'))}</button>`);
-    if (cat.exists) actions.push(`<button class="btn btn-danger-ghost btn-sm" type="button" data-action="catalog-delete">${esc(t('detail.catalog.delete'))}</button>`);
+    const roAttr = isReadOnly() ? ' disabled aria-disabled="true"' : '';
+    if (cat.exists && cat.valid) actions.push(`<button class="btn btn-ghost btn-sm" type="button" data-action="catalog-fix"${roAttr}>${esc(t('detail.catalog.fix'))}</button>`);
+    if (!cat.exists) actions.push(`<button class="btn btn-ghost btn-sm" type="button" data-action="catalog-create"${roAttr}>${esc(t('detail.catalog.create'))}</button>`);
+    if (cat.exists) actions.push(`<button class="btn btn-danger-ghost btn-sm" type="button" data-action="catalog-delete"${roAttr}>${esc(t('detail.catalog.delete'))}</button>`);
     return `<section class="catalog-box ${cat.exists ? (cat.valid ? '' : 'bad') : 'absent'}">
       <div class="catalog-head"><h4>catalog.xml</h4>${pill}</div>
       <p class="hint">${infoTxt}</p>
@@ -154,6 +168,7 @@
         </div>
         <button class="icon-btn" type="button" data-action="close-drawer" aria-label="${escAttr(t('common.close'))}">✕</button>
       </div>
+      ${isReadOnly() ? `<div class="d-banner ro"><strong>${esc(t('readOnly.badge'))}</strong> · ${esc(t('readOnly.notice'))}</div>` : ''}
       <div class="d-actions-row">
         ${d.nextpvrUrl ? `<a class="btn btn-ghost btn-sm" href="${escAttr(d.nextpvrUrl)}">${esc(t('detail.openNextpvr'))}</a>` : ''}
         <span class="pill pill-muted">${esc(t('detail.maxPill', { mb: Math.round(d.limits.maxUploadBytes / 1048576) }))}</span>
@@ -228,6 +243,7 @@
   }
 
   function uploadArt(kind, file) {
+    if (readOnlyBlocked()) return;
     if (!file || !detail || !base) return;
     if (file.size === 0) { toast(t('detail.emptyFile'), 'error'); return; }
     const max = (detail.limits && detail.limits.maxUploadBytes) || 25 * 1024 * 1024;
@@ -287,6 +303,7 @@
   // ---------- import depuis une URL ----------
 
   async function importFromUrl(kind, url, form) {
+    if (readOnlyBlocked()) return;
     if (!detail || !base) return;
     const targetBase = base;
     const slot = $(`.slot[data-kind="${kind}"]`);
@@ -317,6 +334,7 @@
   // ---------- actions ----------
 
   async function deleteArt(kind) {
+    if (readOnlyBlocked()) return;
     if (!detail) return;
     const label = KIND_META[kind].label.toLowerCase();
     const ok = await confirmDialog(t('detail.deleteConfirm', { label, title: detail.title }));
@@ -330,6 +348,7 @@
   }
 
   async function catalogAction(action) {
+    if (readOnlyBlocked()) return;
     if (!detail) return;
     if (action === 'delete') {
       const ok = await confirmDialog(t('detail.catalogDeleteConfirm', { title: detail.title }));
@@ -366,14 +385,20 @@
     const panel = document.createElement('div'); panel.className = 'online-search';
     panel.innerHTML = `<div class="online-header"><strong>${esc(t('detail.searchOnline'))}</strong><button type="button" class="online-close" aria-label="${escAttr(t('common.close'))}">×</button></div>
       <label>${esc(t('detail.searchTitle'))} <input class="online-query" type="search"></label>
-      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option></select></label>
+      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option><option value="grid">${esc(t('detail.sourceGrid'))}</option></select></label>
       <button type="button" class="btn btn-primary btn-sm online-go">${esc(t('detail.searchOnline'))}</button><div class="online-results" role="status"></div>`;
     const settingsBox = document.createElement('div');
     settingsBox.className = 'online-settings';
     settingsBox.innerHTML = `<button type="button" class="btn btn-ghost btn-sm online-config">${esc(t('detail.tmdbConfigure'))}</button><div class="online-settings-body" hidden></div>`;
     panel.appendChild(settingsBox);
     const configBody = settingsBox.querySelector('.online-settings-body');
-    settingsBox.querySelector('.online-config').addEventListener('click', async () => {
+    const configBtn = settingsBox.querySelector('.online-config');
+    if (isReadOnly()) {
+      configBtn.disabled = true;
+      configBtn.classList.add('disabled');
+      configBtn.title = t('readOnly.blocked');
+    }
+    configBtn.addEventListener('click', async () => {
       configBody.hidden = !configBody.hidden;
       if (configBody.hidden) return;
       configBody.replaceChildren();
@@ -563,9 +588,39 @@
       if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 503 ? ' (TMDB_READ_ACCESS_TOKEN manquant)' : ''));
       return r.json();
     }
+    async function loadGrid(title, provider) {
+      results.textContent = t('detail.searching');
+      try {
+        const data = await P.api('api/grid/suggestions?q=' + encodeURIComponent(title));
+        if (!panel.isConnected || base !== currentBase || token !== onlineRequest || provider !== source.value || source.value !== 'grid') return;
+        results.replaceChildren();
+        if (!data.available) { results.textContent = t('detail.gridUnavailable'); return; }
+        const items = Array.isArray(data.suggestions) ? data.suggestions : [];
+        if (!items.length) { results.textContent = t('detail.gridNoResults'); return; }
+        const gallery = document.createElement('div'); gallery.className = 'online-gallery';
+        for (const item of items) {
+          const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'online-image';
+          const preview = document.createElement('img'); preview.loading = 'lazy'; preview.alt = title; preview.src = item.preview;
+          choice.appendChild(preview);
+          const meta = document.createElement('span'); meta.className = 'online-image-meta';
+          const when = String(item.lastSeen || '').replace('T', ' ');
+          meta.textContent = t('detail.gridCount', { count: item.count || 0, s: (item.count || 0) > 1 ? 's' : '', last: when || '—' });
+          choice.appendChild(meta);
+          choice.addEventListener('click', async () => {
+            if (readOnlyBlocked()) return;
+            if (await confirmDialog(t('detail.confirmOnline'))) await importFromUrl(kind, item.url, null);
+          });
+          gallery.appendChild(choice);
+        }
+        results.appendChild(gallery);
+      } catch (error) {
+        if (panel.isConnected && token === onlineRequest) results.textContent = error.message;
+      }
+    }
     async function load() {
       const title = input.value.trim(); if (!title) return;
       const provider = source.value;
+      if (provider === 'grid') { await loadGrid(title, provider); return; }
       results.textContent = t('detail.searching');
       try {
         const matches = provider === 'tmdb'
@@ -609,6 +664,7 @@
                 const preview = document.createElement('img'); preview.loading = 'lazy'; preview.alt = show.name || show.title;
                 preview.src = item.preview; choice.appendChild(preview);
                 choice.addEventListener('click', async () => {
+                  if (readOnlyBlocked()) return;
                   if (await confirmDialog(t('detail.confirmOnline'))) await importFromUrl(kind, item.url, null);
                 });
                 gallery.appendChild(choice);

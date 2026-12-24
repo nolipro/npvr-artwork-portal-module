@@ -42,7 +42,7 @@ Les exemples ci-dessous supposent :
 - service Compose : `nextpvr` ;
 - conteneur : `nextpvrHostamd64Doc` ;
 - dossier de configuration NextPVR : `./nextpvr/config` monté sur `/config` ;
-- version actuelle du module : `2.4.1`.
+- version actuelle du module : `2.5.0`.
 
 Adaptez ces valeurs (et le chemin de votre volume `/config`) à votre installation.
 
@@ -54,7 +54,7 @@ actuelle sous un tag de secours :
 ```sh
 cd /chemin/vers/docker-tv
 cp -p docker-compose.yml "docker-compose.yml.backup-$(date +%Y%m%d-%H%M%S)"
-docker tag nextpvr-artwork-portal:2.4.1 nextpvr-artwork-portal:2.4.1-rollback
+docker tag nextpvr-artwork-portal:2.5.0 nextpvr-artwork-portal:2.5.0-rollback
 ```
 
 Pour une sauvegarde complète du dossier de configuration NextPVR (celui monté sur `/config`),
@@ -79,7 +79,7 @@ mettez d’abord le dépôt à jour (`git pull --ff-only`) et consultez les note
 
 ```sh
 cd /chemin/vers/npvr-artwork-portal-module
-docker build --platform linux/amd64 --pull -t nextpvr-artwork-portal:2.4.1 .
+docker build --platform linux/amd64 --pull -t nextpvr-artwork-portal:2.5.0 .
 ```
 
 Ce que fait le build :
@@ -97,7 +97,7 @@ Pour dériver d’un tag NextPVR précis plutôt que de `stable`, utilisez l’a
 ```sh
 docker build --platform linux/amd64 --pull \
   --build-arg NEXTPVR_IMAGE=nextpvr/nextpvr_amd64:<tag-nextpvr> \
-  -t nextpvr-artwork-portal:2.4.1 .
+  -t nextpvr-artwork-portal:2.5.0 .
 ```
 
 Le tag de l’image `nextpvr-artwork-portal:<version>` correspond à la version du **module
@@ -113,7 +113,7 @@ l’image personnalisée :
 ```yaml
 services:
   nextpvr:
-    image: nextpvr-artwork-portal:2.4.1
+    image: nextpvr-artwork-portal:2.5.0
 ```
 
 Conservez tous vos réglages existants : `container_name`, `platform`, `network_mode`, volumes,
@@ -139,7 +139,7 @@ Vérifiez l’image, la DLL, le patch des dépendances et la variable d’enviro
 docker ps --filter name=nextpvrHostamd64Doc --format '{{.Names}}\t{{.Image}}\t{{.Status}}'
 docker exec nextpvrHostamd64Doc test -f /app/NextPVR.ArtworkPortal.dll && echo "DLL OK"
 docker exec nextpvrHostamd64Doc printenv ASPNETCORE_HOSTINGSTARTUPASSEMBLIES
-docker exec nextpvrHostamd64Doc grep -q '"NextPVR.ArtworkPortal/2.4.1"' \
+docker exec nextpvrHostamd64Doc grep -q '"NextPVR.ArtworkPortal/2.5.0"' \
   /app/NextPVRServer.deps.json && echo "deps OK"
 ```
 
@@ -160,13 +160,21 @@ docker logs --tail 80 nextpvrHostamd64Doc | grep '\[artwork-portal\]'
 Vous devez voir une ligne du type :
 
 ```text
-[artwork-portal] Artwork Portal module v2.4.1 loaded inside NextPVR (catalog 1.2)
+[artwork-portal] Artwork Portal module v2.5.0 loaded inside NextPVR (catalog 1.2)
 ```
 
 Contrôles fonctionnels recommandés :
 
 - la page d’accueil et les fiches d’œuvres s’ouvrent ;
-- **Rechercher en ligne** (Smart Artwork Search) fonctionne ;
+- **Rechercher en ligne** (Smart Artwork Search) fonctionne, y compris la source **Grille TV**
+  lorsqu’un guide TV est présent dans `npvr.db3` (aperçus et suggestions) ;
+- **Settings → Channels** affiche des lignes bleu nuit lisibles (plus de bandes grises) ;
+- la fenêtre **Sauvegardes** liste les sauvegardes, la restauration crée une sauvegarde
+  `pre-restore` permettant de l’annuler, et le bouton **Supprimer** efface définitivement une
+  sauvegarde après confirmation (sans toucher aux œuvres) ;
+- le bouton **Diagnostic** produit un rapport JSON sans secret, copiable ;
+- si `PORTAL_READ_ONLY` est activé, le bandeau **Lecture seule** s’affiche et les actions de
+  modification sont désactivées ;
 - la fenêtre **Crédits** affiche le titre `Artwork Portal` et la mention TMDB ;
 - **Settings → Thème** permet toujours de basculer entre **Artwork Portal** et **NextPVR
   d’origine** ;
@@ -176,13 +184,13 @@ Contrôles fonctionnels recommandés :
 Une fois la mise à jour validée, vous pouvez supprimer l’image de secours :
 
 ```sh
-docker image rm nextpvr-artwork-portal:2.4.1-rollback
+docker image rm nextpvr-artwork-portal:2.5.0-rollback
 ```
 
 ### 5. En cas de problème : revenir à l’image précédente
 
 ```sh
-docker tag nextpvr-artwork-portal:2.4.1-rollback nextpvr-artwork-portal:2.4.1
+docker tag nextpvr-artwork-portal:2.5.0-rollback nextpvr-artwork-portal:2.5.0
 cd /chemin/vers/docker-tv
 docker compose up -d --no-deps --force-recreate nextpvr
 ```
@@ -280,10 +288,17 @@ seule.
   si une version plus récente d’Artwork Portal est nécessaire.
 - **NextPVR fonctionne mais son interface n’est plus thémée** : rechargez complètement la page
   (Ctrl/Cmd+Shift+R) et vérifiez que
-  `/artwork-portal/theme-nextpvr.css?v=2.4.1` répond `200`. Une évolution majeure de l’interface
+  `/artwork-portal/theme-nextpvr.css?v=2.5.0` répond `200`. Une évolution majeure de l’interface
   NextPVR peut nécessiter une mise à jour du module. En attendant, définissez `NPVR_THEME=off`
   dans l’environnement et recréez le conteneur pour revenir au thème d’origine de NextPVR ; le
   portail reste accessible directement.
+- **Les suggestions « Grille TV » sont indisponibles** : vérifiez que `/config/npvr.db3` existe et
+  contient la table `EPG_EVENT` avec des URLs `https://zpmc.tmsimg.com/assets/…` dans `md5` ; le
+  rapport **Diagnostic** (`GET /api/diagnostics`, section `grid`) indique la présence de la base et
+  les compteurs d’événements et d’images exploitables.
+- **Les écritures renvoient `403` « Portail en lecture seule »** : l’environnement du conteneur
+  définit `PORTAL_READ_ONLY` (`1`, `true`, `yes` ou `on`). Retirez la variable et recréez le
+  conteneur pour réactiver les modifications.
 - **La configuration TMDB semble absente** : vérifiez que le volume `/config` est toujours monté
   et que `/config/artwork-portal/tmdb-token.txt` existe. Ne l’affichez pas dans un journal ou un
   message public ; au besoin, reconfigurez TMDB depuis **Rechercher en ligne → Configurer TMDB**
@@ -301,5 +316,6 @@ seule.
 - [ ] conteneur recréé avec `--force-recreate` ;
 - [ ] DLL, `NextPVRServer.deps.json` et `ASPNETCORE_HOSTINGSTARTUPASSEMBLIES` vérifiés ;
 - [ ] portail ouvert et ligne `[artwork-portal]` présente dans les journaux ;
-- [ ] Smart Artwork Search, Crédits, thème et configuration TMDB contrôlés ;
+- [ ] Smart Artwork Search (dont Grille TV), Crédits, thème et configuration TMDB contrôlés ;
+- [ ] grille Settings → Channels, Sauvegardes, Diagnostic et lecture seule contrôlés ;
 - [ ] image de secours supprimée après validation.

@@ -7,10 +7,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>NextPVR.ArtworkPortal</AssemblyName>
     <RootNamespace>NextPVR.ArtworkPortal</RootNamespace>
-    <Version>2.4.1</Version>
-    <AssemblyVersion>2.4.1.0</AssemblyVersion>
-    <FileVersion>2.4.1.0</FileVersion>
-    <InformationalVersion>2.4.1</InformationalVersion>
+    <Version>2.5.0</Version>
+    <AssemblyVersion>2.5.0.0</AssemblyVersion>
+    <FileVersion>2.5.0.0</FileVersion>
+    <InformationalVersion>2.5.0</InformationalVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
@@ -20,6 +20,11 @@
     <!-- SkiaSharp is shipped by NextPVR itself (/app/SkiaSharp.dll and its native assets).
          Compile against the same version, but never copy runtime/native assets into the module. -->
     <PackageReference Include="SkiaSharp" Version="4.153.1">
+      <ExcludeAssets>runtime</ExcludeAssets>
+      <PrivateAssets>all</PrivateAssets>
+    </PackageReference>
+    <!-- Microsoft.Data.Sqlite is shipped by NextPVR itself; only compile against it. -->
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.12">
       <ExcludeAssets>runtime</ExcludeAssets>
       <PrivateAssets>all</PrivateAssets>
     </PackageReference>

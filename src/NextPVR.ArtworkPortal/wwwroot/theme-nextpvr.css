@@ -621,27 +621,87 @@ a:focus {
   color: var(--ap-text) !important;
 }
 
+/* Settings -> Channels grid: reuse the Settings -> Devices list palette (navy
+   cards on the page background, amber primary text, muted details, green
+   secondary values, lighter panel on hover/selection). The scoped selectors
+   outrank the generic .table-striped rules so every row keeps this palette. */
 .device-channels-table {
-  background-color: var(--ap-panel) !important;
-  border-color: var(--ap-line-soft) !important;
+  background-color: transparent !important;
+  border: 0 !important;
+  border-collapse: separate !important;
+  border-spacing: 0 8px !important;
+  width: 100%;
 }
 
 .device-channels-table th {
   background-color: var(--ap-panel-2) !important;
+  color: var(--ap-muted) !important;
+  border-color: var(--ap-line-soft) !important;
+}
+
+.device-channels-table tbody tr {
+  background-color: transparent !important;
   color: var(--ap-text) !important;
 }
 
-.device-channels-table tr {
+.device-channels-table.table-striped tbody tr:nth-of-type(odd) {
+  background-color: transparent !important;
+}
+
+.device-channels-table tbody tr td {
+  background-color: var(--ap-panel) !important;
+  color: var(--ap-muted) !important;
+  border-top: 1px solid var(--ap-line-soft) !important;
+  border-bottom: 1px solid var(--ap-line-soft) !important;
+  border-left: 0 !important;
+  border-right: 0 !important;
+  vertical-align: middle;
+}
+
+.device-channels-table tbody tr td:first-child {
+  border-left: 1px solid var(--ap-line-soft) !important;
+  border-radius: var(--ap-radius-sm) 0 0 var(--ap-radius-sm);
+  color: var(--ap-text) !important;
+}
+
+.device-channels-table tbody tr td:nth-child(2) {
+  color: var(--ap-accent-2) !important;
+}
+
+.device-channels-table tbody tr td:nth-child(3) {
   color: var(--ap-muted) !important;
 }
 
+.device-channels-table tbody tr td:nth-child(4) {
+  color: var(--ap-ok) !important;
+}
+
+.device-channels-table tbody tr td:last-child {
+  border-right: 1px solid var(--ap-line-soft) !important;
+  border-radius: 0 var(--ap-radius-sm) var(--ap-radius-sm) 0;
+}
+
+.device-channels-table.table-striped tbody tr:hover td {
+  background-color: var(--ap-panel-2) !important;
+  border-color: var(--ap-line) !important;
+}
+
+.device-channels-table.table-striped tbody tr.channelSelected td,
+.device-channels-table.table-striped tbody tr.channelSelected:hover td,
+.device-channels-table.table-striped tbody tr.group-selected td,
+.device-channels-table.table-striped tbody tr.group-selected:hover td {
+  background-color: var(--ap-panel-2) !important;
+  border-color: var(--ap-line) !important;
+}
+
 .channelSelected {
-  background-color: rgba(245, 165, 36, .18) !important;
+  background-color: var(--ap-panel-2) !important;
   color: var(--ap-text) !important;
 }
 
 .group-selected {
-  background-color: rgba(45, 212, 191, .14) !important;
+  background-color: var(--ap-panel-2) !important;
+  color: var(--ap-text) !important;
 }
 
 #selectChannelList thead tr,
