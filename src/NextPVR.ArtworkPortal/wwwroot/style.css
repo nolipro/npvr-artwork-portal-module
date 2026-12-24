@@ -614,3 +614,106 @@ a { color: var(--accent-2); }
 .portal-credits-dialog p { font-size: .85rem; line-height: 1.5; }
 .portal-tmdb-logo[hidden] { display: none; }
 .portal-tmdb-logo img { display: block; width: min(160px, 100%); height: auto; margin: .75rem 0; }
+
+/* XMLTV / NextPVR channel mapping: accessible control contrast */
+.epg-form select,
+.epg-form input[type="text"] {
+  background-color: #17243b;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  color-scheme: dark;
+}
+
+.epg-form select option {
+  background-color: #17243b;
+  color: #f1f5ff;
+}
+
+.epg-form button {
+  background-color: #263957;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  border-radius: .4rem;
+  padding: .5rem .8rem;
+  cursor: pointer;
+}
+
+.epg-form button:disabled {
+  background-color: #293346;
+  color: #c0c9d8;
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+/* XMLTV channel mapping: readable controls */
+#epgMapNext,
+#epgMapXmltv {
+  background: #17243b;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  border-radius: .4rem;
+  padding: .5rem;
+  color-scheme: dark;
+}
+
+#epgMapNext option,
+#epgMapXmltv option {
+  background: #17243b;
+  color: #f1f5ff;
+}
+
+#epgMapAdd,
+#epgMapSuggest,
+#epgMapSave {
+  background: #263957;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  border-radius: .4rem;
+  padding: .5rem .8rem;
+  cursor: pointer;
+}
+
+#epgMapAdd:disabled,
+#epgMapSuggest:disabled,
+#epgMapSave:disabled {
+  background: #293346;
+  color: #c0c9d8;
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+/* XMLTV mapping: remove button contrast */
+#epgMappingsList button,
+#epgMapList button {
+  background-color: #263957;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  border-radius: .4rem;
+  padding: .5rem .8rem;
+  cursor: pointer;
+}
+
+#epgMappingsList button:disabled,
+#epgMapList button:disabled {
+  background-color: #293346;
+  color: #c0c9d8;
+  opacity: .65;
+  cursor: not-allowed;
+}
+
+/* XMLTV mapping: Remove button contrast */
+#epgMapList button {
+  background-color: #263957;
+  color: #f1f5ff;
+  border: 1px solid #52627d;
+  border-radius: .4rem;
+  padding: .5rem .8rem;
+  cursor: pointer;
+}
+
+#epgMapList button:disabled {
+  background-color: #293346;
+  color: #c0c9d8;
+  opacity: .65;
+  cursor: not-allowed;
+}
