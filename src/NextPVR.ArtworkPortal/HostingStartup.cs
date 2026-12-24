@@ -78,6 +78,7 @@ public sealed class PortalRuntime
     public MutationsService Mutations { get; }
     public GridSuggestionsService Grid { get; }
     public EpgSettings Epg { get; }
+    public EpgChannelMappings EpgMappings { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -98,6 +99,7 @@ public sealed class PortalRuntime
         Mutations = new MutationsService(config, Library);
         Grid = new GridSuggestionsService(config);
         Epg = new EpgSettings(config.UserDataDir);
+        EpgMappings = new EpgChannelMappings(config.UserDataDir);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -286,6 +288,9 @@ public static class PortalMiddleware
                 case "epg/config":
                     await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg)).ConfigureAwait(false);
                     return;
+                case "epg/mappings":
+                    await EpgChannelMappingApi.GetAsync(ctx, runtime.EpgMappings).ConfigureAwait(false);
+                    return;
                 case "epg/xmltv":
                     // XMLTV is available only to an authenticated portal session; it is
                     // intentionally not a public URL or an automatic NextPVR feed.
@@ -353,6 +358,9 @@ public static class PortalMiddleware
             {
                 case "epg/config":
                     await EpgApi.SaveAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    return;
+                case "epg/mappings":
+                    await EpgChannelMappingApi.SaveAsync(ctx, runtime.Epg, runtime.EpgMappings).ConfigureAwait(false);
                     return;
                 case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);
