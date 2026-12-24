@@ -101,7 +101,19 @@ public sealed class TvtvNativeEpg
             var isOfflineHtml = source == "uploaded" &&
                 (ctx.Request.ContentType?.Split(';')[0].Trim().Equals("text/html",
                     StringComparison.OrdinalIgnoreCase) ?? false);
-            var doc = isOfflineHtml ? TvtvHtmlXmltv.Convert(payload) : ParseGuide(payload);
+                        XDocument doc;
+            if (TvtvOfflineEnrichment.IsRequest(payload))
+            {
+                if (!TvtvOfflineEnrichment.IsTestRequest(ctx.Request.Host))
+                {
+                    await RejectAsync(ctx, StatusCodes.Status403Forbidden,
+                        "Offline enrichment is restricted to authenticated localhost:18867 test with both flags enabled.");
+                    return;
+                }
+                doc = TvtvOfflineEnrichment.EnrichFile(payload, _target);
+                source = "offline-enrichment";
+            }
+            else doc = isOfflineHtml ? TvtvHtmlXmltv.Convert(payload) : ParseGuide(payload);
             if (isOfflineHtml) source = "tvtv-html-offline";
             var xml = Encoding.UTF8.GetBytes(doc.ToString(SaveOptions.DisableFormatting));
             if (xml.Length > MaxBytes) throw new FormatException("Generated guide exceeds 32 MiB.");
