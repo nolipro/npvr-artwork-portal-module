@@ -96,7 +96,13 @@ public sealed class TvtvNativeEpg
                 }
             }
 
-            var doc = ParseGuide(payload);
+            // HTML is accepted ONLY when explicitly uploaded offline. The existing
+            // sourceUrl retrieval continues to handle XMLTV/JSON, never HTML.
+            var isOfflineHtml = source == "uploaded" &&
+                (ctx.Request.ContentType?.Split(';')[0].Trim().Equals("text/html",
+                    StringComparison.OrdinalIgnoreCase) ?? false);
+            var doc = isOfflineHtml ? TvtvHtmlXmltv.Convert(payload) : ParseGuide(payload);
+            if (isOfflineHtml) source = "tvtv-html-offline";
             var xml = Encoding.UTF8.GetBytes(doc.ToString(SaveOptions.DisableFormatting));
             if (xml.Length > MaxBytes) throw new FormatException("Generated guide exceeds 32 MiB.");
             Directory.CreateDirectory(_directory);
