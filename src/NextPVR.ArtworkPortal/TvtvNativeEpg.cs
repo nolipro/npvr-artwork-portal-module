@@ -5,6 +5,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Security.Cryptography;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
@@ -47,11 +48,39 @@ public sealed class TvtvNativeEpg
             file = _target,
             present = file.Exists,
             bytes = file.Exists ? file.Length : 0,
+            // Hashes are exposed only for the local, isolated test instance.
+            sha256 = file.Exists && TestEnabled &&
+                TvtvOfflineEnrichment.IsTestRequest(ctx.Request.Host)
+                ? FileSha256ForTest(_target) : null,
+            semanticSha256 = file.Exists && TestEnabled &&
+                TvtvOfflineEnrichment.IsTestRequest(ctx.Request.Host)
+                ? FileSemanticSha256ForTest(_target) : null,
             updatedUtc = file.Exists ? (DateTime?)file.LastWriteTimeUtc : null,
             note = "Independent XMLTV file. No NextPVR channel assignment or EPG refresh is performed."
         }).ConfigureAwait(false);
     }
 
+    private static string FileSha256ForTest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        return Convert.ToHexString(SHA256.HashData(stream)).ToLowerInvariant();
+    }
+    // XMLTV logical content hash: ignores formatting indentation and XML
+    // serialization differences; keeps existing elements/attributes/values.
+    private static string FileSemanticSha256ForTest(string path)
+    {
+        using var stream = File.OpenRead(path);
+        using var reader = XmlReader.Create(stream, new XmlReaderSettings
+        {
+            DtdProcessing = DtdProcessing.Prohibit,
+            XmlResolver = null,
+            MaxCharactersInDocument = 32L * 1024 * 1024,
+            MaxCharactersFromEntities = 0
+        });
+        var document = XDocument.Load(reader); // discard ignorable XML formatting whitespace
+        var normalized = document.ToString(SaveOptions.DisableFormatting);
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(normalized))).ToLowerInvariant();
+    }
     public async Task ImportAsync(HttpContext ctx)
     {
         if (!TestEnabled)
@@ -102,7 +131,18 @@ public sealed class TvtvNativeEpg
                 (ctx.Request.ContentType?.Split(';')[0].Trim().Equals("text/html",
                     StringComparison.OrdinalIgnoreCase) ?? false);
                         XDocument doc;
-            if (TvtvOfflineEnrichment.IsRequest(payload))
+            if (TvtvBatchEnrichment.IsRequest(payload))
+            {
+                if (!TvtvOfflineEnrichment.IsTestRequest(ctx.Request.Host))
+                {
+                    await RejectAsync(ctx, StatusCodes.Status403Forbidden,
+                        "Batch enrichment is restricted to the isolated localhost:18867 test with both flags enabled.");
+                    return;
+                }
+                doc = TvtvBatchEnrichment.EnrichFile(payload, _target);
+                source = "offline-enrichment-batch";
+            }
+            else if (TvtvOfflineEnrichment.IsRequest(payload))
             {
                 if (!TvtvOfflineEnrichment.IsTestRequest(ctx.Request.Host))
                 {

@@ -52,6 +52,7 @@
     applyReadOnly();
     await loadStatus();
     await loadShows();
+    await initTvtvBatchValidation();
     await initTvtvHtmlImport();
   }
 
@@ -646,6 +647,134 @@
     });
   }
   // END TVTV_HTML_IMPORT_TEST_UI
+  // BEGIN TVTV_BATCH_VALIDATION_TEST_UI — strictly loopback test instance.
+  async function initTvtvBatchValidation() {
+    const allowedHost = window.location.protocol === 'http:' &&
+      ['localhost', '127.0.0.1'].includes(window.location.hostname) &&
+      window.location.port === '18867';
+    if (!allowedHost || !state.authed || $('#tvtvBatchValidationTest')) return;
+    const endpoint = 'api/epg/tvtv';
+    const getStatus = async () => {
+      const response = await fetch(endpoint, {
+        method: 'GET', credentials: 'same-origin', cache: 'no-store',
+        headers: { 'Accept': 'application/json' }
+      });
+      if (response.status === 401 && typeof state.onUnauthorized === 'function') state.onUnauthorized();
+      if (!response.ok) throw new Error(`État TVTV indisponible (HTTP ${response.status}).`);
+      return response.json();
+    };
+    const isReady = data => data && data.enabled === true && data.present === true &&
+      typeof data.sha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.sha256) &&
+      typeof data.semanticSha256 === 'string' && /^[a-f0-9]{64}$/i.test(data.semanticSha256) &&
+      typeof data.bytes === 'number' && data.bytes > 0;
+    let initial;
+    try { initial = await getStatus(); } catch (_) { return; }
+    if (!initial || initial.enabled !== true) return;
+    const section = document.createElement('section');
+    section.id = 'tvtvBatchValidationTest';
+    section.setAttribute('aria-label', 'Validation XMLTV par lot (test isolé)');
+    section.style.cssText = 'margin:1rem 0;padding:1rem;border:1px solid #526c92;border-radius:10px;background:#111a2c;color:#e8eefb';
+    const title = document.createElement('h3');
+    title.textContent = 'XMLTV · Validation par lot (TEST local uniquement)';
+    const info = document.createElement('p');
+    info.textContent = 'Les Schtroumpfs 2 · MV004992140000 · tvtv.ca.73120 · 113 min · PG. Un seul programme déjà vérifié. Aucun appel à TVTV.ca.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'btnTvtvBatchValidation';
+    button.textContent = 'Valider l’API par lot';
+    button.style.cssText = 'padding:.5rem 1rem;border-radius:6px;border:1px solid #7299c9;background:#25486c;color:white;cursor:pointer';
+    button.disabled = !!state.readOnly || !isReady(initial);
+    const status = document.createElement('p');
+    status.id = 'tvtvBatchValidationStatus';
+    status.setAttribute('role', 'status');
+    status.setAttribute('aria-live', 'polite');
+    status.textContent = state.readOnly ? 'Lecture seule : validation désactivée.' :
+      isReady(initial) ? 'Prêt — comparaison SHA-256 du fichier XMLTV avant et après.' :
+      'Validation désactivée : API de test sans empreintes XMLTV. Installer le complément de validation serveur.';
+    const result = document.createElement('pre');
+    result.id = 'tvtvBatchValidationResult';
+    result.setAttribute('aria-label', 'Code HTTP, réponse JSON et contrôle de préservation');
+    result.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 0';
+    section.append(title, info, button, status, result);
+    els.mainView.insertBefore(section, els.mainView.firstChild);
+    let busy = false;
+    button.addEventListener('click', async () => {
+      if (busy || state.readOnly || !state.authed || !allowedHost) return;
+      busy = true;
+      button.disabled = true;
+      status.textContent = 'Validation en cours…';
+      result.textContent = '';
+      let before;
+      let after;
+      let http = null;
+      let responseJson = null;
+      let responseText = null;
+      let error = null;
+      try {
+        before = await getStatus();
+        if (!isReady(before)) throw new Error('Fichier ou empreinte SHA-256 de référence indisponible : POST annulé.');
+        const response = await fetch(endpoint, {
+          method: 'POST', credentials: 'same-origin', cache: 'no-store',
+          headers: {
+            'Content-Type': 'application/json', 'Accept': 'application/json',
+            'X-Portal-Action': '1'
+          },
+          body: JSON.stringify({
+            operation: 'enrich-offline-batch',
+            programs: [{
+              programId: 'MV004992140000',
+              title: 'Les Schtroumpfs 2',
+              channel: 'tvtv.ca.73120',
+              descriptionFr: 'Les Schtroumpfs se réunissent avec leurs amis humains pour sauver la Schtroumpfette des griffes du machiavélique sorcier Gargamel.',
+              lengthMinutes: 113,
+              ratingMpa: 'PG'
+            }]
+          })
+        });
+        http = response.status;
+        if (http === 401 && typeof state.onUnauthorized === 'function') state.onUnauthorized();
+        responseText = await response.text();
+        try { responseJson = JSON.parse(responseText); } catch (_) { /* non-JSON response */ }
+        try { after = await getStatus(); } catch (e) { error = `Contrôle après POST impossible : ${e.message}`; }
+      } catch (e) { error = e.message || 'Erreur de réseau.'; }
+      const bytesIdentical = isReady(before) && isReady(after) &&
+        before.sha256.toLowerCase() === after.sha256.toLowerCase() && before.bytes === after.bytes;
+      const preserved = isReady(before) && isReady(after) &&
+        before.semanticSha256.toLowerCase() === after.semanticSha256.toLowerCase();
+      const accepted = http === 200 && responseJson && responseJson.ok === true;
+      if (accepted && preserved) {
+        status.textContent = bytesIdentical
+          ? 'SUCCÈS : HTTP 200 ; XMLTV strictement identique (SHA-256 et taille). Métadonnées préservées.'
+          : 'SUCCÈS : HTTP 200 ; contenu XMLTV identique (empreinte XML normalisée). Sérialisation octet différente.';
+      } else if (http === null) {
+        status.textContent = 'ÉCHEC : requête POST non envoyée ou connexion interrompue.';
+      } else if (!accepted) {
+        status.textContent = `ÉCHEC : HTTP ${http}. ${preserved ? 'XMLTV inchangé.' : 'Préservation non confirmée.'}`;
+      } else {
+        status.textContent = 'ATTENTION : HTTP 200, mais l’identité du fichier XMLTV avant/après n’est pas confirmée. Vérifier la sauvegarde locale.';
+      }
+      result.textContent = JSON.stringify({
+        httpStatus: http,
+        responseJson,
+        responseText: responseJson === null ? responseText : undefined,
+        verification: {
+          preservationConfirmed: !!preserved,
+          bytesIdentical: !!bytesIdentical,
+          semanticSha256Before: before?.semanticSha256 || null,
+          semanticSha256After: after?.semanticSha256 || null,
+          sha256Before: before?.sha256 || null,
+          sha256After: after?.sha256 || null,
+          bytesBefore: before?.bytes ?? null,
+          bytesAfter: after?.bytes ?? null,
+          method: 'SHA-256 des octets, taille et SHA-256 du contenu XMLTV normalisé, côté serveur de test'
+        },
+        error
+      }, null, 2);
+      busy = false;
+      button.disabled = !!state.readOnly || !state.authed || !isReady(after || before);
+    });
+  }
+  // END TVTV_BATCH_VALIDATION_TEST_UI
   // ---------- démarrage ----------
 
   async function boot() {
