@@ -636,6 +636,10 @@
           return;
         }
         status.textContent = `Importation réussie : ${payload.channels} chaîne(s), ${payload.programmes} émission(s).`;
+        const guideStatus = document.getElementById('epgTvtvGuideStatus');
+        if (guideStatus) {
+          guideStatus.textContent = `Guide XMLTV disponible : ${payload.programmes} émissions. Importation locale fonctionnelle. Actualisation automatique TVTV.ca non configurée.`;
+        }
         // Confirm presence of the generated independent XMLTV file.
         try {
           const check = await fetch('api/epg/tvtv', {

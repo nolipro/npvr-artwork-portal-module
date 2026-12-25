@@ -153,8 +153,39 @@ public sealed class TvtvNativeEpg
                 doc = TvtvOfflineEnrichment.EnrichFile(payload, _target);
                 source = "offline-enrichment";
             }
-            else doc = isOfflineHtml ? TvtvHtmlXmltv.Convert(payload) : ParseGuide(payload);
-            if (isOfflineHtml) source = "tvtv-html-offline";
+            else if (isOfflineHtml)
+            {
+                doc = TvtvHtmlXmltv.Convert(payload);
+                source = "tvtv-html-offline";
+            }
+            else doc = ParseGuide(payload);
+
+            // Offline HTML imports only: merge against the existing multi-day XMLTV.
+            // Never execute this path for XMLTV/JSON sourceUrl or enrichment requests.
+            if (source == "tvtv-html-offline")
+            {
+                if (!string.Equals(ctx.Request.Host.Host, "localhost", StringComparison.OrdinalIgnoreCase) ||
+                    ctx.Request.Host.Port != 18867)
+                {
+                    await RejectAsync(ctx, StatusCodes.Status403Forbidden,
+                        "Manual multi-day merge is restricted to the isolated localhost:18867 test.");
+                    return;
+                }
+                var merged = await TvtvXmltvMerge.MergeAndSaveAsync(
+                    doc, _target, MaxBytes, ctx.RequestAborted).ConfigureAwait(false);
+                doc = merged.Document;
+                await ctx.Response.WriteAsJsonAsync(new
+                {
+                    ok = true, source, file = _target,
+                    channels = doc.Root!.Elements("channel").Count(),
+                    programmes = doc.Root.Elements("programme").Count(),
+                    added = merged.Added, duplicates = merged.Duplicates,
+                    enriched = merged.Enriched, unchanged = !merged.Changed,
+                    backup = merged.BackupFile,
+                    warning = "Assign this source manually in the test NextPVR UI; no EPG update was triggered."
+                }).ConfigureAwait(false);
+                return;
+            }
             var xml = Encoding.UTF8.GetBytes(doc.ToString(SaveOptions.DisableFormatting));
             if (xml.Length > MaxBytes) throw new FormatException("Generated guide exceeds 32 MiB.");
             Directory.CreateDirectory(_directory);
@@ -173,6 +204,10 @@ public sealed class TvtvNativeEpg
                 warning = "Assign this source manually in the test NextPVR UI; no EPG update was triggered."
             }).ConfigureAwait(false);
         }
+        catch (TvtvXmltvMerge.ConcurrentMergeException)
+        { await RejectAsync(ctx, 409, "Existing guide changed during manual merge. Retry import."); }
+        catch (IOException)
+        { await RejectAsync(ctx, 409, "Could not safely persist the manual merge or backup."); }
         catch (JsonException) { await RejectAsync(ctx, 400, "Invalid JSON guide data."); }
         catch (XmlException) { await RejectAsync(ctx, 400, "Invalid XMLTV (DTD/external entities forbidden)."); }
         catch (FormatException ex) { await RejectAsync(ctx, 400, ex.Message); }
