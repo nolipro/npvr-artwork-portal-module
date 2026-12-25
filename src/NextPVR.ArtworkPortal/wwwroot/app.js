@@ -537,12 +537,13 @@
       config = await res.json();
     } catch (_) { return; }
     if (!config || config.enabled !== true) return;
-    if ($('#tvtvHtmlImportTest')) return;
+    const slot = $('#tvtvHtmlImportSlot');
+    if (!slot || $('#tvtvHtmlImportTest')) return;
 
     const section = document.createElement('section');
     section.id = 'tvtvHtmlImportTest';
     section.setAttribute('aria-label', 'Importation HTML TVTV (test)');
-    section.style.cssText = 'margin:1rem 0;padding:1rem;border:1px solid #526c92;border-radius:10px;background:#111a2c;color:#e8eefb';
+    section.className = 'epg-tool-content';
 
     const title = document.createElement('h3');
     title.textContent = 'TVTV · Importation HTML (TEST uniquement)';
@@ -577,10 +578,20 @@
     result.setAttribute('aria-label', 'Réponse de l’API TVTV');
     result.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 0';
 
-    section.append(title, explanation, fileInput, upload, status, result);
+    const details = document.createElement('details');
+    details.className = 'epg-technical';
+    const technicalTitle = document.createElement('summary');
+    technicalTitle.textContent = 'Afficher les détails techniques';
+    details.append(technicalTitle, result);
+    section.append(title, explanation, fileInput, upload, status, details);
     // Place it inside the authenticated application rather than a standalone
     // page, so NextPVR session cookies and same-origin CSRF policy apply.
-    els.mainView.insertBefore(section, els.mainView.firstChild);
+    const panel = document.createElement('details');
+    panel.className = 'epg-panel';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Importer un fichier HTML (test local)';
+    panel.append(summary, section);
+    slot.append(panel);
 
     const maxBytes = 32 * 1024 * 1024;
     fileInput.addEventListener('change', () => {
@@ -652,7 +663,8 @@
     const allowedHost = window.location.protocol === 'http:' &&
       ['localhost', '127.0.0.1'].includes(window.location.hostname) &&
       window.location.port === '18867';
-    if (!allowedHost || !state.authed || $('#tvtvBatchValidationTest')) return;
+    const slot = $('#tvtvBatchValidationSlot');
+    if (!allowedHost || !state.authed || !slot || $('#tvtvBatchValidationTest')) return;
     const endpoint = 'api/epg/tvtv';
     const getStatus = async () => {
       const response = await fetch(endpoint, {
@@ -673,7 +685,7 @@
     const section = document.createElement('section');
     section.id = 'tvtvBatchValidationTest';
     section.setAttribute('aria-label', 'Validation XMLTV par lot (test isolé)');
-    section.style.cssText = 'margin:1rem 0;padding:1rem;border:1px solid #526c92;border-radius:10px;background:#111a2c;color:#e8eefb';
+    section.className = 'epg-tool-content';
     const title = document.createElement('h3');
     title.textContent = 'XMLTV · Validation par lot (TEST local uniquement)';
     const info = document.createElement('p');
@@ -695,8 +707,18 @@
     result.id = 'tvtvBatchValidationResult';
     result.setAttribute('aria-label', 'Code HTTP, réponse JSON et contrôle de préservation');
     result.style.cssText = 'white-space:pre-wrap;overflow-wrap:anywhere;margin:.3rem 0 0';
-    section.append(title, info, button, status, result);
-    els.mainView.insertBefore(section, els.mainView.firstChild);
+    const details = document.createElement('details');
+    details.className = 'epg-technical';
+    const technicalTitle = document.createElement('summary');
+    technicalTitle.textContent = 'Afficher les détails techniques';
+    details.append(technicalTitle, result);
+    section.append(title, info, button, status, details);
+    const panel = document.createElement('details');
+    panel.className = 'epg-panel';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Enrichissement XMLTV et validation (test local)';
+    panel.append(summary, section);
+    slot.append(panel);
     let busy = false;
     button.addEventListener('click', async () => {
       if (busy || state.readOnly || !state.authed || !allowedHost) return;
@@ -742,10 +764,15 @@
       const preserved = isReady(before) && isReady(after) &&
         before.semanticSha256.toLowerCase() === after.semanticSha256.toLowerCase();
       const accepted = http === 200 && responseJson && responseJson.ok === true;
+      const report = responseJson && typeof responseJson === 'object' ? responseJson : {};
+      const summary = [
+        Number.isInteger(report.programmes) && report.programmes >= 0 ? `${report.programmes} programme(s) vérifié(s)` : null,
+        Number.isInteger(report.channels) && report.channels >= 0 ? `${report.channels} chaîne(s)` : null
+      ].filter(Boolean).join(' · ');
       if (accepted && preserved) {
-        status.textContent = bytesIdentical
+        status.textContent = (summary ? summary + ' · ' : '') + (bytesIdentical
           ? 'SUCCÈS : HTTP 200 ; XMLTV strictement identique (SHA-256 et taille). Métadonnées préservées.'
-          : 'SUCCÈS : HTTP 200 ; contenu XMLTV identique (empreinte XML normalisée). Sérialisation octet différente.';
+          : 'SUCCÈS : HTTP 200 ; contenu XMLTV identique (empreinte XML normalisée). Sérialisation octet différente.');
       } else if (http === null) {
         status.textContent = 'ÉCHEC : requête POST non envoyée ou connexion interrompue.';
       } else if (!accepted) {

@@ -94,7 +94,14 @@
     </div>
     <div id="epgMapList" style="margin:.75rem 0;max-height:16rem;overflow:auto"></div>
     <button type="button" id="epgMapSave">Enregistrer les associations locales</button>`;
-  dialog.appendChild(section);
+  const slot = document.getElementById('epgMappingsSlot');
+  if (!slot) return;
+  const panel = document.createElement('details');
+  panel.className = 'epg-panel';
+  const summary = document.createElement('summary');
+  summary.textContent = 'Association des chaînes XMLTV / NextPVR';
+  panel.append(summary, section);
+  slot.appendChild(panel);
   const el = (id) => document.getElementById(id);
   let data = null;
   let mapping = [];

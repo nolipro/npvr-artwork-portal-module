@@ -717,3 +717,25 @@ a { color: var(--accent-2); }
   opacity: .65;
   cursor: not-allowed;
 }
+
+/* Guide TV / EPG : regroupement compact, cohérent avec le thème Artwork Portal. */
+#epgDialog .dialog-inner { max-height: min(85vh, 850px); overflow: auto; }
+#epgDialog .epg-panels { display: grid; gap: .55rem; min-width: 0; }
+#epgDialog .epg-panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); overflow: hidden; }
+#epgDialog .epg-panel > summary { padding: .75rem 1rem; cursor: pointer; font-size: .9rem; font-weight: 650; color: var(--text); background: var(--panel-2); }
+#epgDialog .epg-panel > summary:hover { color: var(--accent-2); }
+#epgDialog .epg-panel[open] > summary { border-bottom: 1px solid var(--line); }
+#epgDialog .epg-panel-body, #epgDialog .epg-tool-content { padding: .8rem 1rem; min-width: 0; }
+#epgDialog .epg-tool-content h3, #epgDialog #epgMappings h3 { font-size: .92rem; margin: 0 0 .6rem; }
+#epgDialog .epg-tool-content p, #epgDialog #epgMappings p { font-size: .82rem; line-height: 1.5; }
+#epgDialog .epg-tool-content input[type="file"] { max-width: 100%; }
+#epgDialog #epgMappings { margin: 0 !important; padding: .8rem 1rem !important; border: 0 !important; background: transparent !important; }
+#epgDialog #epgMappings select { max-width: 100%; border: 1px solid var(--line); background: var(--panel-2); padding: .4rem; border-radius: .4rem; }
+#epgDialog #epgMappings button, #epgDialog .epg-tool-content button { max-width: 100%; }
+#epgDialog .epg-technical { margin-top: .5rem; font-size: .8rem; }
+#epgDialog .epg-technical > summary { cursor: pointer; color: var(--accent-2); padding: .4rem 0; }
+#epgDialog .epg-technical pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; padding: .7rem; background: var(--bg-2); border-radius: 8px; border: 1px solid var(--line); font: .72rem/1.45 var(--mono); }
+#epgDialog .epg-guide-state { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); padding: .75rem 1rem; }
+#epgDialog .epg-guide-state h4 { font-size: .86rem; margin: 0 0 .4rem; }
+#epgDialog .epg-guide-state p { color: var(--muted); font-size: .8rem; margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 640px) { #epgDialog .dialog-inner { padding: 14px; } #epgDialog .epg-tool-content, #epgDialog .epg-panel-body { padding: .7rem; } }

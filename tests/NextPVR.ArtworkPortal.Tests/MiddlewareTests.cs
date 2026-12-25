@@ -321,8 +321,8 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.0\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.5.0\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.5.0-epg-compact\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.5.0-epg-compact\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");

@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
   <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.5.0">
+  <link rel="stylesheet" href="./style.css?v=2.5.0-epg-compact">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -139,8 +139,13 @@
   <!-- Diagnostic -->
   <dialog id="epgDialog" class="dialog dialog-wide" aria-labelledby="epgTitle">
     <div class="dialog-inner">
-      <div class="dialog-head"><h3 id="epgTitle" data-i18n="epg.title">Guide TV facultatif</h3><button type="button" id="closeEpg" class="icon-btn" data-i18n-aria-label="common.close" aria-label="Fermer">✕</button></div>
+      <div class="dialog-head"><h3 id="epgTitle">Guide TV / EPG · Paramètres</h3><button type="button" id="closeEpg" class="icon-btn" data-i18n-aria-label="common.close" aria-label="Fermer">✕</button></div>
       <p class="hint" data-i18n="epg.disclaimer">Désactivé par défaut. Aucune connexion TVTV.ca/TV Media : seuls les guides locaux autorisés ou fictifs sont pris en charge.</p>
+      <div class="epg-panels">
+      <details class="epg-panel" id="epgSourcePanel">
+        <summary>Configuration de la source</summary>
+        <div class="epg-panel-body">
+          <p class="hint">Source EPG locale, fournisseur et paramètres de réception. Aucun accès automatique à TVTV.ca.</p>
       <form id="epgForm" class="epg-form">
         <label><input id="epgEnabled" type="checkbox"> <span data-i18n="epg.enabled">Activer la source EPG locale</span></label>
         <label for="epgPostal" data-i18n="epg.postal">Code postal canadien</label>
@@ -151,7 +156,11 @@
         <input id="epgProvider" type="text" maxlength="100" autocomplete="off" placeholder="Fournisseur" data-i18n-placeholder="epg.providerPlaceholder">
         <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer</button>
       </form>
-      <hr>
+        </div>
+      </details>
+      <details class="epg-panel" id="epgJsonPanel">
+        <summary>Importer un guide JSON local</summary>
+        <div class="epg-panel-body">
       <p class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
       <label for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
       <input id="epgFile" type="file" accept=".json,application/json">
@@ -161,6 +170,17 @@
         <button type="button" id="epgClose" class="btn btn-ghost" data-i18n="common.close">Fermer</button>
       </div>
       <p id="epgMessage" role="status" aria-live="polite"></p>
+        </div>
+      </details>
+      <div id="epgMappingsSlot"></div>
+      <div id="tvtvSourceSlot"></div>
+      <div id="tvtvHtmlImportSlot"></div>
+      <div id="tvtvBatchValidationSlot"></div>
+      <section class="epg-guide-state" aria-labelledby="epgGuideStateTitle">
+        <h4 id="epgGuideStateTitle">État du guide TVTV</h4>
+        <p id="epgTvtvGuideStatus" role="status" aria-live="polite">Source TVTV non active sur cette instance ou réservée au test local.</p>
+      </section>
+      </div>
     </div>
   </dialog>
 
@@ -183,7 +203,9 @@
   <script src="./i18n.js?v=2.5.0" defer></script>
   <script src="./common.js?v=2.5.0" defer></script>
   <script src="./detail.js?v=2.5.0" defer></script>
-  <script src="./app.js?v=2.5.0" defer></script>
-  <script src="./epg.js?v=2.5.0" defer></script>
+  <script src="./app.js?v=2.5.0-epg-compact" defer></script>
+  <script src="./epg.js?v=2.5.0-epg-compact" defer></script>
+  <script src="./epg-compact-status.js?v=2.5.0-epg-compact" defer></script>
+  <script src="./epg-tvtv-source.js?v=2.5.0-epg-compact" defer></script>
 </body>
 </html>
