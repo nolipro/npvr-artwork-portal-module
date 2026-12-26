@@ -407,6 +407,14 @@ public static class MiddlewareTests
         Check.Contains(".guide-listing:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on guide listings");
         Check.Contains(".guide-listing-airing-now:not([class*=\"gc_\"])", themeCss, "genre colour also wins on airing-now listings");
         Check.Contains(".bg-light:not([class*=\"gc_\"])", themeCss, "theme bg-light override does not clobber genre colours");
+        var bgLightRule = themeCss.IndexOf(".bg-light:not([class*=\"gc_\"])", StringComparison.Ordinal);
+        foreach (var state in new[] { "scheduled", "recording", "ready", "failed", "conflict" })
+        {
+            var selector = $"div .guide-listing.guide-listing-{state}:not([class*=\"gc_\"])";
+            Check.Contains(selector, themeCss, $"theme {state} guide state covers listings without a genre class");
+            var stateRule = themeCss.IndexOf("div .guide-listing.guide-listing-" + state, StringComparison.Ordinal);
+            Check.True(stateRule > bgLightRule && bgLightRule >= 0, $"theme {state} guide state follows and overrides bg-light");
+        }
         Check.Contains(".channel-list-item:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on channel cards");
         Check.Contains("#channelsGrid .channel-list-item", themeCss, "theme targets the channels grid cards");
         Check.Contains("#liveChannelsList .live-channel-list-item", themeCss, "theme targets the player live channel cards");

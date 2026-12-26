@@ -35,6 +35,9 @@
   palette: rounded navy cards (`--ap-panel`), amber channel names (`--ap-accent-2`), muted details
   (`--ap-muted`), green EPG source (`--ap-ok`) and `--ap-panel-2` on hover/selection instead of the
   grey stripes or coloured overlays.
+- **Guide recording highlights**: scheduled, recording, ready, failed and conflict listings keep
+  their full background colour in the Artwork theme, including listings without a genre colour
+  class (previously only the title text changed colour).
 - **TV Guide artwork source**: **Search Online** now offers a third source next to TVmaze and
   TMDB. It reads `EPG_EVENT.title`, `md5` (validated `https://zpmc.tmsimg.com/assets/…` URLs) and
   `start_time` from `npvr.db3` in read-only mode, groups results by show/image (frequency, then
@@ -103,6 +106,9 @@
   (`--ap-accent-2`), détails discrets (`--ap-muted`), source EPG verte (`--ap-ok`) et
   `--ap-panel-2` au survol et à la sélection, au lieu des bandes grises ou des surbrillances
   colorées.
+- **Surlignage des enregistrements du guide** : les émissions planifiées, en cours d’enregistrement,
+  prêtes, en échec ou en conflit conservent leur fond coloré complet dans le thème Artwork, y
+  compris sans classe de couleur de genre (auparavant seul le titre changeait de couleur).
 - **Source Grille TV** : **Rechercher en ligne** propose une troisième source en plus de TVmaze et
   TMDB. Elle lit `EPG_EVENT.title`, `md5` (URL `https://zpmc.tmsimg.com/assets/…` validées) et
   `start_time` dans `npvr.db3` en lecture seule, regroupe les résultats par œuvre/image (fréquence,

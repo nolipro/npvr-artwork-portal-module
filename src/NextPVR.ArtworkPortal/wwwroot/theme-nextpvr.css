@@ -979,23 +979,30 @@ ul ul a {
   background-color: rgba(45, 212, 191, .18) !important;
 }
 
-div .guide-listing-scheduled {
+/* Recording/scheduled states must beat .bg-light / .guide-listing base rules
+   (0,3,n) even when the listing has no genre class, and genre colours when it does. */
+div .guide-listing.guide-listing-scheduled,
+div .guide-listing.guide-listing-scheduled:not([class*="gc_"]) {
   background-color: #7f1d1d !important;
   color: #fecaca !important;
 }
 
-div .guide-listing-recording {
+div .guide-listing.guide-listing-recording,
+div .guide-listing.guide-listing-recording:not([class*="gc_"]) {
   background-color: #b91c1c !important;
   color: #fff !important;
 }
 
-div .guide-listing-ready {
+div .guide-listing.guide-listing-ready,
+div .guide-listing.guide-listing-ready:not([class*="gc_"]) {
   background-color: #047857 !important;
   color: #d1fae5 !important;
 }
 
-div .guide-listing-failed,
-div .guide-listing-conflict {
+div .guide-listing.guide-listing-failed,
+div .guide-listing.guide-listing-failed:not([class*="gc_"]),
+div .guide-listing.guide-listing-conflict,
+div .guide-listing.guide-listing-conflict:not([class*="gc_"]) {
   background-color: #b45309 !important;
   color: #fef3c7 !important;
 }
