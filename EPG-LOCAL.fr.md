@@ -10,9 +10,15 @@ Cette version ajoute un guide TV **facultatif, désactivé par défaut**, alimen
    - **Antenne** : le lineup OTA est déduit du code postal (`CAN-OTA{CP}-DEFAULT`, ex. `CAN-OTAJ0J1R0-DEFAULT`), sans autre saisie.
    - **Câble / Satellite / IPTV** : la liste des fournisseurs TVTV correspondant au code postal est chargée automatiquement ; sélectionner le lineup du fournisseur.
 4. Cliquer **Enregistrer et télécharger**. La configuration est sauvegardée puis l’acquisition TVTV démarre immédiatement en arrière-plan : le panneau (ou la fenêtre du portail) affiche la progression (tranches de 6 h), puis le nombre de chaînes, d’émissions, la période couverte et la taille une fois le guide prêt.
-5. Le guide est écrit dans `artwork-portal/tvtv.xml`. Le bouton **Télécharger XMLTV** (`GET artwork-portal/api/epg/xmltv?source=tvtv`, session NextPVR requise) permet de le récupérer ; ce n’est **pas** une URL publique pour l’ordonnanceur NextPVR. La sélection du fichier et l’association des chaînes XMLTV aux chaînes NextPVR se font dans NextPVR, **Settings → Channels** (le portail n’offre pas d’interface d’association).
+5. Le guide est écrit dans `artwork-portal/tvtv.xml`. Dès que ce fichier existe, le panneau **inscrit automatiquement la source XMLTV dans NextPVR** (liste **EPG Sources**) via l’API NextPVR appelée avec la session du navigateur : `setting.epg.sources` vérifie si `XMLTV [/config/artwork-portal/tvtv.xml]` est déjà présent, sinon `setting.xmltv.addlineup` l’ajoute (chemin réel exposé par `GET api/epg/config` dans `tvtvXmltvPath`) et la liste **EPG Sources** de `/epg.html` est rafraîchie. Le bouton **Télécharger XMLTV** (`GET artwork-portal/api/epg/xmltv?source=tvtv`, session NextPVR requise) permet de récupérer le fichier ; ce n’est **pas** une URL publique pour l’ordonnanceur NextPVR. L’association des chaînes XMLTV aux chaînes NextPVR reste à faire dans **Settings → Channels** (le portail n’offre pas d’interface d’association). [Voir la procédure manuelle](#inscription-dans-nextpvr-epg-sources) si l’inscription automatique échoue.
 
-Paramétrage persisté dans le dossier de données NextPVR sous `artwork-portal/epg-settings.json` (`AutoUpdateTime` au format `HH:mm`, `AutoUpdateTimeZone` identifiant IANA du navigateur) ; état de l’acquisition dans `artwork-portal/tvtv-status.json` (`LastAutoAttemptUtc` pour la planification). Un ancien fichier `epg-settings.json` sans ces champs se charge avec une planification vide. Aucun changement automatique de `config.xml`, d’identifiants de production, ni de configuration EPG native. Une ancienne configuration `epg-settings.json` sans champ `Source` est migrée vers `tvtv` ; si elle est active en antenne, le lineup OTA est déduit et l’acquisition démarre à la première ouverture du panneau ou de la fenêtre, ou au premier appel `GET api/epg/config`.
+Paramétrage persisté dans le dossier de données NextPVR sous `artwork-portal/epg-settings.json` (`AutoUpdateTime` au format `HH:mm`, `AutoUpdateTimeZone` identifiant IANA du navigateur) ; état de l’acquisition dans `artwork-portal/tvtv-status.json` (`LastAutoAttemptUtc` pour la planification). Un ancien fichier `epg-settings.json` sans ces champs se charge avec une planification vide. L’inscription de la source XMLTV passe par l’API du processus NextPVR (`setting.xmltv.addlineup`), qui persiste lui-même `config.xml` ; le module ne modifie jamais directement `config.xml`, `npvr.db3`, ni les identifiants de production. Une ancienne configuration `epg-settings.json` sans champ `Source` est migrée vers `tvtv` ; si elle est active en antenne, le lineup OTA est déduit et l’acquisition démarre à la première ouverture du panneau ou de la fenêtre, ou au premier appel `GET api/epg/config`.
+
+## Inscription dans NextPVR (EPG Sources)
+
+- **Automatique** : à l’ouverture du panneau `/epg.html` (ou de la fenêtre Guide TV du portail) et dès que `tvtv.xml` est disponible, le navigateur authentifié interroge `setting.epg.sources`, puis ajoute la source absente avec `setting.xmltv.addlineup&url=<tvtvXmltvPath>` et rafraîchit **EPG Sources**. Le panneau affiche « Source XMLTV ajoutée automatiquement… » ou « Source XMLTV inscrite… ».
+- **Si l’ajout automatique échoue** (session sans droit d’administration, API NextPVR indisponible, portail en lecture seule) : le panneau affiche le chemin et la procédure manuelle. Dans NextPVR, ouvrir **Settings → Guide** (`settings.html?tab=guide`), section **EPG Sources**, cliquer **Add XMLTV Channel Lineup**, saisir le chemin affiché — par défaut `/config/artwork-portal/tvtv.xml` dans Docker — puis **Add Lineup**.
+- Associer ensuite les chaînes dans **Settings → Channels** (modifier une chaîne pour choisir la source XMLTV et le mapping, ou **Advanced Tools → Auto Map**), puis laisser la mise à jour EPG de NextPVR importer le guide.
 
 ## Acquisition automatique
 
@@ -34,7 +40,7 @@ Paramétrage persisté dans le dossier de données NextPVR sous `artwork-portal/
 
 | Méthode | Route | Rôle |
 | --- | --- | --- |
-| `GET` | `artwork-portal/api/epg/config` | Configuration, statut du guide et déclenchement d’un rafraîchissement si nécessaire |
+| `GET` | `artwork-portal/api/epg/config` | Configuration, statut du guide (dont `tvtvXmltvPath` pour l’inscription dans **EPG Sources**) et déclenchement d’un rafraîchissement si nécessaire |
 | `POST` | `artwork-portal/api/epg/config` | Enregistre la configuration et lance l’acquisition TVTV (en-têtes `X-Portal-Action: 1` et `Origin` requis) |
 | `GET` | `artwork-portal/api/epg/providers?postalCode=…&reception=…` | Liste des lineups TVTV pour le code postal et le type de réception |
 | `GET` | `artwork-portal/api/epg/xmltv?source=tvtv` | Téléchargement de `tvtv.xml` |
@@ -73,7 +79,7 @@ Les miniatures sont générées à la demande via un endpoint authentifié; acc�
 
 ## Tests et statut
 
-- Tests C# : `dotnet run --project tests/NextPVR.ArtworkPortal.Tests` (**.NET 10 SDK requis**) — configuration/validation TVTV, lookup OTA, parsing des fournisseurs, conversion grille JSON → XMLTV, protections de l’API, planification quotidienne (`TvtvSchedule.IsDue`, validation/persistance de l’heure et du fuseau, API), injection du panneau Guide et de son script dans `/epg.html`, vignettes et sauvegardes.
+- Tests C# : `dotnet run --project tests/NextPVR.ArtworkPortal.Tests` (**.NET 10 SDK requis**) — configuration/validation TVTV, lookup OTA, parsing des fournisseurs, conversion grille JSON → XMLTV, protections de l’API, planification quotidienne (`TvtvSchedule.IsDue`, validation/persistance de l’heure et du fuseau, API), inscription automatique de la source XMLTV dans NextPVR (`tvtvXmltvPath`, appels `setting.epg.sources` / `setting.xmltv.addlineup` dans le panneau et la fenêtre du portail), injection du panneau Guide et de son script dans `/epg.html`, vignettes et sauvegardes.
 - Tests rapides JavaScript indépendants : `node tests/ui-backup-render.test.cjs` et `node tests/ui-backup-behavior.test.cjs` (simulation du rendu : image sauvegardée, placeholder, métadonnées, actions, lecture seule).
 - Essai réel OTA `J0J 1R0` : 57 tranches de 6 h en ~17 s, 64 chaînes, ~33 200 émissions, ~13,3 Mio, couverture d’environ 14 jours.
 
@@ -81,4 +87,4 @@ Les miniatures sont générées à la demande via un endpoint authentifié; acc�
 
 - L’acquisition dépend de la disponibilité et du format des endpoints TVTV/Gracenote ; en cas d’échec, le dernier guide valide est conservé et l’erreur s’affiche dans la fenêtre.
 - Le lineup antenne (`CAN-OTA{CP}-DEFAULT`) est propre au code postal ; changer de zone ou de réception remplace le guide après confirmation par l’enregistrement.
-- Les associations de chaînes se font uniquement dans NextPVR (**Settings → Channels**) : le portail ne modifie jamais `npvr.db3` ni `config.xml`.
+- Les associations de chaînes se font uniquement dans NextPVR (**Settings → Channels**) : le portail ne modifie jamais directement `npvr.db3` ni `config.xml` (seule la source XMLTV est ajoutée via l’API NextPVR `setting.xmltv.addlineup`).

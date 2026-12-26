@@ -337,6 +337,7 @@ public static class MiddlewareTests
         Check.Contains("id=\"btnDiagnostics\"", indexText, "diagnostics button");
         Check.Contains("id=\"backupsDialog\"", indexText, "backups dialog");
         Check.Contains("id=\"diagnosticsDialog\"", indexText, "diagnostics dialog");
+        Check.Contains("id=\"epgNextpvrSource\"", indexText, "portal EPG dialog carries the NextPVR source status line");
         Check.False(indexText.Contains("id=\"loginForm\"", StringComparison.Ordinal), "no local password form");
 
         var assets = new (string Path, string ContentType)[]
@@ -370,6 +371,25 @@ public static class MiddlewareTests
                 Check.False(text.Contains("fetch('/api", StringComparison.Ordinal), path + " has no absolute fetch");
             }
         }
+
+        // Both EPG clients register artwork-portal/tvtv.xml as an XMLTV source through NextPVR's
+        // own service API, using the logged-in NextPVR session (no direct config.xml edits).
+        var panelJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/epg-nextpvr.js")));
+        var portalEpgJs = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/epg.js")));
+        foreach (var (name, js) in new[] { ("embedded EPG panel", panelJs), ("portal EPG dialog", portalEpgJs) })
+        {
+            Check.Contains("../services/service?method=", js, name + " calls NextPVR services relatively");
+            Check.Contains("setting.epg.sources", js, name + " reads NextPVR EPG sources");
+            Check.Contains("setting.xmltv.addlineup", js, name + " adds the XMLTV lineup via NextPVR");
+            Check.Contains("tvtvXmltvPath", js, name + " uses the server-reported tvtv.xml path");
+            Check.Contains("tvtvXmltvAvailable", js, name + " waits for tvtv.xml to exist");
+            Check.Contains("reloadEPGSources", js, name + " refreshes the NextPVR EPG Sources list");
+            Check.Contains("epg.nextpvrSourceManual", js, name + " shows manual fallback instructions");
+            Check.Contains("XMLTV\\s*\\[(.*)\\]", js, name + " recognizes the NextPVR XMLTV source label");
+        }
+        var portalI18n = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/i18n.js")));
+        Check.Contains("'epg.nextpvrSourceManual': 'Source XMLTV non inscrite dans NextPVR.", portalI18n, "portal i18n French source fallback");
+        Check.Contains("'epg.nextpvrSourceManual': 'XMLTV source is not registered in NextPVR.", portalI18n, "portal i18n English source fallback");
 
         // Embedded EPG panel stylesheet: two columns on desktop, single column fallback on narrow pages.
         var epgCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/epg-nextpvr.css")));

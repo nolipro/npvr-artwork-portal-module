@@ -26,6 +26,11 @@
   with no page open, catching up later the same day after downtime. A manual refresh after the
   chosen time counts as that day's update (one before it still lets the scheduled download run).
   `autoUpdateTime` / `autoUpdateTimeZone` are exposed by `GET/POST api/epg/config`.
+  Once `artwork-portal/tvtv.xml` exists, the embedded panel and the portal EPG dialog automatically
+  register it as an XMLTV source in NextPVR's **EPG Sources** through the session-authenticated
+  NextPVR service API (`setting.epg.sources` / `setting.xmltv.addlineup`, path exposed as
+  `tvtvXmltvPath`), refresh the visible list, and show manual instructions if automatic registration
+  fails; `config.xml` and `npvr.db3` are never edited directly.
 - **Channels grid colours**: Settings → Channels rows now reuse the Settings → Devices list
   palette: rounded navy cards (`--ap-panel`), amber channel names (`--ap-accent-2`), muted details
   (`--ap-muted`), green EPG source (`--ap-ok`) and `--ap-panel-2` on hover/selection instead of the
@@ -87,6 +92,12 @@
   jour même après un arrêt. Un rafraîchissement manuel après l’heure choisie compte comme mise à
   jour du jour (un rafraîchissement antérieur n’empêche pas le téléchargement planifié).
   `autoUpdateTime` / `autoUpdateTimeZone` sont exposés par `GET/POST api/epg/config`.
+  Dès que `artwork-portal/tvtv.xml` existe, le panneau intégré et la fenêtre EPG du portail
+  inscrivent automatiquement le fichier comme source XMLTV dans **EPG Sources** de NextPVR via
+  l’API du service NextPVR authentifiée par la session (`setting.epg.sources` /
+  `setting.xmltv.addlineup`, chemin exposé par `tvtvXmltvPath`), rafraîchissent la liste visible
+  et affichent la procédure manuelle si l’inscription automatique échoue ; `config.xml` et
+  `npvr.db3` ne sont jamais modifiés directement.
 - **Couleurs de la grille Channels** : dans Settings → Channels, les lignes reprennent la palette
   de la liste Settings → Devices : cartes bleu nuit arrondies (`--ap-panel`), noms de chaînes ambre
   (`--ap-accent-2`), détails discrets (`--ap-muted`), source EPG verte (`--ap-ok`) et

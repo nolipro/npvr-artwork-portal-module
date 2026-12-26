@@ -12,6 +12,9 @@
   let lookupTimer = null;
   let pollTimer = null;
   let saving = false;
+  let sourceState = '';
+  let sourcePathTried = '';
+  let sourceCheckInFlight = false;
 
   const readonly = () => !!P.state.readOnly;
   const compactPostal = (value) => String(value || '').trim().replace(/\s+/g, '').toUpperCase();
@@ -37,12 +40,107 @@
     target.classList.toggle('is-error', !!bad);
   }
 
+  function setSourceStatus(key, path, bad) {
+    const node = el('epgNextpvrSource');
+    if (!node) return;
+    if (!key) {
+      node.hidden = true;
+      node.textContent = '';
+      node.classList.remove('is-error');
+      return;
+    }
+    node.hidden = false;
+    node.textContent = t(key, { path: path || '' });
+    node.classList.toggle('is-error', !!bad);
+  }
+
+  function resetNextPvrSourceCheck() {
+    sourceState = '';
+    sourcePathTried = '';
+  }
+
+  function normalizeNextPvrSourcePath(value) {
+    return String(value || '').replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase();
+  }
+
+  function hasNextPvrXmltvSource(sources, path) {
+    const wanted = normalizeNextPvrSourcePath(path);
+    if (!wanted || !Array.isArray(sources)) return false;
+    return sources.some((item) => {
+      if (!item || typeof item.name !== 'string') return false;
+      const name = item.name.trim();
+      const match = /^XMLTV\s*\[(.*)\]$/i.exec(name);
+      return normalizeNextPvrSourcePath(match ? match[1] : name) === wanted;
+    });
+  }
+
+  async function nextPvrServiceCall(method, params) {
+    let url = '../services/service?method=' + encodeURIComponent(method) + '&format=json';
+    if (params) {
+      Object.keys(params).forEach((key) => {
+        url += '&' + encodeURIComponent(key) + '=' + encodeURIComponent(params[key]);
+      });
+    }
+    const response = await fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Accept': 'application/json' }
+    });
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const data = await response.json();
+    if (data && typeof data === 'object' && !Array.isArray(data) && data.stat && data.stat !== 'ok')
+      throw new Error(data.msg || data.stat);
+    return data;
+  }
+
+  async function ensureNextPvrSource(data) {
+    const path = data && data.tvtvXmltvPath ? String(data.tvtvXmltvPath) : '';
+    if (!data || data.source !== 'tvtv' || !data.tvtvXmltvAvailable || !path) {
+      resetNextPvrSourceCheck();
+      setSourceStatus('');
+      return;
+    }
+    if (sourceCheckInFlight) return;
+    if (sourcePathTried === path && sourceState) return;
+    sourceCheckInFlight = true;
+    sourceState = 'checking';
+    sourcePathTried = path;
+    setSourceStatus('epg.nextpvrSourceChecking');
+    try {
+      let sources = await nextPvrServiceCall('setting.epg.sources');
+      let present = hasNextPvrXmltvSource(sources, path);
+      let added = false;
+      if (!present && !readonly()) {
+        await nextPvrServiceCall('setting.xmltv.addlineup', { url: path });
+        sources = await nextPvrServiceCall('setting.epg.sources');
+        present = hasNextPvrXmltvSource(sources, path);
+        added = present;
+      }
+      if (present) {
+        sourceState = added ? 'added' : 'present';
+        setSourceStatus(added ? 'epg.nextpvrSourceAdded' : 'epg.nextpvrSourcePresent', path, false);
+        if (added && typeof window.reloadEPGSources === 'function') {
+          try { window.reloadEPGSources(); } catch (_) { /* ignore */ }
+        }
+      } else {
+        sourceState = 'manual';
+        setSourceStatus('epg.nextpvrSourceManual', path, true);
+      }
+    } catch (_) {
+      sourceState = 'manual';
+      setSourceStatus('epg.nextpvrSourceManual', path, true);
+    } finally {
+      sourceCheckInFlight = false;
+    }
+  }
+
   function syncSource() {
     const source = el('epgSource').value || 'tvtv';
     const tvtv = source === 'tvtv';
     el('epgTvtvFields').hidden = !tvtv;
     el('epgTvtvHint').hidden = !tvtv;
     el('epgLocalPanel').hidden = tvtv;
+    if (!tvtv) setSourceStatus('');
     el('epgSave').textContent = t(tvtv ? 'epg.save' : 'epg.saveLocal');
     updateControls();
   }
@@ -237,6 +335,8 @@
       download.download = data.guideFile || 'guide.xml';
     }
     renderProgress(guide, !!(data.enabled && data.xmltvAvailable));
+    if (data.source === 'tvtv') ensureNextPvrSource(data);
+    else setSourceStatus('');
   }
 
   function stopPolling() {
@@ -321,7 +421,10 @@
   });
   el('epgSource').addEventListener('change', () => {
     syncSource();
-    if (el('epgSource').value === 'tvtv') lookupLineups();
+    if (el('epgSource').value === 'tvtv') {
+      lookupLineups();
+      if (config) ensureNextPvrSource(config);
+    }
   });
   el('epgEnabled').addEventListener('change', updateControls);
   el('epgPostal').addEventListener('input', () => scheduleLookup(450));
@@ -368,6 +471,7 @@
     try {
       const result = await P.api('api/epg/config', { method: 'POST', body });
       config = result;
+      resetNextPvrSourceCheck();
       fillForm(result);
       renderStatus(result);
       if (result.guide && result.guide.running) {

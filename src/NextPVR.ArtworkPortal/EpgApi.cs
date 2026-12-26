@@ -30,6 +30,7 @@ public static class EpgApi
             ["xmltvAvailable"] = options.Enabled && File.Exists(guidePath),
             ["localXmltvAvailable"] = File.Exists(settings.XmltvPath),
             ["tvtvXmltvAvailable"] = File.Exists(settings.TvtvXmltvPath),
+            ["tvtvXmltvPath"] = settings.TvtvXmltvPath,
             ["remoteProviderAvailable"] = true,
             ["guide"] = guide,
             ["note"] = "Guide TVTV.ca téléchargé automatiquement selon le code postal, le type de réception et le lineup choisi."

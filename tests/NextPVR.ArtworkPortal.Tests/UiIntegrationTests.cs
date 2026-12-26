@@ -452,7 +452,7 @@ public static class UiIntegrationTests
         {
             "apEpgForm", "apEpgEnabled", "apEpgTvtvFields", "apEpgPostal", "apEpgReception", "apEpgLineup",
             "apEpgLineupHint", "apEpgAutoTime", "apEpgSave", "apEpgDownload", "apEpgImport", "apEpgFile",
-            "apEpgSchedule", "apEpgStatusList", "apEpgProgress", "apEpgProgressBar", "apEpgStatusMessage"
+            "apEpgNextpvrSource", "apEpgSchedule", "apEpgStatusList", "apEpgProgress", "apEpgProgressBar", "apEpgStatusMessage"
         })
             Check.Contains("id=\"" + id + "\"", text, "EPG panel field " + id);
         Check.Contains("id=\"apEpgAutoTime\" type=\"time\"", text, "daily schedule time field");
@@ -468,6 +468,9 @@ public static class UiIntegrationTests
         Check.Contains("id=\"nextpvr-epg-i18n\" type=\"application/json\"", text, "i18n bundle embedded");
         Check.Contains("\"epg.autoUpdateTitle\":\"Mise à jour automatique du guide\"", text, "French bundle complete");
         Check.Contains("\"epg.autoUpdateTitle\":\"Automatic EPG Update\"", text, "English bundle complete");
+        Check.Contains("\"epg.nextpvrSourceManual\":\"Source XMLTV non inscrite dans NextPVR.", text, "French manual source fallback in bundle");
+        Check.Contains("\"epg.nextpvrSourceManual\":\"XMLTV source is not registered in NextPVR.", text, "English manual source fallback in bundle");
+        Check.Contains("\"epg.nextpvrSourceAdded\":\"Source XMLTV ajoutée automatiquement à NextPVR", text, "French automatic source message in bundle");
         Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
         Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=" + PortalInfo.Version + "\"", text, "versioned panel script");
         Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");

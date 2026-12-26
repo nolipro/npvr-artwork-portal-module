@@ -76,7 +76,8 @@ public static class NextPvrUi
         "epg.statusSize", "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading",
         "epg.statusDownloaded", "epg.importHint", "epg.file", "epg.import", "epg.importing",
         "epg.imported", "epg.tooLarge", "epg.autoUpdateTitle", "epg.autoUpdateTime",
-        "epg.autoUpdateHint",
+        "epg.autoUpdateHint", "epg.nextpvrSourceChecking", "epg.nextpvrSourcePresent",
+        "epg.nextpvrSourceAdded", "epg.nextpvrSourceManual",
         "epg.antenna", "epg.cable", "epg.satellite", "unit.b", "unit.kb", "unit.mb", "unit.gb",
         "common.serverUnreachable"
     };
@@ -136,6 +137,7 @@ public static class NextPvrUi
                     <p id="apEpgLineupHint" class="ap-epg-hint ap-epg-span" {{A("epg.lineupHint")}}>{{T("epg.lineupHint")}}</p>
                 </div>
                 <p id="apEpgTvtvHint" class="ap-epg-hint" {{A("epg.tvtvHint")}}>{{T("epg.tvtvHint")}}</p>
+                <p id="apEpgNextpvrSource" class="ap-epg-hint" role="status" aria-live="polite" hidden></p>
                 <div id="apEpgLocalPanel" class="ap-epg-local" hidden>
                     <p class="ap-epg-hint" {{A("epg.importHint")}}>{{T("epg.importHint")}}</p>
                     <div class="ap-epg-local-row">

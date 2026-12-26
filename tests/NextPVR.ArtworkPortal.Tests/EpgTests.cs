@@ -349,6 +349,8 @@ public static class EpgTests
         var initial = TestJson.Parse((await Send(runtime, "epg/config")).body);
         Check.Equal("", initial.GetProperty("autoUpdateTime").GetString(), "status exposes empty auto-update time by default");
         Check.Equal("", initial.GetProperty("autoUpdateTimeZone").GetString(), "status exposes empty timezone by default");
+        Check.Equal(runtime.Epg.TvtvXmltvPath, initial.GetProperty("tvtvXmltvPath").GetString(), "status exposes the TVTV XMLTV path for NextPVR source registration");
+        Check.True(runtime.Epg.TvtvXmltvPath.EndsWith(Path.Combine("artwork-portal", "tvtv.xml"), StringComparison.Ordinal), "TVTV path points to artwork-portal/tvtv.xml");
 
         var saved = await Send(runtime, "epg/config", "POST",
             "{\"enabled\":true,\"source\":\"local\",\"postalCode\":\"J2G1A1\",\"reception\":\"iptv\",\"provider\":\"Fictif\",\"autoUpdateTime\":\"03:30\",\"autoUpdateTimeZone\":\"America/Toronto\"}");

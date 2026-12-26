@@ -16,7 +16,9 @@ browser — without SSH, a second service, a second port, or another password.
 - **Automated TVTV.ca guide**: **Settings → Guide** (`/epg.html`) now embeds a two-column guide
   panel under **Schedules Direct** (postal code, reception, provider/lineup, **Save and download**,
   **Download XMLTV**, plus a status card). An optional daily time downloads TVTV.ca automatically
-  at the chosen local time, even when no page is open; see `EPG-LOCAL.fr.md`.
+  at the chosen local time, even when no page is open. `artwork-portal/tvtv.xml` is automatically
+  registered as an XMLTV source in **Settings → Guide → EPG Sources** through NextPVR's API, with a
+  documented manual fallback; see `EPG-LOCAL.fr.md`.
 - **Readable Channels grid**: in **Settings → Channels**, channel rows now use the same palette as
   the **Settings → Devices** list — rounded navy cards (`--ap-panel`) on the page background,
   amber channel names (`--ap-accent-2`), muted details (`--ap-muted`), green EPG source

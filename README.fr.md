@@ -18,7 +18,9 @@ sans mot de passe supplémentaire.
   en deux colonnes sous **Schedules Direct** (code postal, réception, fournisseur/lineup,
   **Enregistrer et télécharger**, **Télécharger XMLTV** et carte d’état). Une heure quotidienne
   facultative télécharge TVTV.ca automatiquement à l’heure locale choisie, même sans page
-  ouverte ; voir `EPG-LOCAL.fr.md`.
+  ouverte. Le fichier `artwork-portal/tvtv.xml` est automatiquement inscrit comme source XMLTV
+  dans **Settings → Guide → EPG Sources** via l’API NextPVR, avec procédure manuelle de repli
+  documentée ; voir `EPG-LOCAL.fr.md`.
 - **Grille Channels lisible** : dans **Settings → Channels**, les lignes du tableau des chaînes
   reprennent la palette de la liste **Settings → Devices** — cartes bleu nuit arrondies
   (`--ap-panel`) sur le fond de page, noms de chaînes ambre (`--ap-accent-2`), détails discrets
