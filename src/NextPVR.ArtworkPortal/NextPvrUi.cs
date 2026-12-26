@@ -1,5 +1,7 @@
 using System.IO.Pipelines;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -25,6 +27,10 @@ public static class NextPvrUi
     private const string ThemeScriptMarker = "id=\"nextpvr-settings-theme-script\"";
     private const string ContentAnchor = "<div id=\"content\">";
     private const string LogoutMarker = "id=\"logout\"";
+    private const string SchedulesDirectMarker = "id=\"sdLogin\"";
+    private const string EpgSectionMarker = "id=\"nextpvr-epg-section\"";
+    private const string EpgStyleMarker = "id=\"nextpvr-epg-style\"";
+    private const string EpgScriptMarker = "id=\"nextpvr-epg-script\"";
     private const string ThemeMarker = "id=\"nextpvr-theme\"";
     private const string PortalLink = "artwork-portal/index.html?v=" + PortalInfo.Version;
     private const string ThemeLink =
@@ -57,6 +63,115 @@ public static class NextPvrUi
             "<a id=\"nav-artwork-theme-settings\" href=\"#\">" +
             "<i class=\"fa fa-palette fa-fw sidebar-icon\"></i>" +
             $"<span class=\"sidebar-label\" data-ap-en=\"{en}\" data-ap-fr=\"{fr}\">{label}</span></a></li>";
+    }
+
+    private static readonly string[] EpgEmbedDictKeys =
+    {
+        "epg.sourceTvtv", "epg.sourceLocal", "epg.lineupEmpty", "epg.lineupChoose",
+        "epg.lineupChooseHint", "epg.lineupHint", "epg.lineupLoading", "epg.lineupReady",
+        "epg.lineupNone", "epg.lineupOffline", "epg.save", "epg.saveLocal", "epg.saving",
+        "epg.saved", "epg.savedAuto", "epg.needPostal", "epg.needReception", "epg.needLineup",
+        "epg.statusSource", "epg.statusLineup", "epg.statusZone", "epg.statusChannels",
+        "epg.statusProgrammes", "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever",
+        "epg.statusSize", "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading",
+        "epg.statusDownloaded", "epg.importHint", "epg.file", "epg.import", "epg.importing",
+        "epg.imported", "epg.tooLarge", "epg.autoUpdateTitle", "epg.autoUpdateTime",
+        "epg.autoUpdateHint",
+        "epg.antenna", "epg.cable", "epg.satellite", "unit.b", "unit.kb", "unit.mb", "unit.gb",
+        "common.serverUnreachable"
+    };
+
+    private static string BuildEpgEmbed(string lang)
+    {
+        string T(string key) => HtmlEscape(PortalI18n.Translate(lang, key));
+        string A(string key) =>
+            $"data-ap-en=\"{HtmlEscape(PortalI18n.Translate("en", key))}\" data-ap-fr=\"{HtmlEscape(PortalI18n.Translate("fr", key))}\"";
+        var bundle = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal)
+        {
+            ["fr"] = EpgEmbedDictKeys.ToDictionary(k => k, k => PortalI18n.Translate("fr", k), StringComparer.Ordinal),
+            ["en"] = EpgEmbedDictKeys.ToDictionary(k => k, k => PortalI18n.Translate("en", k), StringComparer.Ordinal)
+        };
+        var json = JsonSerializer.Serialize(bundle, new JsonSerializerOptions
+        {
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping
+        }).Replace("<", "\\u003c", StringComparison.Ordinal);
+
+        return $$"""
+<div class="container-fluid" id="nextpvr-epg-container">
+<div id="nextpvr-epg-section" class="ap-epg-embed" data-ap-lang="{{HtmlEscape(lang)}}">
+    <form id="apEpgForm" class="ap-epg-form" novalidate>
+        <div class="ap-epg-grid">
+            <div class="ap-epg-main">
+                <div class="ap-epg-toprow">
+                    <label class="ap-epg-check" for="apEpgEnabled">
+                        <input type="checkbox" id="apEpgEnabled">
+                        <span {{A("epg.enable")}}>{{T("epg.enable")}}</span>
+                    </label>
+                    <a id="nextpvr-epg-portal-button" class="btn btn-secondary btn-sm ap-epg-portal-btn" href="{{PortalLink}}&open=epg" target="_top">
+                        <i class="fa fa-calendar-alt"></i> <span {{A("epg.open")}}>{{T("epg.open")}}</span>
+                    </a>
+                    <label class="ap-epg-source" for="apEpgSource">
+                        <span {{A("epg.source")}}>{{T("epg.source")}}</span>
+                        <select id="apEpgSource" class="form-control form-control-sm">
+                            <option value="tvtv" {{A("epg.sourceTvtv")}}>{{T("epg.sourceTvtv")}}</option>
+                            <option value="local" {{A("epg.sourceLocal")}}>{{T("epg.sourceLocal")}}</option>
+                        </select>
+                    </label>
+                </div>
+                <div id="apEpgTvtvFields" class="ap-epg-fields">
+                    <label for="apEpgPostal" {{A("epg.postal")}}>{{T("epg.postal")}}</label>
+                    <input id="apEpgPostal" type="text" class="form-control form-control-sm" maxlength="7" autocomplete="postal-code" placeholder="J0J 1R0" aria-required="true">
+                    <label for="apEpgReception" {{A("epg.reception")}}>{{T("epg.reception")}}</label>
+                    <select id="apEpgReception" class="form-control form-control-sm">
+                        <option value="" {{A("epg.choose")}}>{{T("epg.choose")}}</option>
+                        <option value="antenna" {{A("epg.antenna")}}>{{T("epg.antenna")}}</option>
+                        <option value="cable" {{A("epg.cable")}}>{{T("epg.cable")}}</option>
+                        <option value="satellite" {{A("epg.satellite")}}>{{T("epg.satellite")}}</option>
+                        <option value="iptv">IPTV</option>
+                    </select>
+                    <label for="apEpgLineup" {{A("epg.lineup")}}>{{T("epg.lineup")}}</label>
+                    <select id="apEpgLineup" class="form-control form-control-sm" disabled>
+                        <option value="" {{A("epg.lineupEmpty")}}>{{T("epg.lineupEmpty")}}</option>
+                    </select>
+                    <p id="apEpgLineupHint" class="ap-epg-hint ap-epg-span" {{A("epg.lineupHint")}}>{{T("epg.lineupHint")}}</p>
+                </div>
+                <p id="apEpgTvtvHint" class="ap-epg-hint" {{A("epg.tvtvHint")}}>{{T("epg.tvtvHint")}}</p>
+                <div id="apEpgLocalPanel" class="ap-epg-local" hidden>
+                    <p class="ap-epg-hint" {{A("epg.importHint")}}>{{T("epg.importHint")}}</p>
+                    <div class="ap-epg-local-row">
+                        <label for="apEpgFile" {{A("epg.file")}}>{{T("epg.file")}}</label>
+                        <input id="apEpgFile" type="file" accept=".json,application/json">
+                        <button type="button" id="apEpgImport" class="btn btn-secondary btn-sm" {{A("epg.import")}}>{{T("epg.import")}}</button>
+                    </div>
+                </div>
+                <div class="ap-epg-actions">
+                    <button id="apEpgSave" type="submit" class="btn btn-primary btn-sm" {{A("epg.save")}}>{{T("epg.save")}}</button>
+                    <a id="apEpgDownload" class="btn btn-secondary btn-sm" href="artwork-portal/api/epg/xmltv" download hidden {{A("epg.download")}}>{{T("epg.download")}}</a>
+                </div>
+                <p id="apEpgMessage" class="ap-epg-message" role="status" aria-live="polite"></p>
+            </div>
+            <div class="ap-epg-side">
+                <div id="apEpgSchedule" class="ap-epg-schedule">
+                    <div class="ap-epg-side-title" {{A("epg.autoUpdateTitle")}}>{{T("epg.autoUpdateTitle")}}</div>
+                    <label class="ap-epg-time-row" for="apEpgAutoTime">
+                        <span {{A("epg.autoUpdateTime")}}>{{T("epg.autoUpdateTime")}}</span>
+                        <input id="apEpgAutoTime" type="time" class="form-control form-control-sm">
+                    </label>
+                    <p class="ap-epg-hint ap-epg-time-hint" {{A("epg.autoUpdateHint")}}>{{T("epg.autoUpdateHint")}}</p>
+                </div>
+                <section class="ap-epg-status-card" aria-labelledby="apEpgStatusTitle">
+                    <h4 id="apEpgStatusTitle" {{A("epg.statusTitle")}}>{{T("epg.statusTitle")}}</h4>
+                    <dl id="apEpgStatusList" class="ap-epg-status-list"></dl>
+                    <div id="apEpgProgress" class="ap-epg-progress" hidden><div id="apEpgProgressBar" class="ap-epg-progress-bar"></div></div>
+                    <p id="apEpgStatusMessage" class="ap-epg-hint" role="status" aria-live="polite"></p>
+                </section>
+            </div>
+        </div>
+    </form>
+</div>
+</div>
+<script id="nextpvr-epg-i18n" type="application/json">{{json}}</script>
+""";
     }
 
     private static string BuildThemePanel(string chosen, bool envForced, string lang)
@@ -399,6 +514,63 @@ public static class NextPvrUi
                     updated = updated.Insert(bodyIdx, ThemeSettingsScript + "\n");
                     changed = true;
                 }
+            }
+        }
+
+        // EPG configuration panel on NextPVR's Guide setup page (/epg.html), under Schedules
+        // Direct. It is placed after the Vue mount (<div id="app">...</div>) so NextPVR's Vue
+        // template compilation cannot strip the stylesheet link or re-render our listeners away.
+        if (!updated.Contains(EpgSectionMarker, StringComparison.Ordinal))
+        {
+            var sdIdx = updated.IndexOf(SchedulesDirectMarker, StringComparison.Ordinal);
+            if (sdIdx >= 0)
+            {
+                var formEnd = updated.IndexOf("</form>", sdIdx, StringComparison.OrdinalIgnoreCase);
+                if (formEnd > 0)
+                {
+                    var insertAt = -1;
+                    var scriptIdx = updated.IndexOf("<script", formEnd, StringComparison.OrdinalIgnoreCase);
+                    if (scriptIdx > formEnd)
+                    {
+                        var appClose = updated.LastIndexOf("</div>", scriptIdx, StringComparison.OrdinalIgnoreCase);
+                        if (appClose >= formEnd) insertAt = appClose + "</div>".Length;
+                    }
+                    if (insertAt < 0)
+                    {
+                        var bodyEnd = updated.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                        var appClose = bodyEnd > formEnd
+                            ? updated.LastIndexOf("</div>", bodyEnd, StringComparison.OrdinalIgnoreCase)
+                            : -1;
+                        if (appClose >= formEnd) insertAt = appClose + "</div>".Length;
+                    }
+                    if (insertAt >= 0)
+                    {
+                        updated = updated.Insert(insertAt, "\n" + BuildEpgEmbed(language) + "\n");
+                        changed = true;
+                    }
+                }
+            }
+        }
+        if (updated.Contains(EpgSectionMarker, StringComparison.Ordinal) &&
+            !updated.Contains(EpgStyleMarker, StringComparison.Ordinal))
+        {
+            var headEnd = updated.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            if (headEnd >= 0)
+            {
+                updated = updated.Insert(headEnd,
+                    $"<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v={PortalInfo.Version}\">\n");
+                changed = true;
+            }
+        }
+        if (updated.Contains(EpgSectionMarker, StringComparison.Ordinal) &&
+            !updated.Contains(EpgScriptMarker, StringComparison.Ordinal))
+        {
+            var bodyIdx = updated.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+            if (bodyIdx >= 0)
+            {
+                updated = updated.Insert(bodyIdx,
+                    $"<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v={PortalInfo.Version}\"></script>\n");
+                changed = true;
             }
         }
 

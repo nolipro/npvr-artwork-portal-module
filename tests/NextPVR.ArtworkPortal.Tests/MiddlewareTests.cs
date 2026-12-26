@@ -321,19 +321,19 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.0-epg-compact\"", indexText, "versioned relative css");
-        Check.Contains("src=\"./app.js?v=2.5.0-epg-compact\"", indexText, "versioned relative app.js");
+        Check.Contains("href=\"./style.css?v=2.5.0-tvtv-auto\"", indexText, "versioned relative css");
+        Check.Contains("src=\"./app.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
-        Check.Contains("src=\"./i18n.js?v=2.5.0\"", indexText, "versioned relative i18n.js");
+        Check.Contains("src=\"./i18n.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative i18n.js");
         Check.Contains("src=\"./common.js?v=2.5.0\"", indexText, "versioned relative common.js");
         Check.Contains("src=\"./detail.js?v=2.5.0\"", indexText, "versioned relative detail.js");
         Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
         Check.Contains("id=\"readOnlyNotice\"", indexText, "read-only notice");
         Check.Contains("id=\"btnBackups\"", indexText, "backups button");
-        Check.Contains("id=\"btnEpg\"", indexText, "EPG settings button");
+        Check.False(indexText.Contains("id=\"btnEpg\"", StringComparison.Ordinal), "EPG button moved to NextPVR guide page");
         Check.Contains("id=\"btnDiagnostics\"", indexText, "diagnostics button");
         Check.Contains("id=\"backupsDialog\"", indexText, "backups dialog");
         Check.Contains("id=\"diagnosticsDialog\"", indexText, "diagnostics dialog");
@@ -348,6 +348,8 @@ public static class MiddlewareTests
             ("/artwork-portal/detail.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/app.js", "application/javascript; charset=utf-8"),
             ("/artwork-portal/epg.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/epg-nextpvr.js", "application/javascript; charset=utf-8"),
+            ("/artwork-portal/epg-nextpvr.css", "text/css; charset=utf-8"),
             ("/artwork-portal/favicon.svg", "image/svg+xml"),
         };
         foreach (var (path, contentType) in assets)
@@ -368,6 +370,12 @@ public static class MiddlewareTests
                 Check.False(text.Contains("fetch('/api", StringComparison.Ordinal), path + " has no absolute fetch");
             }
         }
+
+        // Embedded EPG panel stylesheet: two columns on desktop, single column fallback on narrow pages.
+        var epgCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/epg-nextpvr.css")));
+        Check.Contains("grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr)", epgCss, "EPG panel two-column grid");
+        Check.Contains(".ap-epg-status-card", epgCss, "EPG status card styles");
+        Check.Contains("@media (max-width: 900px)", epgCss, "EPG panel responsive breakpoint");
 
         // Theme stylesheet carries the Artwork Portal palette and stays self-contained.
         var themeCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/theme-nextpvr.css")));

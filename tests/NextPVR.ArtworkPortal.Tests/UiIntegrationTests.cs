@@ -15,6 +15,7 @@ public static class UiIntegrationTests
         tests.Add(("ui.theme-injection", ThemeInjection));
         tests.Add(("ui.theme-disabled", ThemeDisabled));
         tests.Add(("ui.settings-sidebar-transform", SettingsSidebarTransform));
+        tests.Add(("ui.guide-portal-button", GuidePortalButton));
         tests.Add(("ui.theme-settings-panel", ThemeSettingsPanel));
         tests.Add(("ui.page-header-transform", PageHeaderTransform));
         tests.Add(("ui.response-capture-transform", ResponseCaptureTransform));
@@ -399,6 +400,90 @@ public static class UiIntegrationTests
         Check.Contains(ThemeLink, compressedText, "theme link applied despite compression/cache headers");
         Check.Contains("no-store", ctx.Response.Headers.CacheControl.ToString(), "cache-control set");
         Check.Equal("no-store", ctx.Response.Headers["Cloudflare-CDN-Cache-Control"].ToString(), "Cloudflare no-store");
+    }
+
+    private static Task GuidePortalButton()
+    {
+        var html = Encoding.UTF8.GetBytes("""
+<!DOCTYPE html>
+<html>
+<head><title>Guide Setup</title></head>
+<body class="settings-body no-hscroll">
+    <div class="container-fluid" id="app">
+        <h5>Automatic EPG Update</h5>
+        <form class="col-lg-3 col-md-4" onsubmit="return false;">
+            <div class="form-row"><input type="text" id="epgUpdateTime"></div>
+        </form>
+        <hr />
+        <h5>Schedules Direct</h5>
+        <form class="col-lg-3 col-md-4">
+            <div class="form-row"><input type="text" id="schedulesDirectUsername"></div>
+            <div class="form-row"><button id="sdLogin" type="button" class="btn btn-secondary btn-sm col-8 d-none">Login</button></div>
+        </form>
+        <div id="updateDVBEPGModal" class="modal"></div>
+    </div>
+    <script src="vendor/vue/vue.min.js"></script>
+</body>
+</html>
+""");
+        var once = NextPvrUi.TransformHtml(html, lang: "fr");
+        var text = Encoding.UTF8.GetString(once);
+
+        // Embedded two-column EPG panel, directly under Schedules Direct and before the DVB modal.
+        Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-section\""), "EPG panel injected once");
+        Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-portal-button\""), "portal EPG button injected once");
+        Check.Contains("href=\"artwork-portal/index.html?v=" + PortalInfo.Version + "&open=epg\"", text, "portal button opens the portal EPG dialog");
+        Check.Contains("target=\"_top\"", text, "portal button escapes the settings iframe");
+        Check.Contains("data-ap-en=\"TV guide (EPG)\" data-ap-fr=\"Guide TV (EPG)\"", text, "portal button carries both languages");
+        var sdFormEnd = text.IndexOf("</form>", text.IndexOf("id=\"sdLogin\"", StringComparison.Ordinal), StringComparison.Ordinal);
+        var sectionAt = text.IndexOf("id=\"nextpvr-epg-section\"", StringComparison.Ordinal);
+        var modalAt = text.IndexOf("id=\"updateDVBEPGModal\"", StringComparison.Ordinal);
+        var vueScriptAt = text.IndexOf("<script src=\"vendor/vue/vue.min.js\">", StringComparison.Ordinal);
+        Check.True(sdFormEnd > 0 && modalAt > sdFormEnd && sectionAt > modalAt && vueScriptAt > sectionAt,
+            "EPG panel placed under Schedules Direct, outside Vue's #app mount and before its scripts");
+        Check.Contains("<div class=\"container-fluid\" id=\"nextpvr-epg-container\">", text, "EPG panel keeps the page container width");
+        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=" + PortalInfo.Version + "\">",
+            text, "versioned EPG panel stylesheet in head");
+        Check.True(text.IndexOf("id=\"nextpvr-epg-style\"", StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal),
+            "EPG stylesheet in head (inline styles inside #app are stripped by Vue)");
+
+        // Maquette fields and controls.
+        foreach (var id in new[]
+        {
+            "apEpgForm", "apEpgEnabled", "apEpgTvtvFields", "apEpgPostal", "apEpgReception", "apEpgLineup",
+            "apEpgLineupHint", "apEpgAutoTime", "apEpgSave", "apEpgDownload", "apEpgImport", "apEpgFile",
+            "apEpgSchedule", "apEpgStatusList", "apEpgProgress", "apEpgProgressBar", "apEpgStatusMessage"
+        })
+            Check.Contains("id=\"" + id + "\"", text, "EPG panel field " + id);
+        Check.Contains("id=\"apEpgAutoTime\" type=\"time\"", text, "daily schedule time field");
+        Check.Contains(">Enregistrer et télécharger</button>", text, "save and download label");
+        Check.Contains(">Télécharger XMLTV</a>", text, "XMLTV download label");
+        Check.Contains(">État du guide</h4>", text, "status card title");
+        Check.Contains(">Mise à jour automatique du guide</div>", text, "daily update heading");
+        Check.Contains(">TVTV.ca (automatique)</option>", text, "automatic TVTV source label");
+        Check.Contains(">Activer</span>", text, "enable checkbox label");
+        Check.Contains("data-ap-en=\"Save and download\" data-ap-fr=\"Enregistrer et télécharger\"", text, "save label carries both languages");
+
+        // Embedded i18n bundle and external script.
+        Check.Contains("id=\"nextpvr-epg-i18n\" type=\"application/json\"", text, "i18n bundle embedded");
+        Check.Contains("\"epg.autoUpdateTitle\":\"Mise à jour automatique du guide\"", text, "French bundle complete");
+        Check.Contains("\"epg.autoUpdateTitle\":\"Automatic EPG Update\"", text, "English bundle complete");
+        Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
+        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=" + PortalInfo.Version + "\"", text, "versioned panel script");
+        Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");
+
+        var twice = NextPvrUi.TransformHtml(once, lang: "fr");
+        Check.True(twice.AsSpan().SequenceEqual(once), "EPG panel injection is idempotent");
+
+        var english = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html, lang: "en"));
+        Check.Contains(">Save and download</button>", english, "panel localized in English");
+        Check.Contains(">Guide status</h4>", english, "status card localized in English");
+        Check.Contains(">TV guide (EPG)</span>", english, "portal button localized in English");
+
+        var otherPage = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(Encoding.UTF8.GetBytes(
+            "<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"></div></body></html>"), lang: "fr"));
+        Check.False(otherPage.Contains("nextpvr-epg", StringComparison.Ordinal), "EPG panel only injected on the guide setup page");
+        return Task.CompletedTask;
     }
 
     private sealed class MemoryBodyFeature : IHttpResponseBodyFeature

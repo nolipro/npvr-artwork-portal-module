@@ -14,6 +14,11 @@ sans mot de passe supplémentaire.
 
 ### Nouveautés de la 2.5.0
 
+- **Guide TVTV.ca automatique** : **Settings → Guide** (`/epg.html`) intègre désormais un panneau
+  en deux colonnes sous **Schedules Direct** (code postal, réception, fournisseur/lineup,
+  **Enregistrer et télécharger**, **Télécharger XMLTV** et carte d’état). Une heure quotidienne
+  facultative télécharge TVTV.ca automatiquement à l’heure locale choisie, même sans page
+  ouverte ; voir `EPG-LOCAL.fr.md`.
 - **Grille Channels lisible** : dans **Settings → Channels**, les lignes du tableau des chaînes
   reprennent la palette de la liste **Settings → Devices** — cartes bleu nuit arrondies
   (`--ap-panel`) sur le fond de page, noms de chaînes ambre (`--ap-accent-2`), détails discrets

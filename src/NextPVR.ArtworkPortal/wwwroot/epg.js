@@ -1,172 +1,412 @@
 'use strict';
-// Optional offline guide configuration; all other portal features remain independent.
+// Guide TV / EPG : configuration simplifiée TVTV.ca + acquisition automatique.
 (function (P) {
   const el = (id) => document.getElementById(id);
   const dialog = el('epgDialog');
   if (!dialog) return;
-  const t = (key) => window.I18n.t(key);
-  let available = false;
-  function message(key, bad = false) {
+  const t = (key, vars) => (window.I18n ? window.I18n.t(key, vars) : key);
+
+  let config = null;
+  let lineups = [];
+  let lookupSeq = 0;
+  let lookupTimer = null;
+  let pollTimer = null;
+  let saving = false;
+
+  const readonly = () => !!P.state.readOnly;
+  const compactPostal = (value) => String(value || '').trim().replace(/\s+/g, '').toUpperCase();
+  const receptionLabel = (value) => {
+    if (value === 'iptv') return 'IPTV';
+    return t('epg.' + value, {});
+  };
+  const formatDay = (value) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleDateString(P.lang() === 'fr' ? 'fr-CA' : 'en-CA', { day: 'numeric', month: 'short', year: 'numeric' });
+  };
+  const formatDateTime = (value) => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return '—';
+    return date.toLocaleString(P.lang() === 'fr' ? 'fr-CA' : 'en-CA',
+      { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  };
+
+  function setMessage(text, bad = false) {
     const target = el('epgMessage');
-    target.textContent = t(key);
-    target.style.color = bad ? '#bf4545' : '';
+    target.textContent = text || '';
+    target.classList.toggle('is-error', !!bad);
   }
-  function refresh() {
-    el('epgDownload').hidden = !available;
-    el('epgImport').disabled = !el('epgEnabled').checked || P.state.readOnly;
-    el('epgSave').disabled = P.state.readOnly;
-    for (const id of ['epgEnabled', 'epgPostal', 'epgReception', 'epgProvider']) el(id).disabled = P.state.readOnly;
+
+  function syncSource() {
+    const source = el('epgSource').value || 'tvtv';
+    const tvtv = source === 'tvtv';
+    el('epgTvtvFields').hidden = !tvtv;
+    el('epgTvtvHint').hidden = !tvtv;
+    el('epgLocalPanel').hidden = tvtv;
+    el('epgSave').textContent = t(tvtv ? 'epg.save' : 'epg.saveLocal');
+    updateControls();
   }
-  async function load() {
+
+  function updateControls() {
+    const ro = readonly();
+    const source = el('epgSource').value || 'tvtv';
+    for (const id of ['epgEnabled', 'epgSource', 'epgPostal', 'epgReception', 'epgAutoTime', 'epgFile'])
+      el(id).disabled = ro;
+    el('epgLineup').disabled = ro || source !== 'tvtv' || lineups.length === 0;
+    el('epgSave').disabled = ro || saving;
+    el('epgImport').disabled = ro || saving || source !== 'local' || !el('epgEnabled').checked;
+  }
+
+  function selectedProvider() {
+    const index = el('epgLineup').value;
+    if (index === '' || !lineups[Number(index)]) return null;
+    return lineups[Number(index)];
+  }
+
+  function providerLabel(provider) {
+    const name = provider.name || provider.lineupId;
+    const place = provider.location ? ' — ' + provider.location : '';
+    const type = provider.type === 'OTA' ? '' : '';
+    return name + place + type;
+  }
+
+  function resetLineupSelect(messageKey) {
+    const select = el('epgLineup');
+    const option = document.createElement('option');
+    option.value = '';
+    option.textContent = t(messageKey || 'epg.lineupEmpty');
+    select.replaceChildren(option);
+    select.disabled = true;
+  }
+
+  function selectLineup(preferred) {
+    const select = el('epgLineup');
+    select.replaceChildren();
+    const placeholder = document.createElement('option');
+    placeholder.value = '';
+    placeholder.textContent = lineups.length > 1 ? t('epg.lineupChoose') : t('epg.lineupEmpty');
+    select.appendChild(placeholder);
+    lineups.forEach((provider, index) => {
+      const option = document.createElement('option');
+      option.value = String(index);
+      option.textContent = providerLabel(provider);
+      select.appendChild(option);
+    });
+    const match = (wanted) => {
+      if (!wanted || !wanted.lineupId) return -1;
+      return lineups.findIndex((p) =>
+        p.lineupId === wanted.lineupId &&
+        (!wanted.headendId || p.headendId === wanted.headendId) &&
+        (!wanted.device || wanted.device === undefined || p.device === wanted.device));
+    };
+    let index = match(preferred);
+    if (index < 0 && lineups.length === 1) index = 0;
+    select.value = index >= 0 ? String(index) : '';
+    const hint = el('epgLineupHint');
+    const chosen = selectedProvider();
+    if (lineups.length === 0) {
+      hint.textContent = t('epg.lineupNone');
+      hint.classList.add('is-error');
+    } else if (chosen) {
+      hint.textContent = t('epg.lineupReady', { id: chosen.lineupId });
+      hint.classList.remove('is-error');
+    } else {
+      hint.textContent = t('epg.lineupChooseHint');
+      hint.classList.remove('is-error');
+    }
+  }
+
+  async function lookupLineups() {
+    const postal = el('epgPostal').value.trim();
+    const reception = el('epgReception').value;
+    const seq = ++lookupSeq;
+    const prior = selectedProvider();
+    const saved = config && config.source === 'tvtv' &&
+      compactPostal(config.postalCode) === compactPostal(postal) && config.reception === reception
+      ? { lineupId: config.lineupId, headendId: config.headendId, device: config.device }
+      : null;
+    const hint = el('epgLineupHint');
+    if (!postal || !reception) {
+      lineups = [];
+      resetLineupSelect();
+      hint.textContent = t('epg.lineupHint');
+      hint.classList.remove('is-error');
+      updateControls();
+      return;
+    }
+    el('epgLineup').disabled = true;
+    hint.textContent = t('epg.lineupLoading');
+    hint.classList.remove('is-error');
+    try {
+      const data = await P.api('api/epg/providers?postalCode=' + encodeURIComponent(postal) +
+        '&reception=' + encodeURIComponent(reception));
+      if (seq !== lookupSeq) return;
+      lineups = Array.isArray(data.providers) ? data.providers : [];
+      selectLineup(prior || saved);
+      if (lineups.length === 0 && data.notice) {
+        hint.textContent = data.notice;
+        hint.classList.add('is-error');
+      }
+    } catch (err) {
+      if (seq !== lookupSeq) return;
+      if (saved && saved.lineupId) {
+        lineups = [{
+          lineupId: saved.lineupId,
+          headendId: saved.headendId,
+          device: saved.device,
+          type: config.lineupType || '',
+          name: config.lineupName || config.provider || saved.lineupId,
+          location: ''
+        }];
+        selectLineup(saved);
+        hint.textContent = t('epg.lineupOffline');
+        hint.classList.add('is-error');
+      } else {
+        lineups = [];
+        resetLineupSelect();
+        hint.textContent = err.message;
+        hint.classList.add('is-error');
+      }
+    } finally {
+      if (seq === lookupSeq) updateControls();
+    }
+  }
+
+  function scheduleLookup(delay) {
+    clearTimeout(lookupTimer);
+    lookupTimer = setTimeout(() => { lookupLineups(); }, delay);
+  }
+
+  function row(list, label, value) {
+    if (value === undefined || value === null || value === '' || value === '—') return;
+    const dt = document.createElement('dt');
+    dt.textContent = label;
+    const dd = document.createElement('dd');
+    dd.textContent = value;
+    list.append(dt, dd);
+  }
+
+  function renderProgress(guide, available) {
+    const progress = el('epgProgress');
+    const bar = el('epgProgressBar');
+    const message = el('epgStatusMessage');
+    const running = !!(guide && guide.running);
+    progress.hidden = !running;
+    const percent = Math.max(0, Math.min(100, Number(guide && guide.percent) || 0));
+    bar.style.width = percent + '%';
+    message.classList.remove('is-error');
+    if (running) {
+      const detail = guide.total ? ' (' + guide.completed + '/' + guide.total + ')' : '';
+      message.textContent = (guide.detail || t('epg.statusDownloading')) + detail;
+    } else if (guide && guide.error) {
+      message.textContent = guide.error;
+      message.classList.add('is-error');
+    } else if (available) {
+      message.textContent = t('epg.statusReady');
+    } else {
+      message.textContent = t('epg.statusEmpty');
+    }
+  }
+
+  function renderStatus(data) {
+    config = data;
+    const guide = data.guide || {};
+    const list = el('epgStatusList');
+    list.replaceChildren();
+    row(list, t('epg.statusSource'), data.source === 'tvtv' ? t('epg.sourceTvtv') : t('epg.sourceLocal'));
+    if (data.source === 'tvtv') {
+      row(list, t('epg.statusLineup'), data.lineupName || guide.lineupName || data.provider || data.lineupId || '—');
+      if (data.postalCode)
+        row(list, t('epg.statusZone'), data.postalCode + (data.reception ? ' · ' + receptionLabel(data.reception) : ''));
+      if (guide.channels) row(list, t('epg.statusChannels'), P.fmtNum(guide.channels));
+      if (guide.programmes) row(list, t('epg.statusProgrammes'), P.fmtNum(guide.programmes));
+      if (guide.coverageStart && guide.coverageEnd)
+        row(list, t('epg.statusPeriod'), formatDay(guide.coverageStart) + ' → ' + formatDay(guide.coverageEnd));
+    } else if (guide.channels) {
+      row(list, t('epg.statusChannels'), P.fmtNum(guide.channels));
+      row(list, t('epg.statusProgrammes'), P.fmtNum(guide.programmes));
+    }
+    row(list, t('epg.statusUpdated'), guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever'));
+    if (guide.available && guide.bytes) row(list, t('epg.statusSize'), P.fmtBytes(guide.bytes));
+
+    const download = el('epgDownload');
+    const canDownload = !!(data.enabled && data.xmltvAvailable);
+    download.hidden = !canDownload;
+    if (canDownload) {
+      download.href = 'api/epg/xmltv?source=' + encodeURIComponent(data.source || 'tvtv');
+      download.download = data.guideFile || 'guide.xml';
+    }
+    renderProgress(guide, !!(data.enabled && data.xmltvAvailable));
+  }
+
+  function stopPolling() {
+    if (pollTimer) { clearTimeout(pollTimer); pollTimer = null; }
+  }
+
+  function schedulePoll() {
+    stopPolling();
+    pollTimer = setTimeout(pollOnce, 1200);
+  }
+
+  async function pollOnce() {
+    pollTimer = null;
+    if (!dialog.open) return;
     try {
       const data = await P.api('api/epg/config');
-      el('epgEnabled').checked = !!data.enabled;
-      el('epgPostal').value = data.postalCode || '';
-      el('epgReception').value = data.reception || '';
-      el('epgProvider').value = data.provider || '';
-      available = !!data.xmltvAvailable;
-      message('epg.ready');
-    } catch (err) { el('epgMessage').textContent = err.message; }
-    refresh();
+      const wasRunning = !!(config && config.guide && config.guide.running);
+      renderStatus(data);
+      if (data.guide && data.guide.running) {
+        schedulePoll();
+      } else if (wasRunning) {
+        if (data.guide && data.guide.error) setMessage(data.guide.error, true);
+        else if (data.guide && data.guide.available) setMessage(t('epg.statusDownloaded'));
+        window.dispatchEvent(new Event('epg:changed'));
+      }
+    } catch (err) {
+      setMessage(err.message, true);
+      if (dialog.open) schedulePoll();
+    }
   }
-  el('btnEpg').addEventListener('click', () => {
+
+  function fillForm(data) {
+    el('epgEnabled').checked = !!data.enabled;
+    el('epgSource').value = data.source === 'local' ? 'local' : 'tvtv';
+    el('epgPostal').value = data.postalCode || '';
+    el('epgReception').value = data.reception || '';
+    el('epgAutoTime').value = data.autoUpdateTime || '';
+    syncSource();
+  }
+
+  async function load() {
+    stopPolling();
+    try {
+      const data = await P.api('api/epg/config');
+      config = data;
+      fillForm(data);
+      renderStatus(data);
+      await lookupLineups();
+      if (data.guide && data.guide.running) schedulePoll();
+      setMessage('');
+    } catch (err) {
+      setMessage(err.message, true);
+    }
+  }
+
+  function openDialog() {
     if (!dialog.open) dialog.showModal();
     load();
+  }
+
+  let autoOpened = false;
+  function openFromQuery() {
+    if (autoOpened) return;
+    let requested = false;
+    try {
+      const params = new URLSearchParams(window.location.search);
+      requested = params.get('open') === 'epg' || window.location.hash === '#epg';
+    } catch (_) { /* URLSearchParams indisponible */ }
+    if (!requested) return;
+    autoOpened = true;
+    openDialog();
+  }
+  window.addEventListener('portal:ready', openFromQuery);
+  if (P.state && P.state.authed) openFromQuery();
+
+  const btnEpg = el('btnEpg');
+  if (btnEpg) btnEpg.addEventListener('click', openDialog);
+  el('closeEpg').addEventListener('click', () => { stopPolling(); dialog.close(); });
+  el('epgClose').addEventListener('click', () => { stopPolling(); dialog.close(); });
+  dialog.addEventListener('click', (event) => {
+    if (event.target === dialog) { stopPolling(); dialog.close(); }
   });
-  el('closeEpg').addEventListener('click', () => dialog.close());
-  el('epgClose').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
-  el('epgEnabled').addEventListener('change', refresh);
+  el('epgSource').addEventListener('change', () => {
+    syncSource();
+    if (el('epgSource').value === 'tvtv') lookupLineups();
+  });
+  el('epgEnabled').addEventListener('change', updateControls);
+  el('epgPostal').addEventListener('input', () => scheduleLookup(450));
+  el('epgReception').addEventListener('change', () => { clearTimeout(lookupTimer); lookupLineups(); });
+
+  function browserTimeZone() {
+    try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; }
+  }
+
   el('epgForm').addEventListener('submit', async (event) => {
     event.preventDefault();
-    if (P.state.readOnly) return;
+    if (readonly() || saving) return;
+    const source = el('epgSource').value || 'tvtv';
+    const enabled = el('epgEnabled').checked;
+    const postal = el('epgPostal').value.trim();
+    const reception = el('epgReception').value;
+    const autoUpdateTime = el('epgAutoTime').value || '';
+    let chosen = selectedProvider();
+    if (source === 'tvtv' && enabled) {
+      if (!postal) { setMessage(t('epg.needPostal'), true); el('epgPostal').focus(); return; }
+      if (!reception) { setMessage(t('epg.needReception'), true); el('epgReception').focus(); return; }
+      if (!chosen && reception !== 'antenna') {
+        setMessage(t('epg.needLineup'), true); el('epgLineup').focus(); return;
+      }
+    }
+    const body = {
+      enabled,
+      source,
+      postalCode: postal,
+      reception,
+      provider: chosen ? chosen.name : (reception === 'antenna' ? 'Antenne locale (OTA)' : ''),
+      lineupId: chosen ? chosen.lineupId : '',
+      headendId: chosen ? chosen.headendId : '',
+      device: chosen ? chosen.device : '',
+      lineupType: chosen ? chosen.type : (reception === 'antenna' ? 'OTA' : ''),
+      lineupName: chosen ? chosen.name : (reception === 'antenna' ? 'Antenne locale (OTA)' : ''),
+      days: 14,
+      autoUpdateTime: source === 'tvtv' ? autoUpdateTime : '',
+      autoUpdateTimeZone: source === 'tvtv' && autoUpdateTime ? browserTimeZone() : ''
+    };
+    saving = true;
+    updateControls();
+    setMessage(t('epg.saving'));
     try {
-      const result = await P.api('api/epg/config', { method: 'POST', body: {
-        enabled: el('epgEnabled').checked,
-        postalCode: el('epgPostal').value,
-        reception: el('epgReception').value,
-        provider: el('epgProvider').value,
-      }});
-      el('epgPostal').value = result.postalCode;
-      available = !!result.xmltvAvailable;
-      message('epg.saved');
-    } catch (err) { el('epgMessage').textContent = err.message; }
-    refresh();
+      const result = await P.api('api/epg/config', { method: 'POST', body });
+      config = result;
+      fillForm(result);
+      renderStatus(result);
+      if (result.guide && result.guide.running) {
+        setMessage(t('epg.savedAuto'));
+        schedulePoll();
+      } else {
+        setMessage(t('epg.saved'));
+        window.dispatchEvent(new Event('epg:changed'));
+      }
+      if (result.source === 'tvtv') lookupLineups();
+    } catch (err) {
+      setMessage(err.message, true);
+    } finally {
+      saving = false;
+      updateControls();
+    }
   });
+
   el('epgImport').addEventListener('click', async () => {
     const file = el('epgFile').files[0];
-    if (!file || P.state.readOnly || !el('epgEnabled').checked) return;
-    if (file.size > 2 * 1024 * 1024) { message('epg.tooLarge', true); return; }
+    if (!file || readonly() || !el('epgEnabled').checked || el('epgSource').value !== 'local') return;
+    if (file.size > 2 * 1024 * 1024) { setMessage(t('epg.tooLarge'), true); return; }
+    setMessage(t('epg.importing'));
     try {
       const response = await fetch('api/epg/import', {
         method: 'POST', credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-Portal-Action': '1' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Portal-Action': '1',
+          'X-Portal-Lang': P.lang()
+        },
         body: await file.arrayBuffer(),
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'HTTP ' + response.status);
-      available = true;
-      message('epg.imported');
-    } catch (err) { el('epgMessage').textContent = err.message; }
-    refresh();
-  });
-})(window.P);
-
-'use strict';
-// Opt-in proposal editor. It never calls NextPVR's native channel update API.
-(function (P) {
-  const dialog = document.getElementById('epgDialog');
-  const openButton = document.getElementById('btnEpg');
-  if (!dialog || !openButton) return;
-
-  const section = document.createElement('section');
-  section.id = 'epgMappings';
-  section.style.cssText = 'margin:1.25rem 0;padding:1rem;border:1px solid #4c5b75;border-radius:8px';
-  section.innerHTML = `
-    <h3>Association XMLTV / NextPVR — préparation locale</h3>
-    <p>Les associations sont sauvegardées séparément. Aucune chaîne, source EPG ou programmation NextPVR n'est modifiée. Appliquer ensuite manuellement dans Settings → Channels (instance de test uniquement).</p>
-    <p id="epgMapStatus" role="status" aria-live="polite"></p>
-    <div style="display:flex;flex-wrap:wrap;gap:.6rem">
-      <label>Chaîne NextPVR<br><select id="epgMapNext"></select></label>
-      <label>Chaîne XMLTV<br><select id="epgMapXmltv"></select></label>
-      <button type="button" id="epgMapAdd">Associer</button>
-      <button type="button" id="epgMapSuggest">Proposer les noms identiques</button>
-    </div>
-    <div id="epgMapList" style="margin:.75rem 0;max-height:16rem;overflow:auto"></div>
-    <button type="button" id="epgMapSave">Enregistrer les associations locales</button>`;
-  const slot = document.getElementById('epgMappingsSlot');
-  if (!slot) return;
-  const panel = document.createElement('details');
-  panel.className = 'epg-panel';
-  const summary = document.createElement('summary');
-  summary.textContent = 'Association des chaînes XMLTV / NextPVR';
-  panel.append(summary, section);
-  slot.appendChild(panel);
-  const el = (id) => document.getElementById(id);
-  let data = null;
-  let mapping = [];
-  const status = (text, error) => { el('epgMapStatus').textContent = text; el('epgMapStatus').style.color = error ? '#f87171' : ''; };
-  const readOnly = () => !!P.state.readOnly;
-
-  function option(select, value, text) {
-    const opt = document.createElement('option');
-    opt.value = String(value); opt.textContent = text; select.appendChild(opt);
-  }
-  function draw() {
-    if (!data) return;
-    for (const id of ['epgMapNext', 'epgMapXmltv']) el(id).replaceChildren();
-    for (const c of data.nextPvrChannels) option(el('epgMapNext'), c.id, (c.number ? c.number + ' — ' : '') + c.name);
-    for (const c of data.xmltvChannels) option(el('epgMapXmltv'), c.id, c.name + ' (' + c.id + ')');
-    const list = el('epgMapList'); list.replaceChildren();
-    for (const [index, m] of mapping.entries()) {
-      const n = data.nextPvrChannels.find(c => c.id === m.nextPvrId);
-      const x = data.xmltvChannels.find(c => c.id === m.xmltvId);
-      const row = document.createElement('div');
-      row.style.cssText = 'display:flex;gap:1rem;align-items:center;margin:.35rem 0';
-      const label = document.createElement('span');
-      label.textContent = (n ? n.name : String(m.nextPvrId)) + ' → ' + (x ? x.name + ' (' + x.id + ')' : m.xmltvId);
-      const remove = document.createElement('button'); remove.type = 'button';
-      remove.textContent = 'Retirer'; remove.disabled = readOnly();
-      remove.addEventListener('click', () => { mapping.splice(index, 1); draw(); });
-      row.append(label, remove); list.appendChild(row);
+      setMessage(t('epg.imported'));
+      await load();
+    } catch (err) {
+      setMessage(err.message, true);
     }
-    for (const id of ['epgMapAdd', 'epgMapSuggest', 'epgMapSave'])
-      el(id).disabled = readOnly() || !data.databaseAvailable || !data.xmltvChannels.length;
-  }
-  async function load() {
-    try {
-      data = await P.api('api/epg/mappings');
-      mapping = data.mappings.slice(); draw();
-      status(data.message || `Inventaire : ${data.nextPvrChannels.length} chaînes NextPVR, ${data.xmltvChannels.length} chaînes XMLTV. Aucun changement natif.`);
-    } catch (e) { status(e.message, true); }
-  }
-  openButton.addEventListener('click', load);
-  el('epgMapAdd').addEventListener('click', () => {
-    if (!data || readOnly()) return;
-    const nextPvrId = Number(el('epgMapNext').value);
-    const xmltvId = el('epgMapXmltv').value;
-    if (!nextPvrId || !xmltvId) return;
-    if (mapping.some(m => m.nextPvrId === nextPvrId || m.xmltvId === xmltvId)) {
-      status('Un seul appariement par chaîne. Retirer l’ancien avant de remplacer.', true); return;
-    }
-    mapping.push({ nextPvrId, xmltvId }); draw(); status('Association préparée (non enregistrée).');
-  });
-  el('epgMapSuggest').addEventListener('click', () => {
-    if (!data || readOnly()) return;
-    let added = 0;
-    for (const s of data.suggestions) {
-      if (!mapping.some(m => m.nextPvrId === s.nextPvrId || m.xmltvId === s.xmltvId)) {
-        mapping.push({ nextPvrId: s.nextPvrId, xmltvId: s.xmltvId }); added++;
-      }
-    }
-    draw(); status(`${added} proposition(s) ajoutée(s) localement; vérifier avant d’enregistrer.`);
-  });
-  el('epgMapSave').addEventListener('click', async () => {
-    if (readOnly() || !data) return;
-    try {
-      data = await P.api('api/epg/mappings', { method: 'POST', body: { mappings: mapping } });
-      mapping = data.mappings.slice(); draw();
-      status('Associations locales enregistrées. Aucun changement dans NextPVR : effectuer la sélection manuellement dans Settings → Channels.');
-    } catch (e) { status(e.message, true); }
   });
 })(window.P);

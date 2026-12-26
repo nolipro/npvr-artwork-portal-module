@@ -52,7 +52,9 @@ public static class TvtvHtmlXmltv
             if (!HasClass(node.Tag, "gridAiring")) continue;
             // Only accept a programme inside a grid-row for the explicitly selected source.
             var row = frames.FirstOrDefault(f => HasClass(f.Tag, "grid-row"));
-            if (row is null || GetAttribute(row.Tag, "data-source") != sourceId) continue;
+            if (row is null) continue;
+            var rowSource = GetAttribute(row.Tag, "data-source");
+            if (rowSource != sourceId) continue;
             var content = html.Substring(node.ContentStart, token.Index - node.ContentStart);
             var airing = Parse(node.Tag, content);
             if (airing is null) continue; // A decorative/placeholder grid element.

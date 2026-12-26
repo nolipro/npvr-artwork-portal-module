@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
   <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.5.0-epg-compact">
+  <link rel="stylesheet" href="./style.css?v=2.5.0-tvtv-auto">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -58,7 +58,6 @@
           <button id="btnClearCache" class="btn btn-ghost" type="button" data-i18n="app.clearCache">Vider le cache thumbs</button>
           <button id="btnBackups" class="btn btn-ghost" type="button" data-i18n="backups.open">Sauvegardes</button>
           <button id="btnDiagnostics" class="btn btn-ghost" type="button" data-i18n="diagnostics.open">Diagnostic</button>
-          <button id="btnEpg" class="btn btn-ghost" type="button" data-i18n="epg.open">Guide TV (EPG)</button>
         </div>
       </section>
 
@@ -136,50 +135,68 @@
     </div>
   </dialog>
 
-  <!-- Diagnostic -->
+  <!-- Guide TV / EPG -->
   <dialog id="epgDialog" class="dialog dialog-wide" aria-labelledby="epgTitle">
     <div class="dialog-inner">
-      <div class="dialog-head"><h3 id="epgTitle">Guide TV / EPG · Paramètres</h3><button type="button" id="closeEpg" class="icon-btn" data-i18n-aria-label="common.close" aria-label="Fermer">✕</button></div>
-      <p class="hint" data-i18n="epg.disclaimer">Désactivé par défaut. Aucune connexion TVTV.ca/TV Media : seuls les guides locaux autorisés ou fictifs sont pris en charge.</p>
-      <div class="epg-panels">
-      <details class="epg-panel" id="epgSourcePanel">
-        <summary>Configuration de la source</summary>
-        <div class="epg-panel-body">
-          <p class="hint">Source EPG locale, fournisseur et paramètres de réception. Aucun accès automatique à TVTV.ca.</p>
-      <form id="epgForm" class="epg-form">
-        <label><input id="epgEnabled" type="checkbox"> <span data-i18n="epg.enabled">Activer la source EPG locale</span></label>
-        <label for="epgPostal" data-i18n="epg.postal">Code postal canadien</label>
-        <input id="epgPostal" name="postalCode" type="text" maxlength="7" autocomplete="postal-code" placeholder="J2G 1A1" aria-required="true">
-        <label for="epgReception" data-i18n="epg.reception">Type de réception</label>
-        <select id="epgReception"><option value="" data-i18n="epg.choose">Choisir…</option><option value="cable" data-i18n="epg.cable">Câble</option><option value="satellite" data-i18n="epg.satellite">Satellite</option><option value="antenna" data-i18n="epg.antenna">Antenne</option><option value="iptv">IPTV</option></select>
-        <label for="epgProvider" data-i18n="epg.provider">Fournisseur (saisie manuelle)</label>
-        <input id="epgProvider" type="text" maxlength="100" autocomplete="off" placeholder="Fournisseur" data-i18n-placeholder="epg.providerPlaceholder">
-        <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer</button>
-      </form>
-        </div>
-      </details>
-      <details class="epg-panel" id="epgJsonPanel">
-        <summary>Importer un guide JSON local</summary>
-        <div class="epg-panel-body">
-      <p class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
-      <label for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
-      <input id="epgFile" type="file" accept=".json,application/json">
-      <div class="dialog-actions">
-        <button type="button" id="epgImport" class="btn btn-ghost" data-i18n="epg.import">Convertir en XMLTV</button>
-        <a id="epgDownload" class="btn btn-ghost" href="api/epg/xmltv" download="artwork-portal-epg.xml" hidden data-i18n="epg.download">Télécharger XMLTV</a>
-        <button type="button" id="epgClose" class="btn btn-ghost" data-i18n="common.close">Fermer</button>
+      <div class="dialog-head"><h3 id="epgTitle" data-i18n="epg.dialogTitle">Guide TV / EPG</h3><button type="button" id="closeEpg" class="icon-btn" data-i18n-aria-label="common.close" aria-label="Fermer">✕</button></div>
+      <div class="epg-layout">
+        <section class="epg-card">
+          <form id="epgForm" class="epg-form">
+            <div class="epg-toggle-row">
+              <label class="epg-check"><input id="epgEnabled" type="checkbox"> <span data-i18n="epg.enabled">Activer le guide TV</span></label>
+              <label class="epg-inline-field" for="epgSource"><span data-i18n="epg.source">Source du guide</span>
+                <select id="epgSource">
+                  <option value="tvtv" data-i18n="epg.sourceTvtv">TVTV.ca (automatique)</option>
+                  <option value="local" data-i18n="epg.sourceLocal">Fichier local (JSON)</option>
+                </select>
+              </label>
+            </div>
+            <div id="epgTvtvFields" class="epg-fields">
+              <label for="epgPostal" data-i18n="epg.postal">Code postal canadien</label>
+              <input id="epgPostal" name="postalCode" type="text" maxlength="7" autocomplete="postal-code" placeholder="J0J 1R0" aria-required="true">
+              <label for="epgReception" data-i18n="epg.reception">Type de réception</label>
+              <select id="epgReception">
+                <option value="" data-i18n="epg.choose">Choisir…</option>
+                <option value="antenna" data-i18n="epg.antenna">Antenne</option>
+                <option value="cable" data-i18n="epg.cable">Câble</option>
+                <option value="satellite" data-i18n="epg.satellite">Satellite</option>
+                <option value="iptv">IPTV</option>
+              </select>
+              <label for="epgLineup" data-i18n="epg.lineup">Fournisseur / lineup TVTV</label>
+              <select id="epgLineup" disabled><option value="" data-i18n="epg.lineupEmpty">Saisir le code postal et le type de réception…</option></select>
+              <p id="epgLineupHint" class="hint small" data-i18n="epg.lineupHint">Le lineup est résolu automatiquement selon le code postal et la réception.</p>
+              <label for="epgAutoTime" data-i18n="epg.autoUpdateTitle">Mise à jour automatique du guide</label>
+              <input id="epgAutoTime" type="time">
+              <p class="hint small" data-i18n="epg.autoUpdateHint">Chaque jour, à l’heure locale du navigateur (facultatif).</p>
+            </div>
+            <p id="epgTvtvHint" class="hint" data-i18n="epg.tvtvHint">Le guide TVTV.ca (~14 jours) est téléchargé automatiquement dès l’enregistrement. Les identifiants de chaînes TVTV existants sont conservés.</p>
+            <div class="epg-actions">
+              <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer et télécharger</button>
+              <a id="epgDownload" class="btn btn-ghost" href="api/epg/xmltv" download hidden data-i18n="epg.download">Télécharger XMLTV</a>
+            </div>
+            <p id="epgMessage" class="epg-message" role="status" aria-live="polite"></p>
+          </form>
+        </section>
+        <section class="epg-card epg-status-card" aria-labelledby="epgStatusTitle">
+          <h4 id="epgStatusTitle" data-i18n="epg.statusTitle">État du guide</h4>
+          <dl id="epgStatusList" class="epg-status-list"></dl>
+          <div id="epgProgress" class="epg-progress" hidden><div id="epgProgressBar" class="epg-progress-bar"></div></div>
+          <p id="epgStatusMessage" class="hint" role="status" aria-live="polite"></p>
+        </section>
+        <details class="epg-panel" id="epgLocalPanel" hidden>
+          <summary data-i18n="epg.localImport">Importer un guide JSON local</summary>
+          <div class="epg-panel-body">
+            <p class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
+            <div class="epg-local-row">
+              <label for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
+              <input id="epgFile" type="file" accept=".json,application/json">
+              <button type="button" id="epgImport" class="btn btn-ghost btn-sm" data-i18n="epg.import">Convertir en XMLTV</button>
+            </div>
+          </div>
+        </details>
       </div>
-      <p id="epgMessage" role="status" aria-live="polite"></p>
-        </div>
-      </details>
-      <div id="epgMappingsSlot"></div>
-      <div id="tvtvSourceSlot"></div>
-      <div id="tvtvHtmlImportSlot"></div>
-      <div id="tvtvBatchValidationSlot"></div>
-      <section class="epg-guide-state" aria-labelledby="epgGuideStateTitle">
-        <h4 id="epgGuideStateTitle">État du guide TVTV</h4>
-        <p id="epgTvtvGuideStatus" role="status" aria-live="polite">Source TVTV non active sur cette instance ou réservée au test local.</p>
-      </section>
+      <div class="dialog-actions">
+        <button type="button" id="epgClose" class="btn btn-ghost" data-i18n="common.close">Fermer</button>
       </div>
     </div>
   </dialog>
@@ -200,12 +217,10 @@
     </div>
   </dialog>
 
-  <script src="./i18n.js?v=2.5.0" defer></script>
+  <script src="./i18n.js?v=2.5.0-tvtv-auto" defer></script>
   <script src="./common.js?v=2.5.0" defer></script>
   <script src="./detail.js?v=2.5.0" defer></script>
-  <script src="./app.js?v=2.5.0-epg-compact" defer></script>
-  <script src="./epg.js?v=2.5.0-epg-compact" defer></script>
-  <script src="./epg-compact-status.js?v=2.5.0-epg-compact" defer></script>
-  <script src="./epg-tvtv-source.js?v=2.5.0-epg-compact" defer></script>
+  <script src="./app.js?v=2.5.0-tvtv-auto" defer></script>
+  <script src="./epg.js?v=2.5.0-tvtv-auto" defer></script>
 </body>
 </html>

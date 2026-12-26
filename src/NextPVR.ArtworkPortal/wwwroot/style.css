@@ -25,10 +25,6 @@
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
-.epg-form { display: grid; gap: .7rem; margin: 1rem 0; }
-.epg-form input[type="text"], .epg-form select { width: 100%; min-height: 2.5rem; border: 1px solid var(--line); border-radius: .4rem; padding: .5rem; background: var(--panel); color: inherit; }
-.epg-form button { justify-self: start; }
-
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
 body {
@@ -615,127 +611,62 @@ a { color: var(--accent-2); }
 .portal-tmdb-logo[hidden] { display: none; }
 .portal-tmdb-logo img { display: block; width: min(160px, 100%); height: auto; margin: .75rem 0; }
 
-/* XMLTV / NextPVR channel mapping: accessible control contrast */
-.epg-form select,
-.epg-form input[type="text"] {
-  background-color: #17243b;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  color-scheme: dark;
+/* ---------- Guide TV / EPG ---------- */
+#epgDialog .dialog-inner { max-height: min(86vh, 880px); overflow: auto; }
+.epg-layout { display: grid; gap: .75rem; min-width: 0; }
+.epg-card {
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--panel); padding: .9rem 1rem;
+  display: flex; flex-direction: column; gap: .65rem; min-width: 0;
 }
-
-.epg-form select option {
-  background-color: #17243b;
-  color: #f1f5ff;
+#epgDialog .epg-form { padding: 0; display: grid; gap: .65rem; }
+.epg-toggle-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
+.epg-check { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.epg-inline-field { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--muted); }
+.epg-inline-field select {
+  min-height: 2.25rem; border: 1px solid #52627d; border-radius: .45rem;
+  padding: .35rem .5rem; background-color: #17243b; color: #f1f5ff; color-scheme: dark; font: inherit;
 }
-
-.epg-form button {
-  background-color: #263957;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  border-radius: .4rem;
-  padding: .5rem .8rem;
-  cursor: pointer;
+.epg-inline-field select option { background-color: #17243b; color: #f1f5ff; }
+.epg-fields { display: grid; grid-template-columns: minmax(120px, 185px) minmax(0, 1fr); gap: .45rem .75rem; align-items: center; }
+.epg-fields > label { font-size: .82rem; color: var(--muted); }
+.epg-fields > .hint { grid-column: 1 / -1; }
+#epgDialog .epg-form input[type="text"],
+#epgDialog .epg-form input[type="time"],
+#epgDialog .epg-form select {
+  width: 100%; min-height: 2.35rem; border: 1px solid #52627d; border-radius: .45rem;
+  padding: .4rem .55rem; background-color: #17243b; color: #f1f5ff; color-scheme: dark; font: inherit;
 }
-
-.epg-form button:disabled {
-  background-color: #293346;
-  color: #c0c9d8;
-  opacity: .65;
-  cursor: not-allowed;
+#epgDialog .epg-form select option { background-color: #17243b; color: #f1f5ff; }
+#epgDialog .epg-form input:disabled,
+#epgDialog .epg-form select:disabled { opacity: .62; cursor: not-allowed; }
+.epg-actions { display: flex; flex-wrap: wrap; gap: .55rem; align-items: center; }
+.epg-message { margin: 0; min-height: 1.2em; color: var(--muted); font-size: .82rem; line-height: 1.45; overflow-wrap: anywhere; }
+.is-error { color: var(--bad) !important; }
+.epg-status-card h4 { margin: 0; font-size: .92rem; }
+.epg-status-list { margin: 0; display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: .3rem .75rem; font-size: .82rem; }
+.epg-status-list dt { color: var(--muted); }
+.epg-status-list dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.epg-progress { height: .55rem; border-radius: 999px; background: var(--bg-2); border: 1px solid var(--line); overflow: hidden; }
+.epg-progress-bar { height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); transition: width .25s ease; }
+#epgDialog .epg-panel {
+  min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: var(--panel); overflow: hidden;
 }
-
-/* XMLTV channel mapping: readable controls */
-#epgMapNext,
-#epgMapXmltv {
-  background: #17243b;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  border-radius: .4rem;
-  padding: .5rem;
-  color-scheme: dark;
+#epgDialog .epg-panel > summary {
+  padding: .75rem 1rem; cursor: pointer; font-size: .88rem; font-weight: 650;
+  color: var(--text); background: var(--panel-2);
 }
-
-#epgMapNext option,
-#epgMapXmltv option {
-  background: #17243b;
-  color: #f1f5ff;
-}
-
-#epgMapAdd,
-#epgMapSuggest,
-#epgMapSave {
-  background: #263957;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  border-radius: .4rem;
-  padding: .5rem .8rem;
-  cursor: pointer;
-}
-
-#epgMapAdd:disabled,
-#epgMapSuggest:disabled,
-#epgMapSave:disabled {
-  background: #293346;
-  color: #c0c9d8;
-  opacity: .65;
-  cursor: not-allowed;
-}
-
-/* XMLTV mapping: remove button contrast */
-#epgMappingsList button,
-#epgMapList button {
-  background-color: #263957;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  border-radius: .4rem;
-  padding: .5rem .8rem;
-  cursor: pointer;
-}
-
-#epgMappingsList button:disabled,
-#epgMapList button:disabled {
-  background-color: #293346;
-  color: #c0c9d8;
-  opacity: .65;
-  cursor: not-allowed;
-}
-
-/* XMLTV mapping: Remove button contrast */
-#epgMapList button {
-  background-color: #263957;
-  color: #f1f5ff;
-  border: 1px solid #52627d;
-  border-radius: .4rem;
-  padding: .5rem .8rem;
-  cursor: pointer;
-}
-
-#epgMapList button:disabled {
-  background-color: #293346;
-  color: #c0c9d8;
-  opacity: .65;
-  cursor: not-allowed;
-}
-
-/* Guide TV / EPG : regroupement compact, cohérent avec le thème Artwork Portal. */
-#epgDialog .dialog-inner { max-height: min(85vh, 850px); overflow: auto; }
-#epgDialog .epg-panels { display: grid; gap: .55rem; min-width: 0; }
-#epgDialog .epg-panel { min-width: 0; border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel); overflow: hidden; }
-#epgDialog .epg-panel > summary { padding: .75rem 1rem; cursor: pointer; font-size: .9rem; font-weight: 650; color: var(--text); background: var(--panel-2); }
 #epgDialog .epg-panel > summary:hover { color: var(--accent-2); }
 #epgDialog .epg-panel[open] > summary { border-bottom: 1px solid var(--line); }
-#epgDialog .epg-panel-body, #epgDialog .epg-tool-content { padding: .8rem 1rem; min-width: 0; }
-#epgDialog .epg-tool-content h3, #epgDialog #epgMappings h3 { font-size: .92rem; margin: 0 0 .6rem; }
-#epgDialog .epg-tool-content p, #epgDialog #epgMappings p { font-size: .82rem; line-height: 1.5; }
-#epgDialog .epg-tool-content input[type="file"] { max-width: 100%; }
-#epgDialog #epgMappings { margin: 0 !important; padding: .8rem 1rem !important; border: 0 !important; background: transparent !important; }
-#epgDialog #epgMappings select { max-width: 100%; border: 1px solid var(--line); background: var(--panel-2); padding: .4rem; border-radius: .4rem; }
-#epgDialog #epgMappings button, #epgDialog .epg-tool-content button { max-width: 100%; }
-#epgDialog .epg-technical { margin-top: .5rem; font-size: .8rem; }
-#epgDialog .epg-technical > summary { cursor: pointer; color: var(--accent-2); padding: .4rem 0; }
-#epgDialog .epg-technical pre { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 15rem; overflow: auto; padding: .7rem; background: var(--bg-2); border-radius: 8px; border: 1px solid var(--line); font: .72rem/1.45 var(--mono); }
-#epgDialog .epg-guide-state { border: 1px solid var(--line); border-radius: var(--radius-sm); background: var(--panel-2); padding: .75rem 1rem; }
-#epgDialog .epg-guide-state h4 { font-size: .86rem; margin: 0 0 .4rem; }
-#epgDialog .epg-guide-state p { color: var(--muted); font-size: .8rem; margin: 0; overflow-wrap: anywhere; }
-@media (max-width: 640px) { #epgDialog .dialog-inner { padding: 14px; } #epgDialog .epg-tool-content, #epgDialog .epg-panel-body { padding: .7rem; } }
+#epgDialog .epg-panel-body { padding: .8rem 1rem; min-width: 0; }
+.epg-local-row { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; margin-top: .55rem; }
+.epg-local-row label { font-size: .82rem; color: var(--muted); }
+.epg-local-row input[type="file"] { max-width: 100%; color: var(--text); }
+@media (max-width: 640px) {
+  #epgDialog .dialog-inner { padding: 14px; }
+  #epgDialog .epg-panel-body { padding: .7rem; }
+  .epg-fields { grid-template-columns: 1fr; gap: .25rem; }
+  .epg-fields > .hint { margin-top: .25rem; }
+  .epg-toggle-row { align-items: flex-start; flex-direction: column; }
+}

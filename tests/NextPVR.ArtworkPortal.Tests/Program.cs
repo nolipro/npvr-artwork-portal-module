@@ -7,7 +7,7 @@ public static class Program
         var tests = new List<(string Name, Func<Task> Fn)>();
         ConfigAndCatalogTests.Register(tests);
         EpgTests.Register(tests);
-        EpgChannelMappingTests.Register(tests);
+        TvtvSourceCompatibilityTests.Register(tests);
         BackupThumbnailTests.Register(tests);
         ImageAndLibraryTests.Register(tests);
         MutationsTests.Register(tests);

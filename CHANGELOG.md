@@ -2,6 +2,30 @@
 
 ## 2.5.0
 
+- **Automatic TVTV.ca guide**: the **Guide TV (EPG)** dialog is rebuilt around a single
+  **TVTV.ca (automatic)** source: postal code + reception type, with the OTA lineup derived
+  automatically from the postal code and cable/satellite/IPTV providers looked up from TVTV.
+  Saving triggers a background acquisition of ~14 days (6-hour grid chunks, 4 in parallel, 3
+  attempts per chunk) written atomically to `artwork-portal/tvtv.xml`, with live progress,
+  coverage/channel/programme stats and a download link. `tvtv.ca.{sourceId}` channel ids are
+  preserved for existing associations; guides older than 12 hours are refreshed on demand.
+  `GET/POST api/epg/config`, `GET api/epg/providers` and `GET api/epg/xmltv` remain
+  session-protected (see `EPG-LOCAL.fr.md`). The local JSON import is kept as a secondary source
+  (`local`, `epg.xml`), and the former TVTV test panels, scripts and routes are removed. The
+  **Guide TV (EPG)** entry is now a button injected under **Schedules Direct** on NextPVR's Guide
+  settings page (`/epg.html`, from `settings.html?tab=guide`) that opens the portal with the EPG
+  dialog already open (`artwork-portal/index.html?open=epg`). The portal header button and the
+  portal-side XMLTV/NextPVR channel-mapping UI, API, storage and tests are removed; channels are
+  associated in NextPVR (**Settings → Channels**). The EPG configuration is now embedded directly
+  in `/epg.html` under **Schedules Direct** as a two-column panel (form on the left with
+  **Enable**, **TV guide (EPG)**, source, postal code, reception, provider/lineup, **Save and
+  download** and **Download XMLTV**; **Automatic EPG Update** time and the **Guide status** card on
+  the right), served by the new asset `artwork-portal/epg-nextpvr.js`. The optional daily time is
+  interpreted in the browser's local timezone (IANA id stored in `epg-settings.json`); the hosted
+  `TvtvAutoUpdateService` checks every 15 s and runs at most one automatic download per day, even
+  with no page open, catching up later the same day after downtime. A manual refresh after the
+  chosen time counts as that day's update (one before it still lets the scheduled download run).
+  `autoUpdateTime` / `autoUpdateTimeZone` are exposed by `GET/POST api/epg/config`.
 - **Channels grid colours**: Settings → Channels rows now reuse the Settings → Devices list
   palette: rounded navy cards (`--ap-panel`), amber channel names (`--ap-accent-2`), muted details
   (`--ap-muted`), green EPG source (`--ap-ok`) and `--ap-panel-2` on hover/selection instead of the
@@ -36,6 +60,33 @@
 
 ## 2.5.0 (français)
 
+- **Guide TVTV.ca automatique** : la fenêtre **Guide TV (EPG)** est reconstruite autour d’une
+  source unique **TVTV.ca (automatique)** : code postal + type de réception, lineup OTA déduit
+  automatiquement du code postal et fournisseurs câble/satellite/IPTV recherchés auprès de TVTV.
+  L’enregistrement lance une acquisition en arrière-plan d’environ 14 jours (tranches de 6 h,
+  4 en parallèle, 3 tentatives par tranche) écrite atomiquement dans `artwork-portal/tvtv.xml`,
+  avec progression en direct, statistiques de couverture/chaînes/émissions et lien de
+  téléchargement. Les identifiants `tvtv.ca.{sourceId}` sont conservés pour les associations
+  existantes ; un guide de plus de 12 h est rafraîchi à la demande.
+  `GET/POST api/epg/config`, `GET api/epg/providers` et `GET api/epg/xmltv` restent protégés par
+  la session NextPVR (voir `EPG-LOCAL.fr.md`). L’import JSON local est conservé comme source
+  secondaire (`local`, `epg.xml`) et les anciens panneaux, scripts et routes de test TVTV sont
+  supprimés. L’entrée **Guide TV (EPG)** est désormais un bouton injecté sous **Schedules Direct**
+  dans la page Guide de NextPVR (`/epg.html`, via `settings.html?tab=guide`) qui ouvre le portail
+  avec la fenêtre EPG déjà ouverte (`artwork-portal/index.html?open=epg`). Le bouton de l’en-tête
+  du portail ainsi que l’interface, l’API, le stockage et les tests d’association XMLTV/NextPVR
+  sont supprimés ; les associations se font dans NextPVR (**Settings → Channels**). La
+  configuration EPG est désormais intégrée directement dans `/epg.html` sous **Schedules Direct**
+  en deux colonnes (à gauche le formulaire **Activer**, **Guide TV (EPG)**, source, code postal,
+  réception, fournisseur/lineup, **Enregistrer et télécharger** et **Télécharger XMLTV** ; à droite
+  l’heure de **Mise à jour automatique du guide** et la carte **État du guide**), servie par la
+  nouvelle ressource `artwork-portal/epg-nextpvr.js`. L’heure quotidienne facultative est
+  interprétée dans le fuseau local du navigateur (identifiant IANA enregistré dans
+  `epg-settings.json`) ; le service hébergé `TvtvAutoUpdateService` vérifie toutes les 15 s et
+  lance au plus un téléchargement automatique par jour, même sans page ouverte, avec rattrapage le
+  jour même après un arrêt. Un rafraîchissement manuel après l’heure choisie compte comme mise à
+  jour du jour (un rafraîchissement antérieur n’empêche pas le téléchargement planifié).
+  `autoUpdateTime` / `autoUpdateTimeZone` sont exposés par `GET/POST api/epg/config`.
 - **Couleurs de la grille Channels** : dans Settings → Channels, les lignes reprennent la palette
   de la liste Settings → Devices : cartes bleu nuit arrondies (`--ap-panel`), noms de chaînes ambre
   (`--ap-accent-2`), détails discrets (`--ap-muted`), source EPG verte (`--ap-ok`) et

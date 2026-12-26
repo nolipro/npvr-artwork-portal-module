@@ -22,6 +22,7 @@ public sealed class PortalHostingStartup : IHostingStartup
         builder.ConfigureServices(services =>
         {
             services.TryAddSingleton<PortalRuntime>();
+            services.AddHostedService<TvtvAutoUpdateService>();
             services.AddTransient<IStartupFilter, PortalStartupFilter>();
         });
     }
@@ -79,7 +80,6 @@ public sealed class PortalRuntime
     public GridSuggestionsService Grid { get; }
     public EpgSettings Epg { get; }
     public TvtvNativeEpg Tvtv { get; }
-    public EpgChannelMappings EpgMappings { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -100,8 +100,7 @@ public sealed class PortalRuntime
         Mutations = new MutationsService(config, Library);
         Grid = new GridSuggestionsService(config);
         Epg = new EpgSettings(config.UserDataDir);
-            Tvtv = new TvtvNativeEpg(config.UserDataDir);
-        EpgMappings = new EpgChannelMappings(config.UserDataDir);
+        Tvtv = new TvtvNativeEpg(config.UserDataDir);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -115,6 +114,8 @@ public sealed class PortalRuntime
         Add(assets, "detail.js", "application/javascript; charset=utf-8");
         Add(assets, "app.js", "application/javascript; charset=utf-8");
         Add(assets, "epg.js", "application/javascript; charset=utf-8");
+        Add(assets, "epg-nextpvr.js", "application/javascript; charset=utf-8");
+        Add(assets, "epg-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "style.css", "text/css; charset=utf-8");
         Add(assets, "theme-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "favicon.svg", "image/svg+xml");
@@ -288,15 +289,13 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "epg/config":
-                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg)).ConfigureAwait(false);
+                    runtime.Tvtv.EnsureFresh(runtime.Epg.Current);
+                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv)).ConfigureAwait(false);
                     return;
-                case "epg/mappings":
-                    await EpgChannelMappingApi.GetAsync(ctx, runtime.EpgMappings).ConfigureAwait(false);
+                case "epg/providers":
+                    await EpgApi.ProvidersAsync(ctx, runtime.Tvtv).ConfigureAwait(false);
                     return;
-                case "epg/tvtv":
-                        await runtime.Tvtv.StatusAsync(ctx).ConfigureAwait(false);
-                        return;
-                    case "epg/xmltv":
+                case "epg/xmltv":
                     // XMLTV is available only to an authenticated portal session; it is
                     // intentionally not a public URL or an automatic NextPVR feed.
                     await EpgApi.DownloadAsync(ctx, runtime.Epg).ConfigureAwait(false);
@@ -362,15 +361,9 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "epg/config":
-                    await EpgApi.SaveAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv).ConfigureAwait(false);
                     return;
-                case "epg/mappings":
-                    await EpgChannelMappingApi.SaveAsync(ctx, runtime.Epg, runtime.EpgMappings).ConfigureAwait(false);
-                    return;
-                case "epg/tvtv":
-                        await runtime.Tvtv.ImportAsync(ctx).ConfigureAwait(false);
-                        return;
-                    case "epg/import":
+                case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);
                     return;
                 case "tmdb/config":
