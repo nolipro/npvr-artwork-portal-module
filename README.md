@@ -11,6 +11,15 @@ browser — without SSH, a second service, a second port, or another password.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
 
+### EPG documentation
+
+- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
+- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
+
+#### NextPVR automatic EPG update settings
+
+![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
+
 ### What's new in 2.5.0
 
 - **Automated TVTV.ca guide**: **Settings → Guide** (`/epg.html`) now embeds a two-column guide

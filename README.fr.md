@@ -12,6 +12,15 @@ sans mot de passe supplémentaire.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
 
+### Documentation du guide TV (EPG)
+
+- [Guide TV / EPG (français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
+- [TV Guide / EPG (anglais)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
+
+#### Paramètres de mise à jour automatique du guide EPG dans NextPVR
+
+![Paramètres de mise à jour automatique du guide EPG dans NextPVR](docs/automatic_epg.jpg)
+
 ### Nouveautés de la 2.5.0
 
 - **Guide TVTV.ca automatique** : **Settings → Guide** (`/epg.html`) intègre désormais un panneau
