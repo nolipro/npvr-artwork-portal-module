@@ -66,6 +66,13 @@ browser — without SSH, a second service, a second port, or another password.
   font and size, no underline).
 - **Version bump**: module version is now 2.4.1.
 
+- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
+- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
+
+#### NextPVR automatic EPG update settings
+
+![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
+
 ## Demo
 
 [![Artwork Portal screenshot](docs/screenshot.jpg)](docs/screenshot.jpg)
