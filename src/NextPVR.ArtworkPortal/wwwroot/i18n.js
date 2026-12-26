@@ -8,6 +8,7 @@
       'backups.thumbnailAlt': 'Miniature de l’image sauvegardée',
       'backups.noThumbnail': 'Aucune image sauvegardée dans cette entrée',
       'epg.open': 'Guide TV (EPG)',
+      'epg.docsLink': 'Documentation EPG',
       'epg.dialogTitle': 'Guide TV / EPG',
       'epg.title': 'Guide TV / EPG',
       'epg.disclaimer': 'Guide TVTV.ca téléchargé automatiquement ou fichier local.',
@@ -337,6 +338,7 @@
       'backups.thumbnailAlt': 'Thumbnail of the backed-up image',
       'backups.noThumbnail': 'No saved image in this backup',
       'epg.open': 'TV guide (EPG)',
+      'epg.docsLink': 'EPG documentation',
       'epg.dialogTitle': 'TV guide / EPG',
       'epg.title': 'TV guide / EPG',
       'epg.disclaimer': 'TVTV.ca guide downloaded automatically, or local file.',
@@ -735,6 +737,14 @@
     }
     applyStatic();
     updateToggles();
+    const epgDocsLink = typeof document !== 'undefined'
+      ? document.getElementById('epgDocsLink')
+      : null;
+    if (epgDocsLink) {
+      epgDocsLink.href = current === 'fr'
+        ? 'https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG'
+        : 'https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG';
+    }
     if (changed) {
       for (const fn of listeners) {
         try { fn(current); } catch (err) { console.error('[i18n]', err); }
@@ -756,6 +766,14 @@
     domReady = true;
     applyStatic();
     updateToggles();
+    const epgDocsLink = typeof document !== 'undefined'
+      ? document.getElementById('epgDocsLink')
+      : null;
+    if (epgDocsLink) {
+      epgDocsLink.href = current === 'fr'
+        ? 'https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG'
+        : 'https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG';
+    }
     document.addEventListener('click', (e) => {
       const btn = e.target && e.target.closest && e.target.closest('[data-lang-toggle]');
       if (!btn) return;
