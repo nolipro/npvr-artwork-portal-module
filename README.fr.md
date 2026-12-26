@@ -73,56 +73,6 @@ sans mot de passe supplémentaire.
   discret, police et taille identiques, sans soulignement).
 - **Version du module** : 2.4.1.
 
-### Nouveautés de la 2.3.2
-
-- **Le menu Thème suit la langue de l’interface NextPVR** : l’entrée **Thème** de Settings et son
-  panneau suivent désormais la langue des menus choisie dans NextPVR (`preferredLanguage`, stockée
-  par NextPVR dans le navigateur) : en anglais si les menus NextPVR sont en anglais (valeur par
-  défaut ou `English`), en français sinon, quel que soit l’en-tête `Accept-Language` du navigateur.
-- **Version du module** : 2.3.2.
-
-### Nouveautés de la 2.3.1
-
-- **Guillemet parasite supprimé de la page Channels** : le template `channels-grid.js` de NextPVR
-  termine chaque carte de chaîne par un nœud texte `"` parasite. Le thème d’origine de NextPVR le
-  masque en gardant le texte des cartes en noir ; avec le texte clair du thème Artwork Portal, il
-  devenait visible entre les cartes. Le thème rend désormais ce texte brut transparent (tous les
-  vrais libellés gardent leurs propres couleurs) : le guillemet disparaît de **Channels** et de la
-  liste des chaînes du lecteur.
-- **Version du module** : 2.3.1.
-
-### Nouveautés de la 2.3.0
-
-- **Choix du thème dans Settings** : le menu latéral de Settings comporte désormais une entrée
-  **Thème** (entre Guide et Artwork Portal) qui ouvre un panneau pour choisir **Artwork Portal**
-  (par défaut) ou **NextPVR d’origine**. Le choix est enregistré côté serveur dans
-  `<userData>/artwork-portal-theme.txt` et s’applique à tous les navigateurs après rechargement ;
-  aucun fichier NextPVR sur disque n’est modifié.
-- **NPVR_THEME reste prioritaire** : si l’environnement force le thème d’origine (`NPVR_THEME=off`,
-  `none`, `classic`, `false`, `0`), le panneau Settings indique que le choix est forcé et le
-  verrouille.
-- **Version du module** : 2.3.0.
-
-### Nouveautés de la 2.2.1
-
-- **Couleurs des catégories préservées dans le guide NextPVR** : les classes de couleur `genre.css`
-  de NextPVR (`.gc_*`) ne sont plus écrasées par le thème Artwork Portal. Les cases du guide et les
-  cartes de chaînes conservent leurs couleurs de fond d’origine par catégorie (ainsi que les
-  couleurs de statut), tout le reste gardant la palette Artwork Portal.
-- **Version du module** : 2.2.1.
-
-### Nouveautés de la 2.2.0
-
-- **Thème Artwork Portal complet pour NextPVR** : l’interface web de NextPVR (connexion, accueil,
-  guide TV, lecteur, enregistrements, Settings et ses sous-pages en iframe) adopte désormais la
-  même palette bleu nuit / ambre que le portail. La feuille de style est embarquée dans le module
-  et injectée à l’exécution dans les pages HTML de NextPVR — aucun fichier NextPVR n’est modifié
-  sur disque. Les pages `/artwork-portal/*` sont exclues.
-- **Interrupteur de thème** : le thème est activé par défaut. Définissez `NPVR_THEME=off` (accepte
-  aussi `none`, `classic`, `false`, `0`) pour retrouver le thème Cyborg d’origine de NextPVR tout
-  en conservant le lien Artwork Portal, l’entrée du menu Settings et le cache-busting.
-- **Version du module** : 2.2.0.
-
 ## Démonstration
 
 [![Capture d’écran de l’Artwork Portal](docs/screenshot.jpg)](docs/screenshot.jpg)
