@@ -6,7 +6,7 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 > The web interface is available in **French and English**. Module version: **2.5.0**.
 
-[Support the project - Buy Me a Coffee](https://buymeacoffee.com/nolipro)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
 
 ### What's new in 2.5.0
 
