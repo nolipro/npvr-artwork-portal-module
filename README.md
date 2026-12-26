@@ -1,24 +1,12 @@
 # NextPVR Artwork Portal — NextPVR module
 
-An in-process module for **NextPVR v7.2** (catalog.xml 1.2) that adds a web portal for managing
-artwork directly inside NextPVR's own web server: browse your library, replace or add posters,
-fanarts, landscapes and banners, repair `catalog.xml` files and clear the thumbnail cache from a
-browser — without SSH, a second service, a second port, or another password.
+An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web portal for artwork management and selected automated TV guide (EPG) features. Users can browse their library, add or replace posters, fanart, landscapes and banners, repair `catalog.xml` files and clear the thumbnail cache. EPG features also provide configuration options for automatic guide data acquisition. Everything is accessible from a browser without SSH, an additional service, a separate port or another password.
 
 [Version française du README](README.fr.md)
 
 > The web interface is available in **French and English**. Module version: **2.5.0**.
 
-[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
-
-### EPG documentation
-
-- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
-- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
-
-#### NextPVR automatic EPG update settings
-
-![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
+[Support the project - Buy Me a Coffee](https://buymeacoffee.com/nolipro)
 
 ### What's new in 2.5.0
 
@@ -120,6 +108,15 @@ browser — without SSH, a second service, a second port, or another password.
   `classic`, `false`, `0`) to restore NextPVR's original Cyborg theme while keeping the Artwork
   Portal nav link, Settings sidebar entry and cache-busting intact.
 - **Version bump**: module version is now 2.2.0.
+
+### EPG documentation
+
+- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
+- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
+
+#### NextPVR automatic EPG update settings
+
+![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
 
 ## Demo
 
