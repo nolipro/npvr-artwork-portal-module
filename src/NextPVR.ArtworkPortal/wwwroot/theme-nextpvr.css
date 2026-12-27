@@ -863,6 +863,11 @@ th.sortable:hover {
   color: var(--ap-muted);
 }
 
+/* NextPVR renders two decorative <hr> separators under the login card; hide them on login only. */
+body:has(.card-login) hr {
+  display: none !important;
+}
+
 /* ---------- Settings ---------- */
 #sidebar {
   background: var(--ap-bg-2) !important;
@@ -984,7 +989,7 @@ ul ul a {
 div .guide-listing.guide-listing-scheduled,
 div .guide-listing.guide-listing-scheduled:not([class*="gc_"]) {
   background-color: #7f1d1d !important;
-  color: #fecaca !important;
+  color: #fff !important;
 }
 
 div .guide-listing.guide-listing-recording,

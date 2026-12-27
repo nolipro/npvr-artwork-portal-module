@@ -299,6 +299,11 @@
       'detail.gridNoResults': 'Aucune image trouvée dans la grille TV',
       'detail.gridCount': '{count} diffusion{s} · dernière le {last}',
 
+      // TVTV.ca (source d’artwork)
+      'detail.sourceTvtv': 'TVTV.ca',
+      'detail.tvtvUnavailable': 'Guide TVTV.ca indisponible (activez la source TVTV.ca dans Guide TV).',
+      'detail.tvtvNoResults': 'Aucune image trouvée dans le guide TVTV.ca',
+
       // Sauvegardes et restauration
       'backups.open': 'Sauvegardes',
       'backups.title': 'Sauvegardes et restauration',
@@ -627,6 +632,11 @@
       'detail.gridUnavailable': 'TV guide unavailable (npvr.db3 missing or unreadable).',
       'detail.gridNoResults': 'No image found in the TV guide',
       'detail.gridCount': '{count} airing{s} · last {last}',
+
+      // TVTV.ca artwork source
+      'detail.sourceTvtv': 'TVTV.ca',
+      'detail.tvtvUnavailable': 'TVTV.ca guide unavailable (enable the TVTV.ca source in TV Guide).',
+      'detail.tvtvNoResults': 'No image found in the TVTV.ca guide',
 
       // Backups and restore
       'backups.open': 'Backups',

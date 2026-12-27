@@ -30,6 +30,12 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
   et affiche les aperçus via un proxy interne (`api/grid/preview`) limité à l’hôte d’images TMS et
   à 5 Mo. Si la base est absente ou illisible, la source reste visible mais indique
   « Grille TV indisponible » sans bloquer les autres sources.
+- **Source « TVTV.ca » pour les artworks** : **Rechercher en ligne** propose aussi une source
+  dédiée **TVTV.ca**. Le module repère dans `artwork-portal/tvtv.xml` les fenêtres de 6 h qui
+  contiennent le titre recherché, interroge la grille TVTV.ca correspondante, extrait les
+  vignettes TMS (`https://zpmc.tmsimg.com/assets/…`) et sert les aperçus via
+  `api/tvtv/preview`. Le XMLTV généré inclut désormais un élément `<icon>` lorsqu’une vignette est
+  disponible.
 - **Sauvegardes : restauration, annulation (undo) et suppression définitive** : la nouvelle
   fenêtre **Sauvegardes** liste les dossiers de `artwork-portal-backups/` et permet de restaurer une
   sauvegarde en un clic. Avant toute restauration, une sauvegarde `pre-restore` de l’état courant
@@ -570,6 +576,25 @@ programmes du guide TV de NextPVR :
   mis en cache brièvement (20 s si disponible, 8 s en cas d’indisponibilité) et invalidés quand le
   fichier change.
 
+### TVTV.ca (source d’artworks)
+
+La source **TVTV.ca** de **Rechercher en ligne** complète **Grille TV** sans dépendre de
+`npvr.db3` :
+
+- elle lit le guide TVTV.ca configuré (`<userData>/artwork-portal/tvtv.xml`) pour trouver les
+  fenêtres de 6 h contenant le titre recherché (normalisation et correspondance identiques à
+  Grille TV ; au plus 6 fenêtres, les plus proches de maintenant ; sans guide local, les 8
+  prochaines fenêtres de 6 h sont balayées) ;
+- chaque fenêtre est récupérée depuis la grille TVTV.ca (`tvlistings.gracenote.com/api/grid`) et
+  seules les vignettes TMS valides `https://zpmc.tmsimg.com/assets/<nom>.jpg` sont conservées puis
+  regroupées par URL (fréquence, récence, URL ; 12 suggestions maximum) ;
+- `GET /api/tvtv/suggestions?q=…` renvoie `available`, `suggestions[]` (`url`, `preview`,
+  `count`, `lastSeen`) ou `messageKey: "tvtv.unavailable"` si la source TVTV.ca n’est pas
+  configurée ou si toutes les fenêtres échouent ;
+- les aperçus passent par `GET /api/tvtv/preview?url=…`, avec les mêmes restrictions que
+  `api/grid/preview` (hôte TMS uniquement, JPEG/PNG/WebP, 5 Mo maximum) ;
+- le XMLTV TVTV.ca généré ajoute un élément `<icon src="…">` aux émissions qui ont une vignette.
+
 ### Diagnostic
 
 `GET /api/diagnostics` (session NextPVR requise, autorisé en lecture seule) renvoie un rapport JSON
@@ -721,6 +746,9 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   dans `EPG_EVENT.md5` (`zpmc.tmsimg.com`) ; sans base ou sans table `EPG_EVENT`, elle indique
   simplement qu’elle est indisponible. Les aperçus sont chargés depuis cet hôte via le proxy du
   module, jamais depuis le navigateur.
+- **TVTV.ca (artworks)** : la source dépend du guide TVTV.ca configuré dans **Settings → Guide**
+  (`artwork-portal/tvtv.xml`) ; sans guide local, le service balaie les 48 prochaines heures. Les
+  aperçus passent par le proxy `api/tvtv/preview`, jamais directement depuis le navigateur.
 - **Plateforme** : l’image fournie est Linux `amd64` (héritée de
   `nextpvr/nextpvr_amd64:stable`).
 - **Aucun service hébergé** : voir [Auto-hébergement uniquement](#auto-hébergement-uniquement).
@@ -751,6 +779,9 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
   `EPG_EVENT` avec des URLs `https://zpmc.tmsimg.com/assets/…` dans `md5` ; le diagnostic
   (`GET /api/diagnostics`, section `grid`) indique la présence de la base et le nombre d’événements
   et d’images exploitables.
+- **TVTV.ca indisponible (artworks)** : activez et téléchargez le guide TVTV.ca dans
+  **Settings → Guide**, puis vérifiez que `artwork-portal/tvtv.xml` existe ; le service bascule
+  sinon sur les 48 prochaines heures de la grille TVTV.ca.
 - **`413`** : fichier ou image distante supérieure à `MAX_UPLOAD_MB`.
 - **`415`** : image qui n’est pas JPEG/PNG/WebP/GIF, corrompue, ou décodage JPEG impossible.
 - **Échec d’import URL (`502`)** : le message indique la raison localisée (hôte introuvable,

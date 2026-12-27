@@ -12,6 +12,7 @@ public static class Program
         ImageAndLibraryTests.Register(tests);
         MutationsTests.Register(tests);
         GridTests.Register(tests);
+        TvtvArtworkTests.Register(tests);
         MiddlewareTests.Register(tests);
         InstallerTests.Register(tests);
         UiIntegrationTests.Register(tests);

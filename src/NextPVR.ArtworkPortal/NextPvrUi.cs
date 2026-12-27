@@ -74,7 +74,7 @@ public static class NextPvrUi
         "epg.statusSource", "epg.statusLineup", "epg.statusZone", "epg.statusChannels",
         "epg.statusProgrammes", "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever",
         "epg.statusSize", "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading",
-        "epg.statusDownloaded", "epg.importHint", "epg.file", "epg.import", "epg.importing",
+        "epg.statusDownloaded", "epg.importHint", "epg.file", "epg.chooseFile", "epg.noFile", "epg.import", "epg.importing",
         "epg.imported", "epg.tooLarge", "epg.autoUpdateTitle", "epg.autoUpdateTime",
         "epg.autoUpdateHint", "epg.nextpvrSourceChecking", "epg.nextpvrSourcePresent",
         "epg.nextpvrSourceAdded", "epg.nextpvrSourceManual",
@@ -142,7 +142,9 @@ public static class NextPvrUi
                     <p class="ap-epg-hint" {{A("epg.importHint")}}>{{T("epg.importHint")}}</p>
                     <div class="ap-epg-local-row">
                         <label for="apEpgFile" {{A("epg.file")}}>{{T("epg.file")}}</label>
-                        <input id="apEpgFile" type="file" accept=".json,application/json">
+                        <input id="apEpgFile" type="file" accept=".json,application/json" class="ap-epg-file-input" tabindex="-1" aria-hidden="true">
+                        <label for="apEpgFile" id="apEpgFileButton" role="button" class="btn btn-secondary btn-sm ap-epg-file-button" tabindex="0" {{A("epg.chooseFile")}}>{{T("epg.chooseFile")}}</label>
+                        <span id="apEpgFileName" class="ap-epg-file-name" aria-live="polite"></span>
                         <button type="button" id="apEpgImport" class="btn btn-secondary btn-sm" {{A("epg.import")}}>{{T("epg.import")}}</button>
                     </div>
                 </div>

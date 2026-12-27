@@ -28,6 +28,11 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
   internal proxy (`api/grid/preview`) restricted to the TMS image host and 5 MB. When the database
   is missing or unreadable, the source stays visible but reports "TV guide unavailable" without
   blocking the other sources.
+- **"TVTV.ca" artwork source**: **Search Online** also offers a dedicated **TVTV.ca** source. The
+  module locates the 6-hour windows containing the searched title in `artwork-portal/tvtv.xml`,
+  queries the matching TVTV.ca grid, extracts TMS thumbnails
+  (`https://zpmc.tmsimg.com/assets/…`) and serves previews through `api/tvtv/preview`. The
+  generated XMLTV now includes an `<icon>` element when a thumbnail is available.
 - **Backups: restore, undo and permanent delete**: the new **Backups** dialog lists folders in
   `artwork-portal-backups/` and restores a backup in one click. Before every restore, a
   `pre-restore` backup of the current state is created (including the `addedFiles` that the restore
@@ -522,6 +527,24 @@ TV guide programmes:
   message (the UI shows "TV guide unavailable" without blocking TVmaze/TMDB). Results are cached
   briefly (20 s when available, 8 s when unavailable) and invalidated when the file changes.
 
+### TVTV.ca artwork source
+
+The **TVTV.ca** source in **Search Online** complements **TV Guide** without depending on
+`npvr.db3`:
+
+- it reads the configured TVTV.ca guide (`<userData>/artwork-portal/tvtv.xml`) to find the 6-hour
+  windows containing the searched title (same normalization and matching as TV Guide; up to 6
+  windows closest to now; without a local guide, the next 8 six-hour windows are scanned);
+- each window is fetched from the TVTV.ca grid (`tvlistings.gracenote.com/api/grid`); only valid
+  TMS thumbnails `https://zpmc.tmsimg.com/assets/<name>.jpg` are kept and grouped by URL
+  (frequency, recency, URL; at most 12 suggestions);
+- `GET /api/tvtv/suggestions?q=…` returns `available`, `suggestions[]` (`url`, `preview`,
+  `count`, `lastSeen`) or `messageKey: "tvtv.unavailable"` when the TVTV.ca source is not
+  configured or every window fails;
+- previews go through `GET /api/tvtv/preview?url=…` with the same restrictions as
+  `api/grid/preview` (TMS host only, JPEG/PNG/WebP, 5 MB maximum);
+- generated TVTV.ca XMLTV adds an `<icon src="…">` element to programmes that have a thumbnail.
+
 ### Diagnostics
 
 `GET /api/diagnostics` (NextPVR session required, allowed in read-only mode) returns a secret-free
@@ -664,6 +687,9 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
   in `EPG_EVENT.md5` (`zpmc.tmsimg.com`); without the database or the `EPG_EVENT` table it simply
   reports that it is unavailable. Previews are fetched from that host through the module proxy,
   never directly from the browser.
+- **TVTV.ca artwork source**: the source depends on the TVTV.ca guide configured in
+  **Settings → Guide** (`artwork-portal/tvtv.xml`); without a local guide it scans the next 48
+  hours. Previews go through the `api/tvtv/preview` proxy, never directly from the browser.
 - **Platform**: the provided image is Linux `amd64` (inherited from `nextpvr/nextpvr_amd64:stable`).
 - **No hosted service**: see [Self-hosted only](#self-hosted-only).
 
@@ -690,6 +716,9 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 - **TV Guide unavailable**: check that `<userData>/npvr.db3` exists and has an `EPG_EVENT` table
   with `https://zpmc.tmsimg.com/assets/…` URLs in `md5`; the diagnostics report
   (`GET /api/diagnostics`, `grid` section) shows database presence and usable event/asset counts.
+- **TVTV.ca unavailable (artwork source)**: enable and download the TVTV.ca guide in
+  **Settings → Guide**, then check that `artwork-portal/tvtv.xml` exists; otherwise the service
+  falls back to scanning the next 48 hours of the TVTV.ca grid.
 - **`413`**: file or remote image exceeds `MAX_UPLOAD_MB`.
 - **`415`**: image is not JPEG/PNG/WebP/GIF, is corrupt, or JPEG decoding failed.
 - **URL import fails (`502`)**: the error message states the localized reason (host not found,

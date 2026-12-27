@@ -226,6 +226,7 @@ public static class EpgTests
                   "channelNo": "17.1", "callSign": "CIVMDT", "channelId": "63040",
                   "events": [
                     { "startTime": "2026-12-25T19:00:00Z", "endTime": "2026-12-25T20:00:00Z",
+                      "thumbnail": "p12345_b_v1_aa",
                       "program": { "title": "Émission locale", "shortDesc": "Description & test", "rating": "G", "episodeTitle": "Spécial" } },
                     { "startTime": "2026-12-25T20:00:00Z", "endTime": "2026-12-25T21:00:00Z",
                       "program": { "title": "Film", "season": "3", "episode": "6" } }
@@ -258,8 +259,10 @@ public static class EpgTests
         Check.Equal("Spécial", programme.Element("sub-title")!.Value, "episode title");
         Check.Equal("Description & test", programme.Element("desc")!.Value, "description");
         Check.Equal("G", programme.Element("rating")?.Element("value")?.Value, "rating");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p12345_b_v1_aa.jpg", (string?)programme.Element("icon")?.Attribute("src"), "artwork icon");
         var film = xml.Root.Elements("programme").First(p => p.Element("title")!.Value == "Film");
         Check.Equal("2.5.", film.Elements("episode-num").First(e => (string?)e.Attribute("system") == "xmltv_ns").Value, "season/episode zero-based");
+        Check.True(film.Element("icon") == null, "programme without thumbnail has no icon");
         Check.True(xml.Root.Elements("programme").Any(p => (string?)p.Attribute("channel") == "tvtv.ca.73120"), "second channel id");
         return Task.CompletedTask;
     }

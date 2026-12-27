@@ -294,11 +294,14 @@ public sealed class GridSuggestionsService
         await ctx.Response.Body.WriteAsync(bytes, ctx.RequestAborted).ConfigureAwait(false);
     }
 
-    internal async Task HandlePreviewAsync(HttpContext ctx, IQueryCollection query)
+    internal Task HandlePreviewAsync(HttpContext ctx, IQueryCollection query) =>
+        HandleAssetPreviewAsync(ctx, query, _http, "grid.invalidUrl");
+
+    internal static async Task HandleAssetPreviewAsync(HttpContext ctx, IQueryCollection query, HttpClient http, string invalidUrlKey)
     {
         var raw = query.TryGetValue("url", out var value) ? value.ToString() : "";
         if (!TryValidateAssetUrl(raw, out var uri))
-            throw new HttpError(400, PortalI18n.T("grid.invalidUrl"));
+            throw new HttpError(400, PortalI18n.T(invalidUrlKey));
 
         HttpResponseMessage response;
         try
@@ -306,7 +309,7 @@ public sealed class GridSuggestionsService
             using var req = new HttpRequestMessage(HttpMethod.Get, uri);
             req.Headers.TryAddWithoutValidation("User-Agent", "NPVR-Artwork-Portal/2.5");
             req.Headers.TryAddWithoutValidation("Accept", "image/*");
-            response = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
+            response = await http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ctx.RequestAborted).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (!ctx.RequestAborted.IsCancellationRequested)
         {

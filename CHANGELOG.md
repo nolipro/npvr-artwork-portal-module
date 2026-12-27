@@ -44,6 +44,13 @@
   recency, then URL), proxies bounded JPEG/PNG/WebP previews through `GET /api/grid/preview`, and
   reports `grid.unavailable` without blocking other sources when the database is missing or
   unreadable.
+- **TVTV.ca artwork source**: **Search Online** adds a fourth source, **TVTV.ca**, which uses the
+  configured TVTV.ca guide (`artwork-portal/tvtv.xml`) to target 6-hour grid windows, fetches TMS
+  thumbnails from `tvlistings.gracenote.com/api/grid`, groups them like TV Guide, proxies previews
+  through `GET /api/tvtv/preview` and reports `tvtv.unavailable` when unconfigured or unreachable.
+  Generated TVTV.ca XMLTV programmes now include `<icon>` thumbnails. UI fixes: localized
+  FR/EN local JSON file picker, white scheduled guide text after page changes, and hidden login
+  `<hr>` separators.
 - **Backup restore and undo**: `GET /api/backups` lists valid backups (`backups[]`, `count`,
   `bytes`) and `POST /api/backups/restore` restores one after strict folder-name/manifest
   validation and atomic copies. A `pre-restore` backup of the current state is created first
@@ -109,6 +116,14 @@
 - **Surlignage des enregistrements du guide** : les émissions planifiées, en cours d’enregistrement,
   prêtes, en échec ou en conflit conservent leur fond coloré complet dans le thème Artwork, y
   compris sans classe de couleur de genre (auparavant seul le titre changeait de couleur).
+- **Source TVTV.ca pour les artworks** : **Rechercher en ligne** ajoute une quatrième source,
+  **TVTV.ca**, qui s’appuie sur le guide TVTV.ca configuré (`artwork-portal/tvtv.xml`) pour cibler
+  les fenêtres de grille de 6 h, récupère les vignettes TMS depuis
+  `tvlistings.gracenote.com/api/grid`, les regroupe comme la Grille TV, sert les aperçus via
+  `GET /api/tvtv/preview` et signale `tvtv.unavailable` si la source est absente ou injoignable.
+  Le XMLTV TVTV.ca généré inclut désormais les vignettes `<icon>`. Correctifs d’interface :
+  sélecteur de fichier JSON local localisé FR/EN, texte blanc des émissions planifiées du guide
+  après changement de page et séparateurs `<hr>` de la connexion masqués.
 - **Source Grille TV** : **Rechercher en ligne** propose une troisième source en plus de TVmaze et
   TMDB. Elle lit `EPG_EVENT.title`, `md5` (URL `https://zpmc.tmsimg.com/assets/…` validées) et
   `start_time` dans `npvr.db3` en lecture seule, regroupe les résultats par œuvre/image (fréquence,

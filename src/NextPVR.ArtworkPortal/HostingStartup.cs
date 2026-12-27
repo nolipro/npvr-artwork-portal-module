@@ -80,6 +80,7 @@ public sealed class PortalRuntime
     public GridSuggestionsService Grid { get; }
     public EpgSettings Epg { get; }
     public TvtvNativeEpg Tvtv { get; }
+    public TvtvArtworkService TvtvArtwork { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -101,6 +102,7 @@ public sealed class PortalRuntime
         Grid = new GridSuggestionsService(config);
         Epg = new EpgSettings(config.UserDataDir);
         Tvtv = new TvtvNativeEpg(config.UserDataDir);
+        TvtvArtwork = new TvtvArtworkService(config, Epg);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -318,6 +320,12 @@ public static class PortalMiddleware
                     return;
                 case "grid/preview":
                     await runtime.Grid.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "tvtv/suggestions":
+                    await runtime.TvtvArtwork.HandleSuggestionsAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "tvtv/preview":
+                    await runtime.TvtvArtwork.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
                     return;
                 case "backups":
                     await WriteJsonAsync(ctx, 200, await runtime.Mutations.ListBackupsAsync().ConfigureAwait(false)).ConfigureAwait(false);

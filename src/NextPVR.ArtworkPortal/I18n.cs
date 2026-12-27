@@ -97,6 +97,8 @@ public static class PortalI18n
             ["epg.localImport"] = "Importer un guide JSON local",
             ["epg.importHint"] = "Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.",
             ["epg.file"] = "Fichier JSON local",
+            ["epg.chooseFile"] = "Choisir un fichier",
+            ["epg.noFile"] = "Aucun fichier sélectionné",
             ["epg.import"] = "Convertir en XMLTV",
             ["epg.importing"] = "Conversion du fichier local…",
             ["epg.imported"] = "XMLTV créé à partir des données locales.",
@@ -182,6 +184,11 @@ public static class PortalI18n
             ["grid.titleInvalid"] = "Titre invalide pour la recherche dans la grille TV",
             ["grid.invalidUrl"] = "URL d’image de la grille TV invalide",
             ["grid.unavailable"] = "Grille TV indisponible (npvr.db3 absent ou illisible)",
+
+            // TVTV.ca artwork source
+            ["tvtv.titleInvalid"] = "Titre invalide pour la recherche TVTV.ca",
+            ["tvtv.invalidUrl"] = "URL d’image TVTV.ca invalide",
+            ["tvtv.unavailable"] = "Guide TVTV.ca indisponible (activez la source TVTV.ca dans Guide TV)",
 
             // Backup listing, restore and delete
             ["backup.invalidName"] = "Nom de sauvegarde invalide",
@@ -288,6 +295,8 @@ public static class PortalI18n
             ["epg.localImport"] = "Import a local JSON guide",
             ["epg.importHint"] = "Import a local JSON file of channels and programmes to generate XMLTV. No provider download is performed.",
             ["epg.file"] = "Local JSON file",
+            ["epg.chooseFile"] = "Choose file",
+            ["epg.noFile"] = "No file selected",
             ["epg.import"] = "Convert to XMLTV",
             ["epg.importing"] = "Converting local file…",
             ["epg.imported"] = "XMLTV generated from local data.",
@@ -373,6 +382,11 @@ public static class PortalI18n
             ["grid.titleInvalid"] = "Invalid title for TV guide search",
             ["grid.invalidUrl"] = "Invalid TV guide image URL",
             ["grid.unavailable"] = "TV guide unavailable (npvr.db3 missing or unreadable)",
+
+            // TVTV.ca artwork source
+            ["tvtv.titleInvalid"] = "Invalid title for TVTV.ca search",
+            ["tvtv.invalidUrl"] = "Invalid TVTV.ca image URL",
+            ["tvtv.unavailable"] = "TVTV.ca guide unavailable (enable the TVTV.ca source in TV Guide)",
 
             // Backup listing, restore and delete
             ["backup.invalidName"] = "Invalid backup name",

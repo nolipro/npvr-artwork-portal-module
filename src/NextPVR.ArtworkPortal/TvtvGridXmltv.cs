@@ -35,6 +35,7 @@ public static class TvtvGridXmltv
         public string? Season;
         public string? Episode;
         public string? EpisodeTitle;
+        public string? Icon;
     }
 
     public sealed class Builder
@@ -116,7 +117,8 @@ public static class TvtvGridXmltv
                             ? FirstNonEmpty(Scalar(program, "rating"), Scalar(ev, "rating")) : Scalar(ev, "rating"), 40) is { Length: > 0 } r ? r : null,
                         Season = Digits(program.ValueKind == JsonValueKind.Object ? Scalar(program, "season") : ""),
                         Episode = Digits(program.ValueKind == JsonValueKind.Object ? Scalar(program, "episode") : ""),
-                        EpisodeTitle = null
+                        EpisodeTitle = null,
+                        Icon = ThumbnailUrl(Scalar(ev, "thumbnail"))
                     };
                 }
             }
@@ -169,6 +171,8 @@ public static class TvtvGridXmltv
                     new XElement("title", p.Title));
                 if (!string.IsNullOrEmpty(p.SubTitle)) programme.Add(new XElement("sub-title", p.SubTitle));
                 if (!string.IsNullOrEmpty(p.Description)) programme.Add(new XElement("desc", p.Description));
+                if (!string.IsNullOrEmpty(p.Icon))
+                    programme.Add(new XElement("icon", new XAttribute("src", p.Icon)));
                 if (!string.IsNullOrEmpty(p.Rating))
                     programme.Add(new XElement("rating", new XElement("value", p.Rating)));
                 var season = int.TryParse(p.Season, NumberStyles.None, CultureInfo.InvariantCulture, out var s) && s > 0 ? s : (int?)null;
@@ -235,6 +239,9 @@ public static class TvtvGridXmltv
     private static bool TryTime(string value, out DateTimeOffset time) =>
         DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture,
             DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time);
+
+    internal static string? ThumbnailUrl(string? raw) =>
+        TvtvArtworkService.BuildThumbnailUrl(raw);
 
     private static string Digits(string value)
     {

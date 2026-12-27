@@ -19,6 +19,11 @@
   `start_time` from `npvr.db3` in read-only mode, groups results by show/image (frequency, then
   recency, then URL), proxies bounded JPEG/PNG/WebP previews through `GET /api/grid/preview`, and
   reports `grid.unavailable` without blocking the other sources when the database is missing.
+- **TVTV.ca artwork source**: **Search Online** now offers a fourth source, **TVTV.ca**, which
+  uses the configured TVTV.ca guide to target the relevant 6-hour windows, fetches TMS thumbnails
+  from the TVTV.ca grid and exposes them through `GET /api/tvtv/suggestions` and
+  `GET /api/tvtv/preview` (same safeguards as TV Guide). Generated XMLTV also includes `<icon>`
+  thumbnails.
 - **Backup restore and undo**: `GET /api/backups` lists valid backups (`backups[]`, `count`,
   `bytes`) and `POST /api/backups/restore` restores one after strict folder-name and manifest
   validation with atomic copies. A `pre-restore` backup of the current state is created first
@@ -44,6 +49,9 @@
 - **Guide recording highlights**: scheduled, recording, ready, failed and conflict listings keep
   their full background colour in the Artwork theme, including listings without a genre colour
   class (previously only the title text changed colour).
+- **UI fixes**: the local JSON file picker now shows a localized button and file name (FR/EN)
+  instead of the browser's native text; scheduled guide listings keep white text after changing
+  pages; the two `<hr>` separators under the NextPVR login card are hidden.
 - **Version bump**: module version is now 2.5.0.
 
 ## Security
@@ -59,9 +67,9 @@
 
 ## Validation
 
-- 76 automated tests passed (configuration, catalog, images, library, mutations, middleware,
-  browser/legacy TMDB authorization, NextPVR UI integration, EPG, backup restore/delete,
-  diagnostics, read-only mode and installer).
+- 80 automated tests passed (configuration, catalog, images, library, mutations, middleware,
+  browser/legacy TMDB authorization, NextPVR UI integration, EPG, TVTV.ca artwork source, backup
+  restore/delete, diagnostics, read-only mode and installer).
 - Docker `linux/amd64` image built and verified in production with NextPVR; module v2.5.0 loads
   without error and the guide recording/state highlight styles were verified in Chrome.
 

@@ -42,6 +42,18 @@
     return text;
   }
 
+  function selectedFile() {
+    const input = el('apEpgFile');
+    return input && input.files && input.files[0] ? input.files[0] : null;
+  }
+
+  function updateFileName() {
+    const nameNode = el('apEpgFileName');
+    if (!nameNode) return;
+    const file = selectedFile();
+    nameNode.textContent = file ? file.name : t('epg.noFile');
+  }
+
   function applyLanguage() {
     currentLang = uiLang();
     root.setAttribute('data-ap-lang', currentLang);
@@ -50,6 +62,7 @@
       const value = nodes[i].getAttribute('data-ap-' + currentLang);
       if (value != null) nodes[i].textContent = value;
     }
+    updateFileName();
   }
 
   function locale() { return currentLang === 'fr' ? 'fr-CA' : 'en-CA'; }
@@ -224,6 +237,12 @@
     for (let i = 0; i < ids.length; i++) {
       const node = el(ids[i]);
       if (node) node.disabled = readOnly;
+    }
+    const fileButton = el('apEpgFileButton');
+    if (fileButton) {
+      fileButton.classList.toggle('disabled', readOnly);
+      fileButton.setAttribute('aria-disabled', readOnly ? 'true' : 'false');
+      fileButton.tabIndex = readOnly ? -1 : 0;
     }
     el('apEpgLineup').disabled = readOnly || source !== 'tvtv' || lineups.length === 0;
     el('apEpgSave').disabled = readOnly || saving;
@@ -536,6 +555,13 @@
       saving = false;
       updateControls();
     }
+  });
+
+  el('apEpgFile').addEventListener('change', updateFileName);
+  el('apEpgFileButton').addEventListener('keydown', (event) => {
+    if (event.key !== 'Enter' && event.key !== ' ') return;
+    event.preventDefault();
+    if (!readOnly) el('apEpgFile').click();
   });
 
   el('apEpgImport').addEventListener('click', async () => {

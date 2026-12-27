@@ -20,6 +20,11 @@
   `start_time` dans `npvr.db3` en lecture seule, regroupe les résultats par œuvre/image (fréquence,
   puis récence, puis URL), sert des aperçus JPEG/PNG/WebP bornés via `GET /api/grid/preview`, et
   signale `grid.unavailable` sans bloquer les autres sources si la base est absente ou illisible.
+- **Source TVTV.ca pour les artworks** : **Rechercher en ligne** propose une quatrième source
+  **TVTV.ca** qui s’appuie sur le guide TVTV.ca configuré pour cibler les fenêtres de 6 h
+  pertinentes, récupère les vignettes TMS de la grille TVTV.ca et les expose via
+  `GET /api/tvtv/suggestions` et `GET /api/tvtv/preview` (mêmes garde-fous que la Grille TV). Le
+  XMLTV généré inclut aussi les vignettes `<icon>`.
 - **Restauration et annulation des sauvegardes** : `GET /api/backups` liste les sauvegardes valides
   (`backups[]`, `count`, `bytes`) et `POST /api/backups/restore` en restaure une après validation
   stricte du nom de dossier et du manifeste et copies atomiques. Une sauvegarde `pre-restore` de
@@ -48,6 +53,10 @@
 - **Surlignage des enregistrements du guide** : les émissions planifiées, en cours d’enregistrement,
   prêtes, en échec ou en conflit conservent leur fond coloré complet dans le thème Artwork, y
   compris sans classe de couleur de genre (auparavant seul le titre changeait de couleur).
+- **Correctifs d’interface** : le sélecteur de fichier JSON local affiche désormais un bouton et un
+  nom de fichier localisés (FR/EN) au lieu du texte natif du navigateur ; le texte des émissions
+  planifiées du guide reste blanc après changement de page ; les deux séparateurs `<hr>` sous la
+  carte de connexion NextPVR sont masqués.
 - **Version du module** : 2.5.0.
 
 ## Sécurité
@@ -66,9 +75,10 @@
 
 ## Validation
 
-- 76 tests automatisés réussis (configuration, catalog, images, bibliothèque, mutations,
+- 80 tests automatisés réussis (configuration, catalog, images, bibliothèque, mutations,
   middleware, autorisation TMDB navigateur/ancien mode, intégration à l’interface NextPVR, EPG,
-  restauration/suppression de sauvegardes, diagnostic, mode lecture seule et installateur).
+  source d’artworks TVTV.ca, restauration/suppression de sauvegardes, diagnostic, mode lecture
+  seule et installateur).
 - Image Docker `linux/amd64` construite et vérifiée en production avec NextPVR ; le module v2.5.0
   se charge sans erreur et les styles de surlignage des états du guide ont été validés dans Chrome.
 

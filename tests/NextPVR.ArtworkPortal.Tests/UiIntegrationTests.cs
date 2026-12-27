@@ -452,9 +452,15 @@ public static class UiIntegrationTests
         {
             "apEpgForm", "apEpgEnabled", "apEpgTvtvFields", "apEpgPostal", "apEpgReception", "apEpgLineup",
             "apEpgLineupHint", "apEpgAutoTime", "apEpgSave", "apEpgDownload", "apEpgImport", "apEpgFile",
+            "apEpgFileButton", "apEpgFileName",
             "apEpgNextpvrSource", "apEpgSchedule", "apEpgStatusList", "apEpgProgress", "apEpgProgressBar", "apEpgStatusMessage"
         })
             Check.Contains("id=\"" + id + "\"", text, "EPG panel field " + id);
+        Check.Contains("id=\"apEpgFile\" type=\"file\" accept=\".json,application/json\" class=\"ap-epg-file-input\" tabindex=\"-1\" aria-hidden=\"true\"", text, "native file input stays functional but visually hidden");
+        Check.Contains("id=\"apEpgFileButton\" role=\"button\"", text, "localized accessible file chooser button");
+        Check.Contains("data-ap-en=\"Choose file\" data-ap-fr=\"Choisir un fichier\"", text, "file chooser localized in both languages");
+        Check.Contains("\"epg.noFile\":\"Aucun fichier sélectionné\"", text, "French file name placeholder in bundle");
+        Check.Contains("\"epg.noFile\":\"No file selected\"", text, "English file name placeholder in bundle");
         Check.Contains("id=\"apEpgAutoTime\" type=\"time\"", text, "daily schedule time field");
         Check.Contains(">Enregistrer et télécharger</button>", text, "save and download label");
         Check.Contains(">Télécharger XMLTV</a>", text, "XMLTV download label");

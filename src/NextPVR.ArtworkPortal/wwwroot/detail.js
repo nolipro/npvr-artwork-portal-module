@@ -385,7 +385,7 @@
     const panel = document.createElement('div'); panel.className = 'online-search';
     panel.innerHTML = `<div class="online-header"><strong>${esc(t('detail.searchOnline'))}</strong><button type="button" class="online-close" aria-label="${escAttr(t('common.close'))}">×</button></div>
       <label>${esc(t('detail.searchTitle'))} <input class="online-query" type="search"></label>
-      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option><option value="grid">${esc(t('detail.sourceGrid'))}</option></select></label>
+      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option><option value="grid">${esc(t('detail.sourceGrid'))}</option><option value="tvtv">${esc(t('detail.sourceTvtv'))}</option></select></label>
       <button type="button" class="btn btn-primary btn-sm online-go">${esc(t('detail.searchOnline'))}</button><div class="online-results" role="status"></div>`;
     const settingsBox = document.createElement('div');
     settingsBox.className = 'online-settings';
@@ -588,15 +588,18 @@
       if (!r.ok) throw new Error('HTTP ' + r.status + (r.status === 503 ? ' (TMDB_READ_ACCESS_TOKEN manquant)' : ''));
       return r.json();
     }
-    async function loadGrid(title, provider) {
+    async function loadGuideArtwork(title, provider) {
+      const tvtv = provider === 'tvtv';
       results.textContent = t('detail.searching');
       try {
-        const data = await P.api('api/grid/suggestions?q=' + encodeURIComponent(title));
-        if (!panel.isConnected || base !== currentBase || token !== onlineRequest || provider !== source.value || source.value !== 'grid') return;
+        const data = tvtv
+          ? await P.api('api/tvtv/suggestions?q=' + encodeURIComponent(title))
+          : await P.api('api/grid/suggestions?q=' + encodeURIComponent(title));
+        if (!panel.isConnected || base !== currentBase || token !== onlineRequest || provider !== source.value || source.value !== provider) return;
         results.replaceChildren();
-        if (!data.available) { results.textContent = t('detail.gridUnavailable'); return; }
+        if (!data.available) { results.textContent = t(tvtv ? 'detail.tvtvUnavailable' : 'detail.gridUnavailable'); return; }
         const items = Array.isArray(data.suggestions) ? data.suggestions : [];
-        if (!items.length) { results.textContent = t('detail.gridNoResults'); return; }
+        if (!items.length) { results.textContent = t(tvtv ? 'detail.tvtvNoResults' : 'detail.gridNoResults'); return; }
         const gallery = document.createElement('div'); gallery.className = 'online-gallery';
         for (const item of items) {
           const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'online-image';
@@ -620,7 +623,7 @@
     async function load() {
       const title = input.value.trim(); if (!title) return;
       const provider = source.value;
-      if (provider === 'grid') { await loadGrid(title, provider); return; }
+      if (provider === 'grid' || provider === 'tvtv') { await loadGuideArtwork(title, provider); return; }
       results.textContent = t('detail.searching');
       try {
         const matches = provider === 'tmdb'

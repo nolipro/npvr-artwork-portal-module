@@ -71,12 +71,35 @@
     gap: .55rem;
     margin-top: .45rem;
 }
-#nextpvr-epg-section .ap-epg-local-row label {
+#nextpvr-epg-section .ap-epg-local-row label:not(.ap-epg-file-button) {
     margin: 0;
     font-size: .82rem;
     color: var(--ap-muted, #93a3c0);
 }
-#nextpvr-epg-section .ap-epg-local-row input[type="file"] { max-width: 100%; color: inherit; }
+#nextpvr-epg-section .ap-epg-file-input {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+}
+#nextpvr-epg-section .ap-epg-file-button {
+    cursor: pointer;
+    margin: 0;
+}
+#nextpvr-epg-section .ap-epg-file-button.disabled {
+    opacity: .55;
+    pointer-events: none;
+}
+#nextpvr-epg-section .ap-epg-file-name {
+    font-size: .82rem;
+    color: var(--ap-muted, #93a3c0);
+    overflow-wrap: anywhere;
+}
 #nextpvr-epg-section .ap-epg-actions {
     display: flex;
     flex-wrap: wrap;

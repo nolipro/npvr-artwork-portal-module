@@ -347,7 +347,7 @@ public sealed class TvtvNativeEpg
         }
     }
 
-    private static string BuildGridUrl(EpgOptions options, long epochSeconds)
+    internal static string BuildGridUrl(EpgOptions options, long epochSeconds)
     {
         var ota = options.Reception == "antenna" || options.LineupType == "OTA";
         var headend = ota ? "lineupId" : options.HeadendId;

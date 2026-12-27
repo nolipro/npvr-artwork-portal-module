@@ -402,6 +402,7 @@ public static class MiddlewareTests
         Check.Contains("--ap-accent: #f5a524", themeCss, "theme amber accent");
         Check.Contains("--ap-bg: #0a0f1a", themeCss, "theme navy background");
         Check.Contains(".card-login", themeCss, "theme styles NextPVR login");
+        Check.Contains("body:has(.card-login) hr", themeCss, "theme hides NextPVR login separators");
         Check.Contains("#sidebar", themeCss, "theme styles NextPVR settings sidebar");
         Check.Contains(".guide-listing", themeCss, "theme styles NextPVR guide");
         Check.Contains(".guide-listing:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on guide listings");
@@ -415,6 +416,10 @@ public static class MiddlewareTests
             var stateRule = themeCss.IndexOf("div .guide-listing.guide-listing-" + state, StringComparison.Ordinal);
             Check.True(stateRule > bgLightRule && bgLightRule >= 0, $"theme {state} guide state follows and overrides bg-light");
         }
+        var scheduledRuleAt = themeCss.IndexOf("div .guide-listing.guide-listing-scheduled,", StringComparison.Ordinal);
+        Check.True(scheduledRuleAt >= 0, "theme scheduled guide rule present");
+        var scheduledRule = themeCss.Substring(scheduledRuleAt, Math.Min(260, themeCss.Length - scheduledRuleAt));
+        Check.Contains("color: #fff !important;", scheduledRule, "scheduled guide text stays white");
         Check.Contains(".channel-list-item:not([class*=\"gc_\"])", themeCss, "theme keeps NextPVR genre colours on channel cards");
         Check.Contains("#channelsGrid .channel-list-item", themeCss, "theme targets the channels grid cards");
         Check.Contains("#liveChannelsList .live-channel-list-item", themeCss, "theme targets the player live channel cards");
@@ -473,6 +478,8 @@ public static class MiddlewareTests
         Check.Contains("accept=\"image/jpeg,image/png,image/webp,image/gif\"", detailJs, "detail.js accepted formats");
         Check.Contains("value=\"grid\"", detailJs, "detail.js offers the TV guide source");
         Check.Contains("P.api('api/grid/suggestions?q='", detailJs, "detail.js queries TV guide suggestions");
+        Check.Contains("value=\"tvtv\"", detailJs, "detail.js offers the TVTV.ca source");
+        Check.Contains("P.api('api/tvtv/suggestions?q='", detailJs, "detail.js queries TVTV.ca suggestions");
         Check.Contains("item.preview", detailJs, "detail.js uses the preview proxy");
         Check.Contains("readOnlyBlocked()", detailJs, "detail.js blocks mutations in read-only mode");
         Check.Contains("readOnly.notice", detailJs, "detail.js shows the read-only banner");
@@ -480,6 +487,8 @@ public static class MiddlewareTests
         Check.Contains("'readOnly.badge'", i18nJs, "i18n read-only badge key");
         Check.Contains("'Read-only'", i18nJs, "i18n English read-only label");
         Check.Contains("'detail.sourceGrid'", i18nJs, "i18n TV guide source key");
+        Check.Contains("'detail.sourceTvtv'", i18nJs, "i18n TVTV.ca source key");
+        Check.Contains("'detail.tvtvUnavailable'", i18nJs, "i18n TVTV.ca unavailable key");
         Check.Contains("'backups.restore'", i18nJs, "i18n restore key");
         Check.Contains("'backups.delete'", i18nJs, "i18n delete backup key");
         Check.Contains("'backups.deleteConfirm'", i18nJs, "i18n delete backup confirmation key");
@@ -1453,6 +1462,7 @@ public static class MiddlewareTests
             "/artwork-portal/api/backups",
             "/artwork-portal/api/diagnostics",
             "/artwork-portal/api/grid/suggestions?q=Bluey",
+            "/artwork-portal/api/tvtv/suggestions?q=Bluey",
         };
         foreach (var path in reads)
         {
@@ -1780,6 +1790,31 @@ public static class MiddlewareTests
         Check.Equal("2026-01-02 10:00:00", sugg[0].GetProperty("lastSeen").GetString(), "grid first lastSeen");
         Check.Equal("api/grid/preview?url=" + Uri.EscapeDataString(asset), sugg[0].GetProperty("preview").GetString(), "grid preview URL is relative");
         Check.Equal("https://zpmc.tmsimg.com/assets/p2_e_v2_aa.jpg", sugg[1].GetProperty("url").GetString(), "grid second suggestion");
+
+        // TVTV.ca artwork endpoints follow the same auth/validation contract.
+        var anonTvtv = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=Bluey", authed: false, lang: "en");
+        CheckJsonError(anonTvtv, 401, "Authentication required (NextPVR session)", "tvtv suggestions requires auth");
+        var anonTvtvPreview = await GetAsync(rt, "/artwork-portal/api/tvtv/preview?url=" + Uri.EscapeDataString(asset), authed: false, lang: "en");
+        CheckJsonError(anonTvtvPreview, 401, "Authentication required (NextPVR session)", "tvtv preview requires auth");
+
+        var missingTvtv = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=Bluey", lang: "en");
+        Check.Equal(200, missingTvtv.Response.StatusCode, "tvtv unconfigured status");
+        Check.Equal("application/json; charset=utf-8", missingTvtv.Response.ContentType, "tvtv unconfigured content-type");
+        Check.Equal("no-store", missingTvtv.Response.Headers.CacheControl.ToString(), "tvtv suggestions no-store");
+        var tj = BodyJson(missingTvtv);
+        Check.Equal(false, tj.GetProperty("available").GetBoolean(), "tvtv unconfigured available false");
+        Check.Equal("tvtv.unavailable", tj.GetProperty("messageKey").GetString(), "tvtv unconfigured messageKey");
+        Check.Equal("TVTV.ca guide unavailable (enable the TVTV.ca source in TV Guide)", tj.GetProperty("message").GetString(), "tvtv unconfigured message");
+        Check.Equal(0, tj.GetProperty("suggestions").GetArrayLength(), "tvtv unconfigured no suggestions");
+
+        var blankTvtv = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=", lang: "en");
+        CheckJsonError(blankTvtv, 400, "Invalid title for TVTV.ca search", "tvtv blank title");
+        var blankTvtvFr = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=", lang: "fr");
+        CheckJsonError(blankTvtvFr, 400, "Titre invalide pour la recherche TVTV.ca", "tvtv blank title fr");
+        var longTvtv = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=" + new string('a', 161), lang: "en");
+        CheckJsonError(longTvtv, 400, "Invalid title for TVTV.ca search", "tvtv long title");
+        var badTvtvPreview = await GetAsync(rt, "/artwork-portal/api/tvtv/preview?url=" + Uri.EscapeDataString("https://evil.test/assets/x.jpg"), lang: "en");
+        CheckJsonError(badTvtvPreview, 400, "Invalid TVTV.ca image URL", "tvtv preview invalid host");
     }
 
     private static async Task Language()
