@@ -213,9 +213,10 @@ public sealed class GracenoteEpg
         try
         {
             Directory.CreateDirectory(_directory);
+            Directory.CreateDirectory(Path.Combine(_directory, "gracenote"));
             var startInfo = new ProcessStartInfo("/bin/bash")
             {
-                WorkingDirectory = _scriptDirectory,
+                WorkingDirectory = Path.Combine(_directory, "gracenote"),
                 UseShellExecute = false
             };
             startInfo.ArgumentList.Add(Path.Combine(_scriptDirectory, "zap2xml_hybrid.sh"));
@@ -326,11 +327,11 @@ public sealed class GracenoteEpg
     {
         var scriptPath = Path.Combine(_scriptDirectory, "zap2xml_hybrid.pl");
         var postprocessPath = Path.Combine(_scriptDirectory, "epg_postprocess_v2.pl");
-        var configPath = Path.Combine(_scriptDirectory, "zap2xmlrc_v2");
-        var logDirectory = Path.Combine(_scriptDirectory, "logs");
+        var configPath = Path.Combine(_directory, "gracenote", "zap2xmlrc_v2");
+        var logDirectory = Path.Combine(_directory, "gracenote", "logs");
         Directory.CreateDirectory(logDirectory);
-        startInfo.Environment["BASE_DIR"] = _scriptDirectory;
-        startInfo.Environment["CACHE_DIR"] = Path.Combine(_scriptDirectory, "cache");
+        startInfo.Environment["BASE_DIR"] = Path.Combine(_directory, "gracenote");
+        startInfo.Environment["CACHE_DIR"] = Path.Combine(_directory, "gracenote", "cache");
         startInfo.Environment["CONFIG_FILE"] = configPath;
         startInfo.Environment["ZAP2XML"] = scriptPath;
         startInfo.Environment["POSTPROC"] = postprocessPath;
@@ -341,7 +342,7 @@ public sealed class GracenoteEpg
         startInfo.Environment["NPVR_DB"] = Path.Combine(_userDataDir, "npvr.db3");
         startInfo.Environment["LOG_DIR"] = logDirectory;
         startInfo.Environment["LOG_FILE"] = Path.Combine(logDirectory, "zap2xml_hybrid.log");
-        startInfo.Environment["LOCK_DIR"] = Path.Combine(_scriptDirectory, ".zap2xml_hybrid.lock");
+        startInfo.Environment["LOCK_DIR"] = Path.Combine(_directory, "gracenote", ".zap2xml_hybrid.lock");
         startInfo.Environment["GUIDE_DAYS"] = Math.Clamp(options.Days, 1, 15).ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["GRACENOTE_COUNTRY"] = options.Country == "US" ? "USA" : "CAN";
         startInfo.Environment["GRACENOTE_POSTAL_CODE"] = EpgSettings.CompactPostal(options.PostalCode);
