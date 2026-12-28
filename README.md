@@ -15,7 +15,7 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
   **Download XMLTV**, plus a status card). An optional daily time downloads TVTV.ca automatically
   at the chosen local time, even when no page is open. `artwork-portal/tvtv.xml` is automatically
   registered as an XMLTV source in **Settings → Guide → EPG Sources** through NextPVR's API, with a
-  documented manual fallback; see `EPG-LOCAL.fr.md`.
+  documented manual fallback; see `EPG-LOCAL.en.md`.
 - **Readable Channels grid**: in **Settings → Channels**, channel rows now use the same palette as
   the **Settings → Devices** list — rounded navy cards (`--ap-panel`) on the page background,
   amber channel names (`--ap-accent-2`), muted details (`--ap-muted`), green EPG source
@@ -68,51 +68,12 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
   font and size, no underline).
 - **Version bump**: module version is now 2.4.1.
 
-### What's new in 2.3.2
+- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
+- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
 
-- **Theme menu follows NextPVR's interface language**: the Settings **Theme** entry and panel now
-  follow NextPVR's own menu language (`preferredLanguage` stored by NextPVR in the browser):
-  English when the NextPVR menus are in English (default or `English`), French otherwise,
-  regardless of the browser's `Accept-Language` header.
-- **Version bump**: module version is now 2.3.2.
+#### NextPVR automatic EPG update settings
 
-### What's new in 2.3.1
-
-- **Stray quote removed from the Channels page**: NextPVR's `channels-grid.js` template ends each
-  channel card with a stray `"` text node. NextPVR's original theme hides it by keeping the card
-  text black; with the Artwork Portal theme's light text it became visible between the cards.
-  The theme now makes that bare text transparent (all real labels keep their own colours), so the
-  quote no longer appears on **Channels** or in the player's live channel list.
-- **Version bump**: module version is now 2.3.1.
-
-### What's new in 2.3.0
-
-- **Theme switch in Settings**: the Settings left sidebar now has a **Theme** entry (between
-  Guide and Artwork Portal) opening a panel to choose **Artwork Portal** (default) or **NextPVR
-  original**. The choice is saved server-side in `<userData>/artwork-portal-theme.txt` and applies
-  to every browser after a page reload; no NextPVR file on disk is modified.
-- **NPVR_THEME still wins**: when the environment forces the original theme (`NPVR_THEME=off`,
-  `none`, `classic`, `false`, `0`), the Settings switch shows the forced state and is locked.
-- **Version bump**: module version is now 2.3.0.
-
-### What's new in 2.2.1
-
-- **Genre/category colours preserved in NextPVR's Guide**: NextPVR's `genre.css` colour classes
-  (`.gc_*`) are no longer overridden by the Artwork Portal theme. Guide listings and channel cards
-  keep their original per-category background colours (including live/status colours), while
-  everything else keeps the Artwork Portal palette.
-- **Version bump**: module version is now 2.2.1.
-
-### What's new in 2.2.0
-
-- **Full Artwork Portal theme for NextPVR**: NextPVR's own web UI (login, home, TV Guide, player,
-  recordings, Settings and its iframe sub-pages) now uses the same navy/amber palette as the
-  portal. The stylesheet is embedded in the module and injected at runtime into NextPVR's HTML
-  pages — no NextPVR file is modified on disk. Portal pages under `/artwork-portal/*` are excluded.
-- **Theme toggle**: the theme is enabled by default. Set `NPVR_THEME=off` (also accepts `none`,
-  `classic`, `false`, `0`) to restore NextPVR's original Cyborg theme while keeping the Artwork
-  Portal nav link, Settings sidebar entry and cache-busting intact.
-- **Version bump**: module version is now 2.2.0.
+![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
 
 ### EPG documentation
 
