@@ -515,6 +515,28 @@ The Docker image includes the Gracenote scripts in `/opt/gracenote/`:
 - `validate_xmltv.pl`: XMLTV validation before publication.
 - `epg_postprocess_v2.pl`: XMLTV post-processing.
 
+#### Runtime reliability and cache integrity
+
+The Gracenote integration includes the following improvements:
+
+- **Runtime paths:** bundled scripts remain under `/opt/gracenote/`,
+     while runtime data and cache files use separate writable paths.
+- **Configurable request delay:** `GRACENOTE_REQUEST_DELAY` controls
+     the delay between Gracenote requests to help reduce HTTP 429 errors.
+- **Acquisition progress:** the EPG interface displays indeterminate
+     progress while Gracenote acquisition is running.
+- **Series cache reconstruction:** existing cached programme details
+     are indexed by `seriesId` before acquisition.
+- **Deterministic reuse:** valid cached details are selected using
+     modification time and a stable filename tie-breaker.
+- **GZIP integrity:** cached JSON GZIP files are checked using CRC32
+     and ISIZE; truncated or corrupted archives are rejected.
+- **Non-destructive indexing:** invalid cache files are ignored
+     during index reconstruction without deleting the originals.
+
+These improvements were validated in isolated Docker tests.
+They do not replace a complete live acquisition validation.
+
 #### HTTP 429 protection
 
 The `.gracenote-retry-after` file persists HTTP 429 deadlines.
