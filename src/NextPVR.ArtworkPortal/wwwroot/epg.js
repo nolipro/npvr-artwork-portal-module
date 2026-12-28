@@ -448,14 +448,16 @@
     list.append(dt, dd);
   }
 
-  function renderProgress(guide, available) {
+  function renderProgress(guide, available, source) {
     const progress = el('epgProgress');
     const bar = el('epgProgressBar');
     const message = el('epgStatusMessage');
     const running = !!(guide && guide.running);
     progress.hidden = !running;
+    const indeterminate = running && source === 'gracenote' && (!guide.total || guide.total <= 0);
+    progress.classList.toggle('is-indeterminate', indeterminate);
     const percent = Math.max(0, Math.min(100, Number(guide && guide.percent) || 0));
-    bar.style.width = percent + '%';
+    bar.style.width = indeterminate ? '35%' : percent + '%';
     message.classList.remove('is-error');
     if (running) {
       const detail = guide.total ? ' (' + guide.completed + '/' + guide.total + ')' : '';
@@ -511,7 +513,7 @@
       download.href = 'api/epg/xmltv?source=' + encodeURIComponent(data.source || 'tvtv');
       download.download = data.guideFile || 'guide.xml';
     }
-    renderProgress(guide, !!(data.enabled && data.xmltvAvailable));
+    renderProgress(guide, !!(data.enabled && data.xmltvAvailable), data.source);
     if (data.source === 'tvtv' || data.source === 'gracenote') ensureNextPvrSource(data);
     else setSourceStatus('');
   }

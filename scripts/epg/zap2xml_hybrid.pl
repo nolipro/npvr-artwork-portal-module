@@ -253,8 +253,13 @@ if (! -d $cacheDir) {
   }
 }
 
+
 # Suspension globale persistée (HTTP 429) : aucun appel réseau au démarrage.
 &abortIfRateLimited();
+
+# Reconstruit l'index des details existants avant l'acquisition.
+my $indexedSeriesCache = &rebuildSeriesCacheIndex();
+&pout("Cache series reconstruit : $indexedSeriesCache fichiers indexes.\n");
 
 my $s1 = time();
 if (defined($options{z})) {
@@ -1332,6 +1337,156 @@ sub wbf {
 # vide, corrompu ou si le JSON est invalide. Le fichier fautif est supprimé
 # pour être re-téléchargé au prochain passage, ce qui évite qu'un cache
 # abîmé bloque définitivement la génération du guide.
+
+# Lecture non destructive d'un fichier JSON GZIP.
+# Utilisee uniquement pour reconstruire l'index du cache.
+
+# Reconstruit l'index des details par serie a partir du cache existant.
+# Lecture seule : aucun fichier de cache n'est modifie.
+sub rebuildSeriesCacheIndex {
+    my $max_age_days = $ENV{DETAILS_MAX_AGE_DAYS};
+    $max_age_days = 1
+        if (!defined($max_age_days) || $max_age_days !~ /^\d+$/);
+
+    opendir(my $dh, $cacheDir) or return 0;
+
+    my @grid_files = grep {
+        /^\d+\.js\.gz$/ && -f "$cacheDir/$_"
+    } readdir($dh);
+
+    closedir($dh);
+
+    my %program_series;
+
+    foreach my $name (@grid_files) {
+        my $data = &readGzJSONSafe("$cacheDir/$name");
+        next unless $data && ref($data->{channels}) eq 'ARRAY';
+
+        foreach my $channel (@{$data->{channels}}) {
+            next unless ref($channel) eq 'HASH';
+            next unless ref($channel->{events}) eq 'ARRAY';
+
+            foreach my $event (@{$channel->{events}}) {
+                next unless ref($event) eq 'HASH';
+
+                my $program = $event->{program};
+                next unless ref($program) eq 'HASH';
+
+                my $pid = $program->{id};
+                my $sid = $program->{seriesId};
+
+                next unless defined($pid) && defined($sid);
+                next if $pid eq '' || $sid eq '';
+
+                $program_series{$pid}{$sid} = 1;
+            }
+        }
+    }
+
+    my $indexed = 0;
+
+    foreach my $pid (keys %program_series) {
+        next unless keys(%{$program_series{$pid}}) == 1;
+
+        my ($sid) = keys %{$program_series{$pid}};
+        my $fn = "$cacheDir/O$pid.js.gz";
+
+        next unless -f $fn && -s $fn;
+
+        if ($max_age_days > 0) {
+            my $mtime = (stat($fn))[9];
+            next unless defined($mtime);
+            next if time() - $mtime >= $max_age_days * 86400;
+        }
+
+        my $data = &readGzJSONSafe($fn);
+        next unless $data;
+
+        my $candidate_mtime = (stat($fn))[9];
+
+        if (defined($sidCache{$sid})) {
+            my $existing = $sidCache{$sid};
+            my $existing_mtime = (stat($existing))[9];
+
+            next if defined($existing_mtime)
+                && (
+                    $existing_mtime > $candidate_mtime
+                    || (
+                        $existing_mtime == $candidate_mtime
+                        && $existing lt $fn
+                    )
+                );
+        }
+
+        $sidCache{$sid} = $fn;
+    }
+
+    return scalar(keys %sidCache);
+}
+
+sub readGzJSONSafe {
+    my ($fn) = @_;
+
+    return undef unless -f $fn && -s $fn;
+
+    open(my $fh, "<", $fn) or return undef;
+    binmode($fh);
+
+    my $size = -s $fn;
+    if ($size < 18) {
+        close($fh);
+        return undef;
+    }
+
+    seek($fh, -8, 2) or do {
+        close($fh);
+        return undef;
+    };
+
+    read($fh, my $trailer, 8) == 8 or do {
+        close($fh);
+        return undef;
+    };
+
+    close($fh);
+
+    my ($expected_crc, $expected_size) = unpack("V V", $trailer);
+
+    my $gz = gzopen($fn, "rb");
+    return undef unless $gz;
+
+    my $buffer = '';
+    my $chunk = '';
+
+    while (1) {
+        my $n = $gz->gzread($chunk, 65535);
+
+        if (!defined($n) || $n < 0) {
+            $gz->gzclose();
+            return undef;
+        }
+
+        last if $n == 0;
+
+        $buffer .= $chunk;
+    }
+
+    $gz->gzclose();
+
+    return undef if $buffer eq '';
+
+    my $actual_crc = Compress::Zlib::crc32($buffer);
+    my $actual_size = length($buffer) % 4294967296;
+
+    return undef if $actual_crc != $expected_crc;
+    return undef if $actual_size != $expected_size;
+
+    my $data = eval { decode_json($buffer) };
+    return undef if $@ || ref($data) ne 'HASH';
+
+    return $data;
+}
+
 sub readGzJSON {
   my $fn = shift;
   my $gz = gzopen($fn, "rb");

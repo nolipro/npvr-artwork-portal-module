@@ -695,3 +695,22 @@ a { color: var(--accent-2); }
   .epg-channel-summary { text-align: left; white-space: normal; }
   .epg-channel-list { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); max-height: 320px; }
 }
+
+/* Progression indéterminée Gracenote */
+.epg-progress.is-indeterminate .epg-progress-bar {
+  width: 35%;
+  animation: epg-indeterminate 1.6s ease-in-out infinite alternate;
+}
+
+@keyframes epg-indeterminate {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(290%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .epg-progress.is-indeterminate .epg-progress-bar {
+    animation: none;
+    width: 100%;
+    opacity: .55;
+  }
+}

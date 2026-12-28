@@ -397,6 +397,13 @@ validate_xml() {
 # Étapes du pipeline
 # ---------------------------------------------------------------------------
 
+GRACENOTE_REQUEST_DELAY="${GRACENOTE_REQUEST_DELAY:-2}"
+
+if ! [[ "$GRACENOTE_REQUEST_DELAY" =~ ^([0-9]|10)$ ]]; then
+    echo "ERREUR : GRACENOTE_REQUEST_DELAY doit être compris entre 0 et 10."
+    exit 2
+fi
+
 download_guide() {
     DOWNLOADED_XML="$BASE_DIR/.zap2xml_hybrid.$$.xml"
     TMP_FILES+=("$DOWNLOADED_XML")
@@ -409,6 +416,7 @@ download_guide() {
 
     [ -n "${GRACENOTE_POSTAL_CODE:-}" ] && cmd+=(-Z "$GRACENOTE_POSTAL_CODE")
     [ -n "$GUIDE_DAYS" ] && cmd+=(-d "$GUIDE_DAYS")
+    cmd+=(-S "$GRACENOTE_REQUEST_DELAY")
     [ "$INCLUDE_PROGRAM_ICONS" -eq 1 ] && cmd+=(-I)
     [ "$INCLUDE_DETAILS" -eq 1 ] && cmd+=(-D)
 
