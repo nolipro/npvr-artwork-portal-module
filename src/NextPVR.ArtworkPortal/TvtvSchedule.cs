@@ -1,11 +1,10 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
-using Microsoft.Extensions.Hosting;
 
 namespace NextPVR.ArtworkPortal;
 
 /// <summary>
-/// Daily TVTV.ca download schedule. The time is entered as HH:mm in the browser's local
+/// Daily guide download schedule (TVTV.ca and Gracenote). The time is entered as HH:mm in the browser's local
 /// timezone; the IANA timezone id is persisted alongside so the server (often UTC in Docker)
 /// runs at the user's chosen wall-clock time and follows daylight-saving changes.
 /// </summary>
@@ -84,43 +83,5 @@ public static class TvtvSchedule
         if (updatedUtc.HasValue && updatedUtc.Value.ToUniversalTime() >= occurrence) return false;
         if (lastAttemptUtc.HasValue && lastAttemptUtc.Value.ToUniversalTime() >= occurrence) return false;
         return true;
-    }
-}
-
-/// <summary>
-/// Background loop hosted by NextPVR's ASP.NET Core process. It checks every 15 seconds so a
-/// daily TVTV.ca download starts even when no portal or Settings page is open.
-/// </summary>
-public sealed class TvtvAutoUpdateService : BackgroundService
-{
-    private static readonly TimeSpan PollInterval = TimeSpan.FromSeconds(15);
-    private readonly PortalRuntime _runtime;
-
-    public TvtvAutoUpdateService(PortalRuntime runtime)
-    {
-        _runtime = runtime;
-    }
-
-    protected override async Task ExecuteAsync(CancellationToken stoppingToken)
-    {
-        while (!stoppingToken.IsCancellationRequested)
-        {
-            try
-            {
-                _runtime.Tvtv.RunScheduledIfDue(_runtime.Epg.Current, DateTimeOffset.UtcNow);
-            }
-            catch (Exception e)
-            {
-                PortalLog.Warn("[tvtv] auto-update scheduler: " + e.Message);
-            }
-            try
-            {
-                await Task.Delay(PollInterval, stoppingToken).ConfigureAwait(false);
-            }
-            catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
-            {
-                break;
-            }
-        }
     }
 }

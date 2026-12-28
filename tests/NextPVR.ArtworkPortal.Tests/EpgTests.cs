@@ -30,6 +30,7 @@ public static class EpgTests
         tests.Add(("epg.tvtv-config-validation", TvtvConfigValidation));
         tests.Add(("epg.tvtv-providers-parse", TvtvProvidersParse));
         tests.Add(("epg.tvtv-grid-xmltv", TvtvGridXmltvConversion));
+        tests.Add(("epg.tvtv-metadata-enrichment", TvtvMetadataEnrichment));
         tests.Add(("epg.auto-update-schedule", AutoUpdateSchedule));
         tests.Add(("epg.api-auto-update-config", ApiAutoUpdateConfig));
     }
@@ -75,11 +76,20 @@ public static class EpgTests
         Check.Equal("J2G 1A1", new EpgSettings(root).Current.PostalCode, "persisted normalized code");
         settings.WriteXmltv(XmltvConverter.Convert(Encoding.UTF8.GetBytes(Fixture)));
         Check.True(File.Exists(settings.XmltvPath), "guide is persisted under module directory");
-        settings.Save(new EpgOptions(false, "", "", ""));
+        settings.Save(new EpgOptions(false, "", "", "", "local"));
         Check.False(new EpgSettings(root).Current.Enabled, "disabled persists");
         Check.True(File.Exists(settings.XmltvPath), "disable does not delete user's fixture");
-        File.WriteAllText(Path.Combine(root, "artwork-portal", "epg-settings.json"), "{invalid");
-        Check.False(new EpgSettings(root).Current.Enabled, "corrupt config fail-closed");
+        Check.False(new EpgSettings(root).Get("tvtv").Enabled, "disabling local leaves TVTV disabled");
+        // Per-source settings are isolated and fail closed if corrupted.
+        settings.Save(new EpgOptions(false, "", "", "", "local"));
+        File.WriteAllText(Path.Combine(root, "artwork-portal", "epg-local-settings.json"), "{invalid");
+        Check.False(new EpgSettings(root).Get("local").Enabled, "corrupt per-source config fail-closed");
+        // Legacy single-file config is still imported when no per-source file exists.
+        var legacyRoot = TestEnv.PathOf("epg-legacy-import");
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "artwork-portal"));
+        File.WriteAllText(Path.Combine(legacyRoot, "artwork-portal", "epg-settings.json"),
+            "{\"Enabled\":true,\"PostalCode\":\"J2G 1A1\",\"Reception\":\"antenna\",\"Provider\":\"\",\"Source\":\"local\"}");
+        Check.True(new EpgSettings(legacyRoot).Get("local").Enabled, "legacy config imported");
         return Task.CompletedTask;
     }
 
@@ -264,6 +274,201 @@ public static class EpgTests
         Check.Equal("2.5.", film.Elements("episode-num").First(e => (string?)e.Attribute("system") == "xmltv_ns").Value, "season/episode zero-based");
         Check.True(film.Element("icon") == null, "programme without thumbnail has no icon");
         Check.True(xml.Root.Elements("programme").Any(p => (string?)p.Attribute("channel") == "tvtv.ca.73120"), "second channel id");
+        return Task.CompletedTask;
+    }
+
+    private static Task TvtvMetadataEnrichment()
+    {
+        const string grid = """
+            {
+              "channels": [
+                {
+                  "channelNo": "2.1", "callSign": "CBFTDT", "channelId": "45867",
+                  "events": [
+                    { "startTime": "2026-12-26T16:00:00Z", "endTime": "2026-12-26T16:30:00Z",
+                      "thumbnail": "p34325816_e_v10_aa", "filter": ["filter-news"], "seriesId": "SH04850946",
+                      "rating": null, "flag": [], "tags": ["CC"],
+                      "program": { "title": "La cuisine d'Isabelle et Ricardo", "id": "EP048509460358",
+                        "tmsId": "EP048509460358", "shortDesc": "Description de la grille",
+                        "season": "4", "episode": "40", "releaseYear": null,
+                        "episodeTitle": "Boulettes de dinde à la sauge; Salade de betteraves",
+                        "seriesId": "SH04850946", "isGeneric": "0" } },
+                    { "startTime": "2026-12-27T16:00:00Z", "endTime": "2026-12-27T16:30:00Z",
+                      "thumbnail": "", "filter": ["filter-news"], "seriesId": "SH04850946",
+                      "rating": "G", "flag": ["New", "Live"], "tags": ["Stereo", "CC", "DVS"],
+                      "program": { "title": "La cuisine d'Isabelle et Ricardo", "id": "EP048509460359",
+                        "tmsId": "EP048509460359", "shortDesc": "",
+                        "season": "4", "episode": "41", "episodeTitle": "Épisode spécial",
+                        "seriesId": "SH04850946", "isGeneric": "0" } }
+                  ]
+                },
+                {
+                  "channelNo": "11.1", "callSign": "CIVMDT", "channelId": "63040",
+                  "events": [
+                    { "startTime": "2026-12-26T18:00:00Z", "endTime": "2026-12-26T20:00:00Z",
+                      "thumbnail": "", "filter": ["filter-movie"], "seriesId": "MV00108795",
+                      "rating": "TV-G", "flag": [], "tags": ["CC"],
+                      "program": { "title": "Sherlock Holmes in Dressed to Kill", "id": "MV001087950000",
+                        "tmsId": "MV001087950000", "shortDesc": "Court synopsis",
+                        "season": null, "episode": null, "releaseYear": "1946",
+                        "seriesId": "MV00108795", "isGeneric": "0" } }
+                  ]
+                }
+              ]
+            }
+            """;
+        const string seriesOverview = """
+            {
+              "seriesTitle": "La cuisine d'Isabelle et Ricardo",
+              "seriesDescription": "Description de la série",
+              "seriesImage": "p25499586_b_h9_ae", "releaseYear": "0",
+              "seriesGenres": "Cooking|Newsmagazine",
+              "overviewTab": {
+                "cast": [
+                  { "role": "Host", "name": "Isabelle Deschamps", "characterName": "" },
+                  { "role": "Actor", "name": "Ricardo Larrivée", "characterName": "Ricardo" },
+                  { "role": "Guest", "name": "Invité Test", "characterName": "" }
+                ],
+                "crew": [
+                  { "role": "Director", "name": "Réalisateur Test" },
+                  { "role": "Producer", "name": "Producteur Test" },
+                  { "role": "Writer", "name": "Auteur Test" }
+                ]
+              },
+              "upcomingEpisodeTab": [
+                { "tmsID": "ep048509460359", "originalAirDate": "2026-12-28T00:00Z",
+                  "programGenres": "Cooking|Newsmagazine", "seasonNumber": "4", "episodeNumber": "41",
+                  "episodeTitle": "Épisode spécial", "synopsis": "Synopsis aperçu",
+                  "isNew": false, "isLive": false, "isPremier": false, "isFinale": false, "tags": "CC" }
+              ]
+            }
+            """;
+        const string movieOverview = """
+            {
+              "seriesTitle": "Sherlock Holmes in Dressed to Kill",
+              "seriesDescription": "Longue description du film",
+              "seriesImage": "p836_b_h2_al", "releaseYear": "1946", "seriesGenres": "Mystery",
+              "overviewTab": {
+                "cast": [ { "role": "Actor", "name": "Basil Rathbone", "characterName": "Sherlock Holmes" } ],
+                "crew": [
+                  { "role": "Director", "name": "Roy Neill" },
+                  { "role": "Producer", "name": "Roy Neill" },
+                  { "role": "Writer", "name": "Frank Gruber" }
+                ]
+              }
+            }
+            """;
+        const string episodeGuide = """
+            {
+              "episodeGuideTab": {
+                "season": {
+                  "number": "4",
+                  "episodes": [
+                    { "tmsID": "ep048509460358", "originalAirDate": "2026-11-06T00:00Z",
+                      "programGenres": "Cooking|Newsmagazine", "seasonNumber": "4", "episodeNumber": "40",
+                      "episodeTitle": "Boulettes de dinde à la sauge; Salade de betteraves",
+                      "synopsis": "Synopsis épisode 40", "releaseYear": "",
+                      "isNew": false, "isLive": false, "isPremier": false, "isFinale": false, "tags": "CC" },
+                    { "tmsID": "ep048509460359", "originalAirDate": "2026-12-27T00:00Z",
+                      "programGenres": "Cooking|Newsmagazine", "seasonNumber": "4", "episodeNumber": "41",
+                      "episodeTitle": "Épisode spécial", "synopsis": "Synopsis épisode 41", "releaseYear": "",
+                      "isNew": true, "isLive": true, "isPremier": true, "isFinale": true, "tags": "Stereo|DVS" }
+                  ]
+                },
+                "seasons": ["4"]
+              }
+            }
+            """;
+
+        var builder = new TvtvGridXmltv.Builder();
+        builder.AddGridJson(grid);
+        var seriesIds = builder.GetSeriesIds();
+        Check.Equal("2", seriesIds.Count.ToString(), "series ids collected");
+        Check.Equal("MV00108795", seriesIds[0], "movie series id");
+        Check.Equal("SH04850946", seriesIds[1], "show series id");
+        var targets = builder.GetEpisodeGuideTargets();
+        Check.Equal(1, targets.Count, "one season target");
+        Check.Equal("SH04850946", targets[0].SeriesId, "episode target series");
+        Check.Equal("4", targets[0].Season, "episode target season");
+        Check.Equal(2, targets[0].TmsIds.Count, "episode target ids");
+        Check.Equal("EP048509460358", targets[0].TmsIds[0], "episode target tms id");
+
+        builder.AddOverviewDetails("SH04850946", seriesOverview);
+        builder.AddOverviewDetails("MV00108795", movieOverview);
+        builder.AddEpisodeGuide(episodeGuide);
+        var built = builder.Build();
+        var xml = built.Document;
+        Check.Equal(3, built.Programmes, "enriched programme count");
+
+        XElement Prog(string ddProgId) => xml.Root!.Elements("programme")
+            .First(p => p.Elements("episode-num")
+                .Any(e => (string?)e.Attribute("system") == "dd_progid" && e.Value == ddProgId));
+
+        var show = Prog("EP04850946.0358");
+        Check.Equal("Boulettes de dinde à la sauge; Salade de betteraves", show.Element("sub-title")!.Value, "grid episode title");
+        Check.Equal("Synopsis épisode 40", show.Element("desc")!.Value, "episode guide synopsis");
+        Check.Equal("20261106", show.Element("date")!.Value, "original air date from episode guide");
+        var showCategories = show.Elements("category").Select(c => c.Value).ToList();
+        Check.Equal("Cooking,Newsmagazine,Series", string.Join(",", showCategories), "rich genres replace grid filter");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p34325816_e_v10_aa.jpg", (string?)show.Element("icon")?.Attribute("src"), "grid artwork kept");
+        Check.Equal("3.39.", show.Elements("episode-num").First(e => (string?)e.Attribute("system") == "xmltv_ns").Value, "xmltv_ns");
+        Check.Equal("S04E40", show.Elements("episode-num").First(e => (string?)e.Attribute("system") == "onscreen").Value, "onscreen");
+        var credits = show.Element("credits")!.Elements().ToList();
+        Check.Equal("Isabelle Deschamps", credits.First(c => c.Name == "presenter").Value, "host mapped to presenter");
+        var actor = credits.First(c => c.Name == "actor");
+        Check.Equal("Ricardo Larrivée", actor.Value, "actor credit");
+        Check.Equal("Ricardo", (string?)actor.Attribute("role"), "actor character role");
+        Check.Equal("Invité Test", credits.First(c => c.Name == "guest").Value, "guest credit");
+        Check.Equal("Réalisateur Test", credits.First(c => c.Name == "director").Value, "director credit");
+        Check.Equal("Producteur Test", credits.First(c => c.Name == "producer").Value, "producer credit");
+        Check.Equal("Auteur Test", credits.First(c => c.Name == "writer").Value, "writer credit");
+        // EpisodeGuide says isNew=false for 0358, so it is marked previously shown with date.
+        // (The grid flag list is empty for this airing.)
+        Check.Equal("20261106000000", (string?)show.Element("previously-shown")?.Attribute("start"), "previously shown start");
+        Check.True(show.Element("new") == null, "rerun is not new");
+        Check.Equal("teletext", (string?)show.Element("subtitles")?.Attribute("type"), "CC mapped to subtitles");
+        Check.True(show.Element("audio") == null, "no audio tags on first airing");
+
+        var fresh = Prog("EP04850946.0359");
+        Check.Equal("20261227", fresh.Element("date")!.Value, "episode guide overrides overview date");
+        Check.Equal("Synopsis épisode 41", fresh.Element("desc")!.Value, "episode guide overrides overview synopsis");
+        var freshCategories = fresh.Elements("category").Select(c => c.Value).ToList();
+        Check.Equal("Cooking,Newsmagazine,Series,Live,Season Premiere,Season Finale",
+            string.Join(",", freshCategories), "flags become categories");
+        Check.True(fresh.Element("new") != null, "new episode tagged new");
+        Check.True(fresh.Element("previously-shown") == null, "new episode is not previously shown");
+        Check.Equal("Season Premiere", fresh.Element("premiere")?.Value, "premiere tag");
+        Check.Equal("Season Finale", fresh.Element("last-chance")?.Value, "finale tag");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p25499586_b_h9_ae.jpg",
+            (string?)fresh.Element("icon")?.Attribute("src"), "series image fallback");
+        Check.Equal("stereo", fresh.Element("audio")?.Element("stereo")?.Value, "stereo tag mapped");
+        Check.Equal("DVS", fresh.Element("audio")?.Element("description")?.Value, "DVS tag mapped");
+        Check.True(fresh.Element("subtitles") != null, "CC from grid tags kept");
+        Check.Equal("G", fresh.Element("rating")?.Element("value")?.Value, "grid rating");
+
+        var movie = Prog("MV00108795.0000");
+        Check.Equal("1946", movie.Element("date")!.Value, "movie release year as date");
+        Check.Equal("Mystery,Movie", string.Join(",", movie.Elements("category").Select(c => c.Value)), "movie genres");
+        Check.Equal("Longue description du film", movie.Element("desc")!.Value, "longer overview description for movie");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p836_b_h2_al.jpg", (string?)movie.Element("icon")?.Attribute("src"), "movie series image fallback");
+        var movieCredits = movie.Element("credits")!.Elements().ToList();
+        Check.Equal("Sherlock Holmes", (string?)movieCredits.First(c => c.Name == "actor").Attribute("role"), "movie actor role");
+        Check.Equal("Roy Neill", movieCredits.First(c => c.Name == "director").Value, "movie director");
+        Check.Equal("Frank Gruber", movieCredits.First(c => c.Name == "writer").Value, "movie writer");
+        Check.True(movie.Element("previously-shown") == null, "movies are not previously-shown");
+        Check.True(movie.Element("new") == null, "movies are not new");
+        Check.Equal("TV-G", movie.Element("rating")?.Element("value")?.Value, "movie rating");
+        Check.True(movie.Elements("episode-num").All(e => (string?)e.Attribute("system") != "xmltv_ns"), "movie has no season numbering");
+
+        var ota = new EpgOptions(true, "J0J 1R0", "antenna", "", "tvtv", "CAN-OTAJ0J1R0-DEFAULT",
+            "lineupId", "-", "OTA", "Antenne locale (OTA)");
+        var overviewForm = TvtvNativeEpg.BuildMetadataForm(ota, "SH04850946", null);
+        Check.Contains("programSeriesID=SH04850946", overviewForm, "overview form includes series id");
+        Check.Contains("clickstream%5BFromPage%5D=TV%20Grid", overviewForm, "overview form includes clickstream");
+        Check.Contains("headendId=lineupId", overviewForm, "OTA metadata headend");
+        var guideForm = TvtvNativeEpg.BuildMetadataForm(ota, "SH04850946", "4");
+        Check.Contains("season=4", guideForm, "episode guide form includes season");
+        Check.False(guideForm.Contains("clickstream", StringComparison.Ordinal), "episode guide form has no clickstream");
         return Task.CompletedTask;
     }
 

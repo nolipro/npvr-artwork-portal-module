@@ -139,8 +139,8 @@ public static class TvtvArtworkTests
             new StubHandler(_ => throw new InvalidOperationException("network must not be called")));
         var result = await service.GetSuggestionsAsync("Bluey");
         Check.Equal(false, result["available"], "unconfigured unavailable");
-        Check.Equal("tvtv.unavailable", result["messageKey"], "unconfigured messageKey");
-        Check.Equal("TVTV.ca guide unavailable (enable the TVTV.ca source in TV Guide)", result["message"], "unconfigured message");
+        Check.Equal("tvtvArtwork.unavailable", result["messageKey"], "unconfigured messageKey");
+        Check.Equal("TVTV.ca XMLTV guide is missing or unreadable", result["message"], "unconfigured message");
         Check.Equal(0, ((IEnumerable<Dictionary<string, object?>>)result["suggestions"]!).Count(), "unconfigured no suggestions");
 
         await Check.ThrowsHttpAsync(() => service.GetSuggestionsAsync("   "), 400, "Invalid title for TVTV.ca search");
@@ -238,7 +238,8 @@ public static class TvtvArtworkTests
             new StubHandler(_ => new HttpResponseMessage(HttpStatusCode.BadGateway)));
         var failed = await failing.GetSuggestionsAsync("Bluey");
         Check.Equal(false, failed["available"], "network failure unavailable");
-        Check.Equal("tvtv.unavailable", failed["messageKey"], "network failure messageKey");
+        Check.Equal("tvtv.serviceUnavailable", failed["messageKey"], "network failure messageKey");
+        Check.Equal("TVTV.ca is configured, but guide data is temporarily unavailable.", failed["message"], "network failure message");
     }
 
     private static async Task PreviewProxy()

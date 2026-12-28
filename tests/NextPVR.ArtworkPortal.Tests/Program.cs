@@ -7,6 +7,7 @@ public static class Program
         var tests = new List<(string Name, Func<Task> Fn)>();
         ConfigAndCatalogTests.Register(tests);
         EpgTests.Register(tests);
+        GracenoteEpgTests.Register(tests);
         TvtvSourceCompatibilityTests.Register(tests);
         BackupThumbnailTests.Register(tests);
         ImageAndLibraryTests.Register(tests);

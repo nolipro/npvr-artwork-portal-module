@@ -67,19 +67,31 @@ public static class NextPvrUi
 
     private static readonly string[] EpgEmbedDictKeys =
     {
-        "epg.sourceTvtv", "epg.sourceLocal", "epg.lineupEmpty", "epg.lineupChoose",
-        "epg.lineupChooseHint", "epg.lineupHint", "epg.lineupLoading", "epg.lineupReady",
-        "epg.lineupNone", "epg.lineupOffline", "epg.save", "epg.saveLocal", "epg.saving",
-        "epg.saved", "epg.savedAuto", "epg.needPostal", "epg.needReception", "epg.needLineup",
-        "epg.statusSource", "epg.statusLineup", "epg.statusZone", "epg.statusChannels",
-        "epg.statusProgrammes", "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever",
-        "epg.statusSize", "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading",
-        "epg.statusDownloaded", "epg.importHint", "epg.file", "epg.chooseFile", "epg.noFile", "epg.import", "epg.importing",
-        "epg.imported", "epg.tooLarge", "epg.autoUpdateTitle", "epg.autoUpdateTime",
-        "epg.autoUpdateHint", "epg.nextpvrSourceChecking", "epg.nextpvrSourcePresent",
-        "epg.nextpvrSourceAdded", "epg.nextpvrSourceManual",
+        "epg.enable", "epg.enableHint", "epg.sourceTvtv", "epg.sourceGracenote", "epg.sourceLocal",
+        "epg.lineupEmpty", "epg.lineupChoose", "epg.lineupChooseHint", "epg.lineupHint",
+        "epg.lineupLoading", "epg.lineupReady", "epg.lineupNone", "epg.lineupOffline",
+        "epg.save", "epg.saveLocal", "epg.saveGracenote", "epg.saving", "epg.saved", "epg.savedAuto",
+        "epg.needPostal", "epg.needReception", "epg.needLineup", "epg.statusSource",
+        "epg.statusLineup", "epg.statusZone", "epg.statusChannels", "epg.statusProgrammes",
+        "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever", "epg.statusSize",
+        "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading", "epg.statusDownloaded",
+        "epg.importHint", "epg.gracenoteHint", "epg.file", "epg.gracenoteFile", "epg.chooseFile",
+        "epg.noFile", "epg.import", "epg.gracenoteImport", "epg.importing", "epg.imported",
+        "epg.gracenoteImporting", "epg.gracenoteImported", "epg.tooLarge", "epg.autoUpdateTitle",
+        "epg.autoUpdateTime", "epg.autoUpdateHint", "epg.nextpvrSourceChecking",
+        "epg.nextpvrSourcePresent", "epg.nextpvrSourceAdded", "epg.nextpvrSourceManual",
         "epg.antenna", "epg.cable", "epg.satellite", "unit.b", "unit.kb", "unit.mb", "unit.gb",
-        "common.serverUnreachable"
+        "common.serverUnreachable", "epg.country", "epg.countryCanada", "epg.countryUsa",
+        "epg.gracenotePostal", "epg.gracenoteUsername", "epg.gracenotePassword",
+        "epg.gracenoteAccountHint", "epg.needGracenotePostal", "epg.needGracenoteCredentials",
+        "epg.channelMode", "epg.channelModeActive", "epg.channelModeAll", "epg.channelModeSelected",
+        "epg.activeChannelsSelected", "epg.activeChannelsNoMatch", "epg.activeChannelsError",
+        "epg.independentGuideHint", "epg.channelMappingHint", "epg.activeSources", "epg.active",
+        "epg.inactive", "epg.autoMapping", "epg.autoMappingStatus", "epg.autoMappingUnavailable",
+        "epg.loadChannels", "epg.selectAllChannels", "epg.clearChannels", "epg.channelFilter",
+        "epg.channelFilterPlaceholder", "epg.channelSummary", "epg.channelsRemoteOnly",
+        "epg.channelsLoading", "epg.channelsLoaded", "epg.channelsEmpty", "epg.channelsNeedGuide",
+        "epg.needSelectedChannels", "epg.sessionRequired", "epg.sessionSignIn"
     };
 
     private static string BuildEpgEmbed(string lang)
@@ -177,6 +189,115 @@ public static class NextPvrUi
 <script id="nextpvr-epg-i18n" type="application/json">{{json}}</script>
 """;
     }
+
+    /// <summary>
+    /// Upgrades cached NextPVR pages from older portal versions: adds the Gracenote source,
+    /// credentials and channel-selection markup next to the existing TVTV.ca controls.
+    /// </summary>
+    private static string EnsureEpgEmbedControls(string html, string lang)
+    {
+        string T(string key) => EpgText(lang, key);
+        string A(string key) => EpgTextAttributes(key);
+
+        if (!html.Contains("value=\"gracenote\"", StringComparison.Ordinal))
+        {
+            var sourceSelect = html.IndexOf("<select id=\"apEpgSource\"", StringComparison.Ordinal);
+            var localOption = sourceSelect >= 0
+                ? html.IndexOf("<option value=\"local\"", sourceSelect, StringComparison.Ordinal)
+                : -1;
+            if (localOption >= 0)
+            {
+                var option = $"<option value=\"gracenote\" {A("epg.sourceGracenote")}>{T("epg.sourceGracenote")}</option>\n                            ";
+                html = html.Insert(localOption, option);
+            }
+        }
+        if (!html.Contains("id=\"apEpgGracenoteFields\"", StringComparison.Ordinal))
+        {
+            var hint = html.IndexOf("<p id=\"apEpgTvtvHint\"", StringComparison.Ordinal);
+            if (hint >= 0)
+            {
+                html = html.Insert(hint, BuildEpgGracenoteFields(lang) + BuildEpgChannelSelection(lang));
+            }
+        }
+        if (!html.Contains("class=\"ap-epg-enable-option\"", StringComparison.Ordinal))
+        {
+            const string enableStartTag = "<label class=\"ap-epg-check\" for=\"apEpgEnabled\">";
+            var enableStart = html.IndexOf(enableStartTag, StringComparison.Ordinal);
+            var enableEnd = enableStart >= 0
+                ? html.IndexOf("</label>", enableStart, StringComparison.Ordinal)
+                : -1;
+            var actions = html.IndexOf("<div class=\"ap-epg-actions\">", StringComparison.Ordinal);
+            if (enableStart >= 0 && enableEnd >= 0 && actions >= 0)
+            {
+                var enableControl = html.Substring(enableStart, enableEnd + "</label>".Length - enableStart);
+                html = html.Remove(enableStart, enableControl.Length);
+                actions = html.IndexOf("<div class=\"ap-epg-actions\">", StringComparison.Ordinal);
+                var option = "<div class=\"ap-epg-enable-option\">\n" + enableControl + "\n" +
+                    $"<p class=\"ap-epg-hint\" {A("epg.enableHint")}>{T("epg.enableHint")}</p>\n" +
+                    "                </div>\n                ";
+                html = html.Insert(actions, option);
+            }
+        }
+        return html;
+    }
+
+    private static string BuildEpgGracenoteFields(string lang)
+    {
+        string T(string key) => EpgText(lang, key);
+        string A(string key) => EpgTextAttributes(key);
+        return "<div id=\"apEpgGracenoteFields\" class=\"ap-epg-fields\" hidden>\n" +
+            $"    <label for=\"apEpgGracenoteCountry\" {A("epg.country")}>{T("epg.country")}</label>\n" +
+            "    <select id=\"apEpgGracenoteCountry\" class=\"form-control form-control-sm\">\n" +
+            $"        <option value=\"CA\" {A("epg.countryCanada")}>{T("epg.countryCanada")}</option>\n" +
+            $"        <option value=\"US\" {A("epg.countryUsa")}>{T("epg.countryUsa")}</option>\n" +
+            "    </select>\n" +
+            $"    <label for=\"apEpgGracenotePostal\" {A("epg.gracenotePostal")}>{T("epg.gracenotePostal")}</label>\n" +
+            "    <input id=\"apEpgGracenotePostal\" type=\"text\" class=\"form-control form-control-sm\" maxlength=\"10\" autocomplete=\"postal-code\">\n" +
+            $"    <label for=\"apEpgGracenoteUsername\" {A("epg.gracenoteUsername")}>{T("epg.gracenoteUsername")}</label>\n" +
+            "    <input id=\"apEpgGracenoteUsername\" type=\"text\" class=\"form-control form-control-sm\" maxlength=\"320\" autocomplete=\"username\">\n" +
+            $"    <label for=\"apEpgGracenotePassword\" {A("epg.gracenotePassword")}>{T("epg.gracenotePassword")}</label>\n" +
+            "    <input id=\"apEpgGracenotePassword\" type=\"password\" class=\"form-control form-control-sm\" maxlength=\"1024\" autocomplete=\"new-password\">\n" +
+            $"    <p class=\"ap-epg-hint ap-epg-span\" {A("epg.gracenoteAccountHint")}>{T("epg.gracenoteAccountHint")}</p>\n" +
+            "</div>\n";
+    }
+
+    private static string BuildEpgChannelSelection(string lang)
+    {
+        string T(string key) => EpgText(lang, key);
+        string A(string key) => EpgTextAttributes(key);
+        return $"<p id=\"apEpgIndependentGuideHint\" class=\"ap-epg-hint ap-epg-span\" {A("epg.independentGuideHint")}>{T("epg.independentGuideHint")}</p>\n" +
+            $"<p id=\"apEpgChannelMappingHint\" class=\"ap-epg-hint ap-epg-span\" {A("epg.channelMappingHint")}>{T("epg.channelMappingHint")}</p>\n" +
+            "<div id=\"apEpgChannelSelection\" class=\"ap-epg-fields\" hidden>\n" +
+            $"    <span id=\"apEpgChannelModeLabel\" class=\"ap-epg-field-label\" {A("epg.channelMode")}>{T("epg.channelMode")}</span>\n" +
+            "    <div class=\"ap-epg-channel-mode\">\n" +
+            $"        <label><input id=\"apEpgChannelModeActive\" name=\"apEpgChannelMode\" type=\"radio\" value=\"active\" checked> <span {A("epg.channelModeActive")}>{T("epg.channelModeActive")}</span></label>\n" +
+            $"        <label><input id=\"apEpgChannelModeAll\" name=\"apEpgChannelMode\" type=\"radio\" value=\"all\"> <span {A("epg.channelModeAll")}>{T("epg.channelModeAll")}</span></label>\n" +
+            $"        <label><input id=\"apEpgChannelModeSelected\" name=\"apEpgChannelMode\" type=\"radio\" value=\"selected\"> <span {A("epg.channelModeSelected")}>{T("epg.channelModeSelected")}</span></label>\n" +
+            "    </div>\n" +
+            "    <div class=\"ap-epg-channel-tools ap-epg-span\">\n" +
+            $"        <button id=\"apEpgLoadChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.loadChannels")}>{T("epg.loadChannels")}</button>\n" +
+            $"        <button id=\"apEpgSelectAllChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.selectAllChannels")}>{T("epg.selectAllChannels")}</button>\n" +
+            $"        <button id=\"apEpgClearChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.clearChannels")}>{T("epg.clearChannels")}</button>\n" +
+            "    </div>\n" +
+            "    <p id=\"apEpgChannelMessage\" class=\"ap-epg-hint ap-epg-span\" role=\"status\" aria-live=\"polite\"></p>\n" +
+            "    <div class=\"ap-epg-channel-filter ap-epg-span\">\n" +
+            $"        <label for=\"apEpgChannelFilter\" {A("epg.channelFilter")}>{T("epg.channelFilter")}</label>\n" +
+            $"        <input id=\"apEpgChannelFilter\" type=\"search\" class=\"form-control form-control-sm\" autocomplete=\"off\" placeholder=\"{T("epg.channelFilterPlaceholder")}\" {EpgPlaceholderAttributes("epg.channelFilterPlaceholder")}>\n" +
+            "        <span id=\"apEpgChannelSummary\" class=\"ap-epg-channel-summary\" role=\"status\" aria-live=\"polite\"></span>\n" +
+            "    </div>\n" +
+            "    <div id=\"apEpgChannelList\" class=\"ap-epg-channel-list ap-epg-span\" role=\"group\" aria-labelledby=\"apEpgChannelModeLabel\"></div>\n" +
+            "</div>\n";
+    }
+
+    private static string EpgPlaceholderAttributes(string key) =>
+        $"data-ap-en-placeholder=\"{HtmlEscape(PortalI18n.Translate("en", key))}\" " +
+        $"data-ap-fr-placeholder=\"{HtmlEscape(PortalI18n.Translate("fr", key))}\"";
+
+    private static string EpgTextAttributes(string key) =>
+        $"data-ap-en=\"{HtmlEscape(PortalI18n.Translate("en", key))}\" " +
+        $"data-ap-fr=\"{HtmlEscape(PortalI18n.Translate("fr", key))}\"";
+
+    private static string EpgText(string lang, string key) => HtmlEscape(PortalI18n.Translate(lang, key));
 
     private static string BuildThemePanel(string chosen, bool envForced, string lang)
     {
@@ -555,6 +676,15 @@ public static class NextPvrUi
                 }
             }
         }
+        if (updated.Contains(EpgSectionMarker, StringComparison.Ordinal))
+        {
+            var upgraded = EnsureEpgEmbedControls(updated, language);
+            if (!string.Equals(updated, upgraded, StringComparison.Ordinal))
+            {
+                updated = upgraded;
+                changed = true;
+            }
+        }
         if (updated.Contains(EpgSectionMarker, StringComparison.Ordinal) &&
             !updated.Contains(EpgStyleMarker, StringComparison.Ordinal))
         {
@@ -562,7 +692,7 @@ public static class NextPvrUi
             if (headEnd >= 0)
             {
                 updated = updated.Insert(headEnd,
-                    $"<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v={PortalInfo.Version}\">\n");
+                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.4-epg-enable-option\">\n");
                 changed = true;
             }
         }
@@ -573,7 +703,7 @@ public static class NextPvrUi
             if (bodyIdx >= 0)
             {
                 updated = updated.Insert(bodyIdx,
-                    $"<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v={PortalInfo.Version}\"></script>\n");
+                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.7-channel-automap\"></script>\n");
                 changed = true;
             }
         }

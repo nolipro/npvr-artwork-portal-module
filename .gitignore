@@ -29,3 +29,7 @@ tmdb-token.txt
 # Temporary source backups
 *.before-*
 *.bak
+
+# Python bytecode and caches
+__pycache__/
+*.pyc

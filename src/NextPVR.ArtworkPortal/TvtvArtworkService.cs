@@ -44,6 +44,7 @@ public sealed class TvtvArtworkService
     private readonly PortalConfig _config;
     private readonly EpgSettings _settings;
     private readonly HttpClient _http;
+    private readonly XmltvArtworkService _localArtwork;
     private readonly object _gate = new();
     private GuideIndex? _indexCache;
 
@@ -77,6 +78,7 @@ public sealed class TvtvArtworkService
         {
             Timeout = TimeSpan.FromSeconds(25),
         };
+        _localArtwork = new XmltvArtworkService(GuidePath, "tvtv", _http);
     }
 
     private string GuidePath => _settings.TvtvXmltvPath;
@@ -198,12 +200,12 @@ public sealed class TvtvArtworkService
         return programmes.Where(p => p.NormalizedTitle.Contains(normalized, StringComparison.Ordinal)).ToList();
     }
 
-    private static Dictionary<string, object?> Unavailable() => new(StringComparer.Ordinal)
+    private static Dictionary<string, object?> Unavailable(string messageKey = "tvtv.unavailable") => new(StringComparer.Ordinal)
     {
         ["available"] = false,
         ["suggestions"] = new List<Dictionary<string, object?>>(),
-        ["messageKey"] = "tvtv.unavailable",
-        ["message"] = PortalI18n.T("tvtv.unavailable"),
+        ["messageKey"] = messageKey,
+        ["message"] = PortalI18n.T(messageKey),
     };
 
     private static Dictionary<string, object?> Available(List<EventRow> rows, string normalized)
@@ -252,8 +254,16 @@ public sealed class TvtvArtworkService
         if (normalized.Length == 0)
             throw new HttpError(400, PortalI18n.T("tvtv.titleInvalid"));
 
-        var options = _settings.Current;
-        if (!IsConfigured(options)) return Unavailable();
+        var options = _settings.Get(EpgSettings.TvtvSource);
+        var local = await _localArtwork.GetSuggestionsAsync(raw, ct).ConfigureAwait(false);
+        if (local.TryGetValue("available", out var localAvailable) && localAvailable is true)
+        {
+            var localSuggestions = local.TryGetValue("suggestions", out var rawSuggestions)
+                ? rawSuggestions as List<Dictionary<string, object?>>
+                : null;
+            if ((localSuggestions?.Count ?? 0) > 0 || !IsConfigured(options)) return local;
+        }
+        if (!IsConfigured(options)) return local;
 
         var index = await LoadIndexAsync(ct).ConfigureAwait(false);
         List<long> chunkTimes;
@@ -301,7 +311,11 @@ public sealed class TvtvArtworkService
                     Interlocked.Increment(ref failures);
                 }
             }).ConfigureAwait(false);
-        if (failures == chunkTimes.Count) return Unavailable();
+        if (failures == chunkTimes.Count)
+        {
+            PortalLog.Warn($"[tvtv-artwork] all {failures.ToString(CultureInfo.InvariantCulture)} TVTV grid requests failed.");
+            return Unavailable("tvtv.serviceUnavailable");
+        }
 
         return Available(rows, normalized);
     }

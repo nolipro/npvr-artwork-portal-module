@@ -4,9 +4,9 @@ using System.Text.RegularExpressions;
 namespace NextPVR.ArtworkPortal;
 
 /// <summary>
-/// EPG configuration. Two sources are supported: the automatic TVTV.ca guide
-/// (postal code + reception + lineup) and the historical local JSON guide.
-/// Stored outside NextPVR's config.xml; OFF unless explicitly enabled.
+/// EPG configuration for one source. Three sources are supported: TVTV.ca
+/// (postal code + reception + lineup), Gracenote (zap2xml) and the historical
+/// local JSON guide. Stored outside NextPVR's config.xml; OFF unless enabled.
 /// </summary>
 public sealed record EpgOptions(
     bool Enabled,
@@ -21,55 +21,116 @@ public sealed record EpgOptions(
     string LineupName = "",
     int Days = 14,
     string AutoUpdateTime = "",
-    string AutoUpdateTimeZone = "")
+    string AutoUpdateTimeZone = "",
+    string Country = "CA",
+    string ChannelMode = "active",
+    string[]? SelectedChannels = null)
 {
-    public static EpgOptions Default => new(false, "", "", "");
+    public static EpgOptions Default => new(false, "", "", "", ChannelMode: "all");
 }
 
+/// <summary>
+/// Multi-source EPG settings persisted as one JSON file per source so that
+/// enabling Gracenote does not disable TVTV.ca (and vice versa). The legacy
+/// epg-settings.json file is imported once when no per-source file exists.
+/// </summary>
 public sealed class EpgSettings
 {
     private const string FileName = "epg-settings.json";
+    private const string TvtvFileName = "epg-tvtv-settings.json";
+    private const string GracenoteFileName = "epg-gracenote-settings.json";
+    private const string LocalFileName = "epg-local-settings.json";
     public const string TvtvSource = "tvtv";
     public const string LocalSource = "local";
+    public const string GracenoteSource = "gracenote";
     public const int DefaultDays = 14;
     public const int MaxDays = 15;
 
     private static readonly Regex AutoTimeZoneChars = new(
-        @"^[A-Za-z0-9_+./ -]*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        @"^[A-Za-z0-9_+./ -]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
     private static readonly Regex Postal = new(
         @"^[ABCEGHJ-NPRSTVXY]\d[ABCEGHJ-NPRSTVXYZ] \d[ABCEGHJ-NPRSTVXYZ]\d$",
-        RegexOptions.CultureInvariant | RegexOptions.IgnoreCase | RegexOptions.Compiled);
+        RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static readonly Regex UsZip = new(
+        @"^\d{5}(?:-\d{4})?$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly Regex SafeToken = new(
-        @"^[A-Za-z0-9._-]*$",
-        RegexOptions.CultureInvariant | RegexOptions.Compiled);
+        @"^[A-Za-z0-9._-]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private static readonly HashSet<string> Receptions = new(StringComparer.Ordinal)
     { "cable", "satellite", "antenna", "iptv" };
+
     private static readonly HashSet<string> LineupTypes = new(StringComparer.Ordinal)
     { "", "OTA", "CABLE", "SATELLITE", "IPTV" };
+
     private readonly object _gate = new();
-    private readonly string _path;
-    private EpgOptions _current;
+    private readonly string _directory;
+    private readonly string _legacyPath;
+    private EpgOptions _tvtv = EpgOptions.Default with { Source = TvtvSource };
+    private EpgOptions _gracenote = EpgOptions.Default with { Source = GracenoteSource };
+    private EpgOptions _local = EpgOptions.Default with { Source = LocalSource };
+    private string _lastSource = TvtvSource;
 
     public EpgSettings(string userDataDir)
     {
-        _path = Path.Combine(userDataDir, "artwork-portal", FileName);
-        _current = Load();
+        _directory = Path.Combine(userDataDir, "artwork-portal");
+        _legacyPath = Path.Combine(_directory, FileName);
+        Load();
     }
 
-    public EpgOptions Current { get { lock (_gate) return _current; } }
-    public string XmltvPath => Path.Combine(Path.GetDirectoryName(_path)!, "epg.xml");
-    public string TvtvXmltvPath => Path.Combine(Path.GetDirectoryName(_path)!, "tvtv.xml");
-    public string GuidePathFor(string source) =>
-        NormalizeSource(source) == TvtvSource ? TvtvXmltvPath : XmltvPath;
+    public EpgOptions Current => Get(DefaultSource);
+
+    public string DefaultSource
+    {
+        get
+        {
+            lock (_gate)
+            {
+                if (_lastSource == LocalSource && _local.Enabled) return LocalSource;
+                if (_lastSource == GracenoteSource && _gracenote.Enabled) return GracenoteSource;
+                if (_lastSource == TvtvSource && _tvtv.Enabled) return TvtvSource;
+                if (_tvtv.Enabled) return TvtvSource;
+                if (_gracenote.Enabled) return GracenoteSource;
+                if (_local.Enabled) return LocalSource;
+                return _lastSource;
+            }
+        }
+    }
+
+    public string XmltvPath => Path.Combine(_directory, "epg.xml");
+    public string TvtvXmltvPath => Path.Combine(_directory, "tvtv.xml");
+    public string GracenoteXmltvPath => Path.Combine(_directory, "gracenote.xml");
+
+    public EpgOptions Get(string source)
+    {
+        var normalized = NormalizeSource(source);
+        lock (_gate)
+        {
+            return normalized switch
+            {
+                TvtvSource => _tvtv,
+                GracenoteSource => _gracenote,
+                LocalSource => _local,
+                _ => throw new HttpError(400, "Source EPG inconnue.")
+            };
+        }
+    }
+
+    public string GuidePathFor(string source) => NormalizeSource(source) switch
+    {
+        TvtvSource => TvtvXmltvPath,
+        GracenoteSource => GracenoteXmltvPath,
+        _ => XmltvPath
+    };
 
     public static string NormalizeSource(string? source)
     {
         var value = (source ?? "").Trim().ToLowerInvariant();
         if (value.Length == 0) return TvtvSource;
-        if (value is TvtvSource or LocalSource) return value;
-        throw new HttpError(400, "Source EPG inconnue (tvtv ou local).");
+        if (value is TvtvSource or LocalSource or GracenoteSource) return value;
+        throw new HttpError(400, "Source EPG inconnue (tvtv, gracenote ou local).");
     }
 
     public static string NormalizeReception(string? reception)
@@ -82,14 +143,34 @@ public sealed class EpgSettings
 
     public static string? NormalizePostal(string? postal)
     {
-        var compact = (postal ?? "").Trim().Replace(" ", "", StringComparison.Ordinal)
-            .ToUpperInvariant();
+        var compact = (postal ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
         if (compact.Length != 6) return null;
         var formatted = compact[..3] + " " + compact[3..];
         return Postal.IsMatch(formatted) ? formatted : null;
     }
 
-    public static string CompactPostal(string postal) => (postal ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
+    public static string NormalizeCountry(string? country)
+    {
+        var value = (country ?? "").Trim().ToUpperInvariant();
+        if (value.Length == 0) return "CA";
+        if (value is not ("CA" or "US"))
+            throw new HttpError(400, "Pays Gracenote invalide (CA ou US).");
+        return value;
+    }
+
+    private static string NormalizeGracenotePostal(string? postal, string country)
+    {
+        var value = (postal ?? "").Trim().ToUpperInvariant();
+        if (country == "CA")
+            return NormalizePostal(value) ?? throw new HttpError(400, "Saisissez un code postal canadien valide (ex. J2G 1A1).");
+        value = value.Replace(" ", "", StringComparison.Ordinal);
+        if (!UsZip.IsMatch(value))
+            throw new HttpError(400, "Saisissez un ZIP code américain valide (5 chiffres ou ZIP+4).");
+        return value;
+    }
+
+    public static string CompactPostal(string postal) =>
+        (postal ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
 
     private static string CleanToken(string? value, string label, int maxLength)
     {
@@ -110,42 +191,56 @@ public sealed class EpgSettings
     public static EpgOptions Validate(EpgOptions proposed)
     {
         var source = NormalizeSource(proposed.Source);
-        var postal = string.IsNullOrWhiteSpace(proposed.PostalCode)
-            ? "" : NormalizePostal(proposed.PostalCode)
-                ?? throw new HttpError(400, "Code postal canadien invalide (ex. J2G 1A1).");
+        var country = NormalizeCountry(proposed.Country);
+        var postal = "";
+        if (!string.IsNullOrWhiteSpace(proposed.PostalCode))
+        {
+            postal = source == GracenoteSource
+                ? NormalizeGracenotePostal(proposed.PostalCode, country)
+                : NormalizePostal(proposed.PostalCode) ?? throw new HttpError(400, "Code postal canadien invalide (ex. J2G 1A1).");
+        }
         var reception = NormalizeReception(proposed.Reception);
         var provider = CleanText(proposed.Provider, "fournisseur", 120);
-        var lineups = source == TvtvSource;
-        var lineupId = lineups ? CleanToken(proposed.LineupId, "lineup", 80) : "";
-        var headendId = lineups ? CleanToken(proposed.HeadendId, "headend", 40) : "";
-        var device = lineups ? CleanToken(proposed.Device, "device", 16) : "";
-        var lineupType = lineups ? (proposed.LineupType ?? "").Trim().ToUpperInvariant() : "";
+        var tvtv = source == TvtvSource;
+        var lineupId = tvtv ? CleanToken(proposed.LineupId, "lineup", 80) : "";
+        var headendId = tvtv ? CleanToken(proposed.HeadendId, "headend", 40) : "";
+        var device = tvtv ? CleanToken(proposed.Device, "device", 16) : "";
+        var lineupType = tvtv ? (proposed.LineupType ?? "").Trim().ToUpperInvariant() : "";
         if (!LineupTypes.Contains(lineupType))
             throw new HttpError(400, "Type de lineup invalide.");
-        var lineupName = lineups ? CleanText(proposed.LineupName, "nom du lineup", 160) : "";
+        var lineupName = tvtv ? CleanText(proposed.LineupName, "nom du lineup", 160) : "";
+        var channelMode = (proposed.ChannelMode ?? "active").Trim().ToLowerInvariant();
+        if (channelMode is not ("active" or "all" or "selected"))
+            throw new HttpError(400, "Mode de sélection des chaînes invalide.");
+        var selectedChannels = (proposed.SelectedChannels ?? Array.Empty<string>())
+            .Select(id => CleanToken(id, "chaîne", 160))
+            .Where(id => id.Length > 0)
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+        if (channelMode == "selected" && proposed.Enabled && selectedChannels.Count == 0)
+            throw new HttpError(400, "Sélectionnez au moins une chaîne.");
         var days = proposed.Days == 0 ? DefaultDays : proposed.Days;
         if (days < 1 || days > MaxDays)
             throw new HttpError(400, "Nombre de jours du guide invalide (1 à 15).");
-        var autoUpdateTime = TvtvSchedule.NormalizeTime(proposed.AutoUpdateTime);
-        var autoUpdateTimeZone = "";
-        if (autoUpdateTime.Length > 0)
+        var autoTime = TvtvSchedule.NormalizeTime(proposed.AutoUpdateTime);
+        var autoZone = "";
+        if (autoTime.Length > 0)
         {
             var zone = (proposed.AutoUpdateTimeZone ?? "").Trim();
             if (zone.Length > 64 || !AutoTimeZoneChars.IsMatch(zone))
                 throw new HttpError(400, "Fuseau horaire de mise à jour automatique invalide.");
-            autoUpdateTimeZone = zone;
+            autoZone = zone;
         }
-
-        if (proposed.Enabled && source == TvtvSource)
+        if (proposed.Enabled && tvtv)
         {
+            country = "CA";
             if (postal.Length == 0) throw new HttpError(400, "Code postal requis pour le guide TVTV.ca.");
             if (reception.Length == 0) throw new HttpError(400, "Type de réception requis pour le guide TVTV.ca.");
             if (reception == "antenna")
             {
-                // The OTA lineup is fully determined by the postal code.
-                var ota = $"CAN-OTA{CompactPostal(postal)}-DEFAULT";
-                if (lineupId.Length == 0) lineupId = ota;
-                if (headendId.Length == 0 && lineupId == ota)
+                var otaLineup = "CAN-OTA" + CompactPostal(postal) + "-DEFAULT";
+                if (lineupId.Length == 0) lineupId = otaLineup;
+                if (headendId.Length == 0 && lineupId == otaLineup)
                 {
                     headendId = "lineupId";
                     device = "-";
@@ -157,68 +252,119 @@ public sealed class EpgSettings
                 throw new HttpError(400, "Sélectionnez un fournisseur / lineup TVTV.ca.");
             if (provider.Length == 0 && lineupName.Length > 0) provider = lineupName;
         }
-        else if (source == LocalSource && proposed.Enabled && postal.Length == 0 && reception.Length == 0)
-        {
-            // Local guides do not require postal code or reception.
-        }
+        if (proposed.Enabled && source == GracenoteSource && postal.Length == 0)
+            throw new HttpError(400, "Saisissez un code postal ou ZIP pour Gracenote.");
+        if (tvtv) country = "CA";
         return new EpgOptions(proposed.Enabled, postal, reception, provider, source,
-            lineupId, headendId, device, lineupType, lineupName, days, autoUpdateTime, autoUpdateTimeZone);
+            lineupId, headendId, device, lineupType, lineupName, days, autoTime, autoZone,
+            country, channelMode, selectedChannels.ToArray());
     }
 
     public void Save(EpgOptions proposed)
     {
-        var valid = Validate(proposed);
+        var validated = Validate(proposed);
         lock (_gate)
         {
-            var dir = Path.GetDirectoryName(_path)!;
-            Directory.CreateDirectory(dir);
-            var tmp = _path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            var path = SettingsPath(validated.Source);
+            Directory.CreateDirectory(_directory);
+            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                File.WriteAllText(tmp, JsonSerializer.Serialize(valid), PortalUtil.Utf8NoBom);
-                File.Move(tmp, _path, overwrite: true);
-                _current = valid;
+                File.WriteAllText(tmp, JsonSerializer.Serialize(validated), PortalUtil.Utf8NoBom);
+                File.Move(tmp, path, overwrite: true);
+                switch (validated.Source)
+                {
+                    case TvtvSource: _tvtv = validated; break;
+                    case GracenoteSource: _gracenote = validated; break;
+                    case LocalSource: _local = validated; break;
+                }
+                _lastSource = validated.Source;
             }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
         }
     }
 
-    private EpgOptions Load()
+    private void Load()
+    {
+        var legacy = ReadOptions(_legacyPath);
+        _tvtv = LoadSource(TvtvSource, legacy);
+        _gracenote = LoadSource(GracenoteSource, legacy);
+        _local = LoadSource(LocalSource, legacy);
+        if (legacy != null) _lastSource = legacy.Source;
+        else if (_tvtv.Enabled) _lastSource = TvtvSource;
+        else if (_gracenote.Enabled) _lastSource = GracenoteSource;
+        else if (_local.Enabled) _lastSource = LocalSource;
+        else _lastSource = TvtvSource;
+    }
+
+    private EpgOptions LoadSource(string source, EpgOptions? legacy)
+    {
+        var saved = ReadOptions(SettingsPath(source));
+        if (saved != null && saved.Source == source) return saved;
+        if (legacy != null && legacy.Source == source) return legacy;
+        return Validate(EpgOptions.Default with { Source = source });
+    }
+
+    private static EpgOptions? ReadOptions(string path)
     {
         try
         {
-            if (!File.Exists(_path)) return EpgOptions.Default;
-            var data = JsonSerializer.Deserialize<EpgOptions>(File.ReadAllText(_path));
-            if (data == null) return EpgOptions.Default;
-            // Older configurations did not carry a source field: migrate them to
-            // the automatic TVTV.ca source (antenna lineups are derived on load).
-            if (string.IsNullOrWhiteSpace(data.Source))
-                data = data with { Source = TvtvSource };
-            return Validate(data);
+            if (!File.Exists(path)) return null;
+            var options = JsonSerializer.Deserialize<EpgOptions>(File.ReadAllText(path));
+            if (options == null) return null;
+            if (string.IsNullOrWhiteSpace(options.Source)) options = options with { Source = TvtvSource };
+            return Validate(options);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or HttpError)
         {
-            // Never activate a malformed or inaccessible persisted configuration.
-            return EpgOptions.Default;
+            PortalLog.Warn($"Unable to load EPG settings from {Path.GetFileName(path)}: {e.Message}");
+            return null;
         }
     }
+
+    private string SettingsPath(string source) => source switch
+    {
+        TvtvSource => Path.Combine(_directory, TvtvFileName),
+        GracenoteSource => Path.Combine(_directory, GracenoteFileName),
+        LocalSource => Path.Combine(_directory, LocalFileName),
+        _ => throw new HttpError(400, "Source EPG inconnue.")
+    };
 
     public void WriteXmltv(string xml)
     {
         lock (_gate)
         {
-            if (!_current.Enabled) throw new HttpError(409, "Activez le guide avant d’importer des données.");
-            if (_current.Source != LocalSource)
-                throw new HttpError(409, "L’import JSON local est réservé à la source « fichier local ».");
-            var dir = Path.GetDirectoryName(XmltvPath)!;
-            Directory.CreateDirectory(dir);
-            var tmp = XmltvPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
-            {
-                File.WriteAllText(tmp, xml, PortalUtil.Utf8NoBom);
-                File.Move(tmp, XmltvPath, overwrite: true);
-            }
-            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            if (!_local.Enabled)
+                throw new HttpError(409, "Activez le guide avant d’importer des données.");
+            WriteFileAtomic(XmltvPath, tmp => File.WriteAllText(tmp, xml, PortalUtil.Utf8NoBom));
+        }
+    }
+
+    public void WriteGracenoteXmltv(byte[] xml)
+    {
+        lock (_gate)
+        {
+            if (!_gracenote.Enabled)
+                throw new HttpError(409, "Activez la source Gracenote avant d’importer un fichier XMLTV.");
+            WriteFileAtomic(GracenoteXmltvPath, tmp => File.WriteAllBytes(tmp, xml));
+        }
+    }
+
+    private void WriteFileAtomic(string target, Action<string> write)
+    {
+        Directory.CreateDirectory(_directory);
+        var tmp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            write(tmp);
+            File.Move(tmp, target, overwrite: true);
+        }
+        finally
+        {
+            if (File.Exists(tmp)) File.Delete(tmp);
         }
     }
 }

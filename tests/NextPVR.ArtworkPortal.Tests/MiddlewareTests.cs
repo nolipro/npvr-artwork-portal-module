@@ -321,15 +321,15 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.0-tvtv-auto\"", indexText, "versioned relative css");
+        Check.Contains("href=\"./style.css?v=2.5.1-epg-enable-option\"", indexText, "versioned relative css");
         Check.Contains("src=\"./app.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
-        Check.Contains("src=\"./i18n.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative i18n.js");
+        Check.Contains("src=\"./i18n.js?v=2.5.4-channel-automap\"", indexText, "versioned relative i18n.js");
         Check.Contains("src=\"./common.js?v=2.5.0\"", indexText, "versioned relative common.js");
-        Check.Contains("src=\"./detail.js?v=2.5.0\"", indexText, "versioned relative detail.js");
+        Check.Contains("src=\"./detail.js?v=2.5.0-guide-artwork\"", indexText, "versioned relative detail.js");
         Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
         Check.Contains("id=\"readOnlyNotice\"", indexText, "read-only notice");
         Check.Contains("id=\"btnBackups\"", indexText, "backups button");
@@ -477,9 +477,10 @@ public static class MiddlewareTests
         Check.False(detailJs.Contains("heic", StringComparison.OrdinalIgnoreCase) || detailJs.Contains("heif", StringComparison.OrdinalIgnoreCase), "detail.js offers no HEIC/HEIF upload");
         Check.Contains("accept=\"image/jpeg,image/png,image/webp,image/gif\"", detailJs, "detail.js accepted formats");
         Check.Contains("value=\"grid\"", detailJs, "detail.js offers the TV guide source");
-        Check.Contains("P.api('api/grid/suggestions?q='", detailJs, "detail.js queries TV guide suggestions");
+        Check.Contains("api/' + guideSource + '/suggestions?q='", detailJs, "detail.js queries the selected guide source");
         Check.Contains("value=\"tvtv\"", detailJs, "detail.js offers the TVTV.ca source");
-        Check.Contains("P.api('api/tvtv/suggestions?q='", detailJs, "detail.js queries TVTV.ca suggestions");
+        Check.Contains("value=\"gracenote\"", detailJs, "detail.js offers the Gracenote source");
+        Check.Contains("'gracenote'", detailJs, "detail.js handles Gracenote source");
         Check.Contains("item.preview", detailJs, "detail.js uses the preview proxy");
         Check.Contains("readOnlyBlocked()", detailJs, "detail.js blocks mutations in read-only mode");
         Check.Contains("readOnly.notice", detailJs, "detail.js shows the read-only banner");
@@ -488,6 +489,7 @@ public static class MiddlewareTests
         Check.Contains("'Read-only'", i18nJs, "i18n English read-only label");
         Check.Contains("'detail.sourceGrid'", i18nJs, "i18n TV guide source key");
         Check.Contains("'detail.sourceTvtv'", i18nJs, "i18n TVTV.ca source key");
+        Check.Contains("'detail.sourceGracenote'", i18nJs, "i18n Gracenote source key");
         Check.Contains("'detail.tvtvUnavailable'", i18nJs, "i18n TVTV.ca unavailable key");
         Check.Contains("'backups.restore'", i18nJs, "i18n restore key");
         Check.Contains("'backups.delete'", i18nJs, "i18n delete backup key");
@@ -1803,8 +1805,8 @@ public static class MiddlewareTests
         Check.Equal("no-store", missingTvtv.Response.Headers.CacheControl.ToString(), "tvtv suggestions no-store");
         var tj = BodyJson(missingTvtv);
         Check.Equal(false, tj.GetProperty("available").GetBoolean(), "tvtv unconfigured available false");
-        Check.Equal("tvtv.unavailable", tj.GetProperty("messageKey").GetString(), "tvtv unconfigured messageKey");
-        Check.Equal("TVTV.ca guide unavailable (enable the TVTV.ca source in TV Guide)", tj.GetProperty("message").GetString(), "tvtv unconfigured message");
+        Check.Equal("tvtvArtwork.unavailable", tj.GetProperty("messageKey").GetString(), "tvtv unconfigured messageKey");
+        Check.Equal("TVTV.ca XMLTV guide is missing or unreadable", tj.GetProperty("message").GetString(), "tvtv unconfigured message");
         Check.Equal(0, tj.GetProperty("suggestions").GetArrayLength(), "tvtv unconfigured no suggestions");
 
         var blankTvtv = await GetAsync(rt, "/artwork-portal/api/tvtv/suggestions?q=", lang: "en");

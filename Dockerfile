@@ -35,6 +35,27 @@ RUN dotnet /out/installer/PortalInstaller.dll patch-deps \
       --deps /out/deps/NextPVRServer.deps.json --version 2.5.0
 
 FROM ${NEXTPVR_IMAGE}
+
+# Dépendances Perl pour Gracenote et la validation XMLTV.
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+       libxml-parser-perl \
+       libhttp-date-perl \
+       libjson-perl \
+       libjson-xs-perl \
+       libwww-perl \
+       libhttp-cookies-perl \
+       liburi-perl \
+    && rm -rf /var/lib/apt/lists/*
+
+# Scripts Gracenote validés.
+COPY scripts/epg/ /opt/gracenote/
+
+RUN perl -c /opt/gracenote/zap2xml_hybrid.pl \
+    && perl -c /opt/gracenote/validate_xmltv.pl \
+    && perl -c /opt/gracenote/epg_postprocess_v2.pl \
+    && bash -n /opt/gracenote/zap2xml_hybrid.sh
+
 COPY --from=build /out/module/NextPVR.ArtworkPortal.dll /app/NextPVR.ArtworkPortal.dll
 COPY --from=build /out/deps/NextPVRServer.deps.json /app/NextPVRServer.deps.json
 

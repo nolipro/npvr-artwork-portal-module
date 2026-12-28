@@ -80,7 +80,10 @@ public sealed class PortalRuntime
     public GridSuggestionsService Grid { get; }
     public EpgSettings Epg { get; }
     public TvtvNativeEpg Tvtv { get; }
+    public GracenoteEpg Gracenote { get; }
+    public NextPvrEpgAutoMapper EpgAutoMapper { get; }
     public TvtvArtworkService TvtvArtwork { get; }
+    public XmltvArtworkService GracenoteArtwork { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -102,7 +105,10 @@ public sealed class PortalRuntime
         Grid = new GridSuggestionsService(config);
         Epg = new EpgSettings(config.UserDataDir);
         Tvtv = new TvtvNativeEpg(config.UserDataDir);
+        Gracenote = new GracenoteEpg(config.UserDataDir);
+        EpgAutoMapper = new NextPvrEpgAutoMapper(config.UserDataDir, config.ReadOnly);
         TvtvArtwork = new TvtvArtworkService(config, Epg);
+        GracenoteArtwork = new XmltvArtworkService(Epg.GracenoteXmltvPath, "gracenote");
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -290,9 +296,11 @@ public static class PortalMiddleware
         {
             switch (endpoint)
             {
+                case "epg/channels":
+                    await EpgApi.ChannelsAsync(ctx, runtime.Epg).ConfigureAwait(false);
+                    return;
                 case "epg/config":
-                    runtime.Tvtv.EnsureFresh(runtime.Epg.Current);
-                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv)).ConfigureAwait(false);
+                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper, query["source"].ToString())).ConfigureAwait(false);
                     return;
                 case "epg/providers":
                     await EpgApi.ProvidersAsync(ctx, runtime.Tvtv).ConfigureAwait(false);
@@ -326,6 +334,12 @@ public static class PortalMiddleware
                     return;
                 case "tvtv/preview":
                     await runtime.TvtvArtwork.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "gracenote/suggestions":
+                    await runtime.GracenoteArtwork.HandleSuggestionsAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "gracenote/preview":
+                    await runtime.GracenoteArtwork.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
                     return;
                 case "backups":
                     await WriteJsonAsync(ctx, 200, await runtime.Mutations.ListBackupsAsync().ConfigureAwait(false)).ConfigureAwait(false);
@@ -369,7 +383,7 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "epg/config":
-                    await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv).ConfigureAwait(false);
+                    await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper).ConfigureAwait(false);
                     return;
                 case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);

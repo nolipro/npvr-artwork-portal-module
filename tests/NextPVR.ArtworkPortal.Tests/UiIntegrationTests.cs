@@ -442,7 +442,7 @@ public static class UiIntegrationTests
         Check.True(sdFormEnd > 0 && modalAt > sdFormEnd && sectionAt > modalAt && vueScriptAt > sectionAt,
             "EPG panel placed under Schedules Direct, outside Vue's #app mount and before its scripts");
         Check.Contains("<div class=\"container-fluid\" id=\"nextpvr-epg-container\">", text, "EPG panel keeps the page container width");
-        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=" + PortalInfo.Version + "\">",
+        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.4-epg-enable-option\">",
             text, "versioned EPG panel stylesheet in head");
         Check.True(text.IndexOf("id=\"nextpvr-epg-style\"", StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal),
             "EPG stylesheet in head (inline styles inside #app are stripped by Vue)");
@@ -458,6 +458,17 @@ public static class UiIntegrationTests
             Check.Contains("id=\"" + id + "\"", text, "EPG panel field " + id);
         Check.Contains("id=\"apEpgFile\" type=\"file\" accept=\".json,application/json\" class=\"ap-epg-file-input\" tabindex=\"-1\" aria-hidden=\"true\"", text, "native file input stays functional but visually hidden");
         Check.Contains("id=\"apEpgFileButton\" role=\"button\"", text, "localized accessible file chooser button");
+        foreach (var id in new[]
+        {
+            "apEpgGracenoteFields", "apEpgGracenoteCountry", "apEpgGracenotePostal",
+            "apEpgGracenoteUsername", "apEpgGracenotePassword", "apEpgChannelSelection",
+            "apEpgChannelModeActive", "apEpgChannelModeAll", "apEpgChannelModeSelected",
+            "apEpgLoadChannels", "apEpgSelectAllChannels", "apEpgClearChannels", "apEpgChannelFilter",
+            "apEpgChannelList"
+        })
+            Check.Contains("id=\"" + id + "\"", text, "EPG panel Gracenote/channel field " + id);
+        Check.Contains("<option value=\"gracenote\"", text, "Gracenote source option");
+        Check.Contains("class=\"ap-epg-enable-option\"", text, "enable option moved into source action area");
         Check.Contains("data-ap-en=\"Choose file\" data-ap-fr=\"Choisir un fichier\"", text, "file chooser localized in both languages");
         Check.Contains("\"epg.noFile\":\"Aucun fichier sélectionné\"", text, "French file name placeholder in bundle");
         Check.Contains("\"epg.noFile\":\"No file selected\"", text, "English file name placeholder in bundle");
@@ -467,7 +478,7 @@ public static class UiIntegrationTests
         Check.Contains(">État du guide</h4>", text, "status card title");
         Check.Contains(">Mise à jour automatique du guide</div>", text, "daily update heading");
         Check.Contains(">TVTV.ca (automatique)</option>", text, "automatic TVTV source label");
-        Check.Contains(">Activer</span>", text, "enable checkbox label");
+        Check.Contains(">Activer le téléchargement de cette source</span>", text, "enable checkbox label");
         Check.Contains("data-ap-en=\"Save and download\" data-ap-fr=\"Enregistrer et télécharger\"", text, "save label carries both languages");
 
         // Embedded i18n bundle and external script.
@@ -478,7 +489,7 @@ public static class UiIntegrationTests
         Check.Contains("\"epg.nextpvrSourceManual\":\"XMLTV source is not registered in NextPVR.", text, "English manual source fallback in bundle");
         Check.Contains("\"epg.nextpvrSourceAdded\":\"Source XMLTV ajoutée automatiquement à NextPVR", text, "French automatic source message in bundle");
         Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
-        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=" + PortalInfo.Version + "\"", text, "versioned panel script");
+        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.7-channel-automap\"", text, "versioned panel script");
         Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");
 
         var twice = NextPvrUi.TransformHtml(once, lang: "fr");

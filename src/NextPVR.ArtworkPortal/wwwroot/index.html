@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
   <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.5.0-tvtv-auto">
+  <link rel="stylesheet" href="./style.css?v=2.5.1-epg-enable-option">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -143,14 +143,15 @@
         <section class="epg-card">
           <form id="epgForm" class="epg-form">
             <div class="epg-toggle-row">
-              <label class="epg-check"><input id="epgEnabled" type="checkbox"> <span data-i18n="epg.enabled">Activer le guide TV</span></label>
               <label class="epg-inline-field" for="epgSource"><span data-i18n="epg.source">Source du guide</span>
                 <select id="epgSource">
                   <option value="tvtv" data-i18n="epg.sourceTvtv">TVTV.ca (automatique)</option>
+                  <option value="gracenote" data-i18n="epg.sourceGracenote">Gracenote (automatique)</option>
                   <option value="local" data-i18n="epg.sourceLocal">Fichier local (JSON)</option>
                 </select>
               </label>
             </div>
+            <p id="epgIndependentGuideHint" class="hint small" data-i18n="epg.independentGuideHint">Configurez TVTV.ca et Gracenote séparément. Chaque guide actif se télécharge indépendamment.</p>
             <div id="epgTvtvFields" class="epg-fields">
               <label for="epgPostal" data-i18n="epg.postal">Code postal canadien</label>
               <input id="epgPostal" name="postalCode" type="text" maxlength="7" autocomplete="postal-code" placeholder="J0J 1R0" aria-required="true">
@@ -165,12 +166,53 @@
               <label for="epgLineup" data-i18n="epg.lineup">Fournisseur / lineup TVTV</label>
               <select id="epgLineup" disabled><option value="" data-i18n="epg.lineupEmpty">Saisir le code postal et le type de réception…</option></select>
               <p id="epgLineupHint" class="hint small" data-i18n="epg.lineupHint">Le lineup est résolu automatiquement selon le code postal et la réception.</p>
+            </div>
+            <div id="epgGracenoteFields" class="epg-fields" hidden>
+              <label for="epgGracenoteCountry" data-i18n="epg.country">Pays</label>
+              <select id="epgGracenoteCountry">
+                <option value="CA" data-i18n="epg.countryCanada">Canada</option>
+                <option value="US" data-i18n="epg.countryUsa">États-Unis</option>
+              </select>
+              <label for="epgGracenotePostal" data-i18n="epg.gracenotePostal">Code postal / ZIP</label>
+              <input id="epgGracenotePostal" type="text" maxlength="10" autocomplete="postal-code" placeholder="J2G 1A1 ou 90210">
+              <label for="epgGracenoteUsername" data-i18n="epg.gracenoteUsername">Compte Gracenote / zap2xml</label>
+              <input id="epgGracenoteUsername" type="text" maxlength="320" autocomplete="username">
+              <label for="epgGracenotePassword" data-i18n="epg.gracenotePassword">Mot de passe</label>
+              <input id="epgGracenotePassword" type="password" maxlength="1024" autocomplete="new-password">
+              <p class="hint small" data-i18n="epg.gracenoteAccountHint">Saisissez les deux identifiants pour remplacer ceux du serveur. Laissez-les vides pour conserver la configuration existante.</p>
+            </div>
+            <div id="epgScheduleFields" class="epg-fields" hidden>
               <label for="epgAutoTime" data-i18n="epg.autoUpdateTitle">Mise à jour automatique du guide</label>
               <input id="epgAutoTime" type="time">
               <p class="hint small" data-i18n="epg.autoUpdateHint">Chaque jour, à l’heure locale du navigateur (facultatif).</p>
             </div>
+            <div id="epgChannelSelection" class="epg-fields" hidden>
+              <span id="epgChannelModeLabel" class="epg-field-label" data-i18n="epg.channelMode">Chaînes à inclure</span>
+              <div class="epg-channel-mode">
+                <label><input id="epgChannelModeActive" name="epgChannelMode" type="radio" value="active" checked> <span data-i18n="epg.channelModeActive">Chaînes actives dans NextPVR</span></label>
+                <label><input id="epgChannelModeAll" name="epgChannelMode" type="radio" value="all"> <span data-i18n="epg.channelModeAll">Toutes les chaînes</span></label>
+                <label><input id="epgChannelModeSelected" name="epgChannelMode" type="radio" value="selected"> <span data-i18n="epg.channelModeSelected">Seulement les chaînes sélectionnées</span></label>
+              </div>
+              <div class="epg-channel-tools">
+                <button id="epgLoadChannels" type="button" class="btn btn-ghost btn-sm" data-i18n="epg.loadChannels">Charger la liste des chaînes</button>
+                <button id="epgSelectAllChannels" type="button" class="btn btn-ghost btn-sm" data-i18n="epg.selectAllChannels">Tout sélectionner</button>
+                <button id="epgClearChannels" type="button" class="btn btn-ghost btn-sm" data-i18n="epg.clearChannels">Tout désélectionner</button>
+              </div>
+              <p id="epgChannelMessage" class="hint small epg-span" role="status" aria-live="polite"></p>
+              <div class="epg-channel-filter epg-span">
+                <label for="epgChannelFilter" data-i18n="epg.channelFilter">Filtrer les chaînes</label>
+                <input id="epgChannelFilter" type="search" autocomplete="off" data-i18n-placeholder="epg.channelFilterPlaceholder" placeholder="Nom, numéro ou ID TVTV / Gracenote">
+                <span id="epgChannelSummary" class="epg-channel-summary" role="status" aria-live="polite"></span>
+              </div>
+              <div id="epgChannelList" class="epg-channel-list epg-span" role="group" aria-labelledby="epgChannelModeLabel"></div>
+            </div>
+            <p id="epgChannelMappingHint" class="hint small" data-i18n="epg.channelMappingHint">Les guides sont téléchargés au complet. Les chaînes actives sans association sont liées automatiquement si une correspondance est trouvée; les associations existantes restent inchangées.</p>
             <p id="epgTvtvHint" class="hint" data-i18n="epg.tvtvHint">Le guide TVTV.ca (~14 jours) est téléchargé automatiquement dès l’enregistrement. Les identifiants de chaînes TVTV existants sont conservés.</p>
             <p id="epgNextpvrSource" class="hint small" role="status" aria-live="polite" hidden></p>
+            <div class="epg-enable-option">
+              <label class="epg-check"><input id="epgEnabled" type="checkbox"> <span data-i18n="epg.enabled">Activer le téléchargement de cette source</span></label>
+              <p class="hint small" data-i18n="epg.enableHint">Cette option s’applique uniquement à la source sélectionnée. Pour activer les deux guides, enregistrez chaque source séparément.</p>
+            </div>
             <div class="epg-actions">
               <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer et télécharger</button>
               <a id="epgDownload" class="btn btn-ghost" href="api/epg/xmltv" download hidden data-i18n="epg.download">Télécharger XMLTV</a>
@@ -185,12 +227,13 @@
           <p id="epgStatusMessage" class="hint" role="status" aria-live="polite"></p>
         </section>
         <details class="epg-panel" id="epgLocalPanel" hidden>
-          <summary data-i18n="epg.localImport">Importer un guide JSON local</summary>
+          <summary id="epgLocalTitle" data-i18n="epg.localImport">Importer un guide JSON local</summary>
           <div class="epg-panel-body">
-            <p class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
+            <p id="epgImportHint" class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
+            <p id="epgGracenoteHint" class="hint" data-i18n="epg.gracenoteHint" hidden>Le portail génère automatiquement le XMLTV Gracenote et permet aussi d’importer un fichier manuellement.</p>
             <div class="epg-local-row">
-              <label for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
-              <input id="epgFile" type="file" accept=".json,application/json">
+              <label id="epgFileLabel" for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
+              <input id="epgFile" type="file" accept=".json,application/json,.xml,.xmltv,application/xml,text/xml">
               <button type="button" id="epgImport" class="btn btn-ghost btn-sm" data-i18n="epg.import">Convertir en XMLTV</button>
             </div>
           </div>
@@ -218,10 +261,10 @@
     </div>
   </dialog>
 
-  <script src="./i18n.js?v=2.5.0-tvtv-auto" defer></script>
+  <script src="./i18n.js?v=2.5.4-channel-automap" defer></script>
   <script src="./common.js?v=2.5.0" defer></script>
-  <script src="./detail.js?v=2.5.0" defer></script>
+  <script src="./detail.js?v=2.5.0-guide-artwork" defer></script>
   <script src="./app.js?v=2.5.0-tvtv-auto" defer></script>
-  <script src="./epg.js?v=2.5.0-tvtv-auto" defer></script>
+  <script src="./epg.js?v=2.5.4-channel-automap" defer></script>
 </body>
 </html>

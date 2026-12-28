@@ -545,6 +545,56 @@ The **TVTV.ca** source in **Search Online** complements **TV Guide** without dep
   `api/grid/preview` (TMS host only, JPEG/PNG/WebP, 5 MB maximum);
 - generated TVTV.ca XMLTV adds an `<icon src="…">` element to programmes that have a thumbnail.
 
+### Gracenote EPG integration
+
+The Docker image includes the Gracenote scripts in `/opt/gracenote/`:
+
+- `zap2xml_hybrid.pl`: Gracenote acquisition and enrichment.
+- `zap2xml_hybrid.sh`: acquisition and publication pipeline.
+- `validate_xmltv.pl`: XMLTV validation before publication.
+- `epg_postprocess_v2.pl`: XMLTV post-processing.
+
+#### HTTP 429 protection
+
+The `.gracenote-retry-after` file persists HTTP 429 deadlines.
+
+Two scopes are supported:
+
+- `details`: suspends enriched programme-detail requests.
+- `all`: suspends the entire acquisition.
+
+Exit code 75 indicates a global HTTP 429 rate limit.
+Exit code 76 indicates an incomplete acquisition.
+
+#### XMLTV publication protection
+
+The validator applies the following default thresholds:
+
+- Programmes: 80%.
+- Temporal coverage: 80%.
+- Channels: 95%.
+- Per-channel coverage: 75%.
+
+The candidate guide is validated before replacing the previous guide.
+The pipeline also verifies XML/GZIP consistency.
+
+#### Validation
+
+EPG verification command:
+
+    bash scripts/verify-epg.sh
+
+C# test command:
+
+    dotnet run --project tests/NextPVR.ArtworkPortal.Tests/NextPVR.ArtworkPortal.Tests.csproj --configuration Release --no-restore
+
+Validation completed with 84 passing C# tests and 7 passing
+Retry-After tests. XMLTV acceptance and rejection scenarios were also
+validated in isolated Docker containers.
+
+These results do not replace a complete live Gracenote acquisition
+or production deployment validation.
+
 ### Diagnostics
 
 `GET /api/diagnostics` (NextPVR session required, allowed in read-only mode) returns a secret-free
@@ -747,7 +797,7 @@ header is present. Errors are JSON `{ "error": "…" }` and are localized from `
 
 ```sh
 ./scripts/build-module.sh   # builds dist/NextPVR.ArtworkPortal.dll (prints SHA-256)
-./scripts/test.sh           # runs the test suite (59 tests, no external test framework)
+./scripts/test.sh           # runs the test suite (84 tests, no external test framework)
 docker build -t nextpvr-artwork-portal:2.5.0 .
 ```
 

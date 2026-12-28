@@ -8,7 +8,9 @@ dist
 artifacts
 TestResults
 tests
-scripts
+scripts/*
+!scripts/epg/
+scripts/epg/tests/
 docs
 README.md
 README.fr.md

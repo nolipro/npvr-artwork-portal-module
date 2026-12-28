@@ -17,13 +17,24 @@ public sealed class TvtvNativeEpg
 {
     private const string ProvidersBase = "https://tvlistings.gracenote.com/gapzap_webapi/api/Providers/getPostalCodeProviders/CAN/";
     private const string GridBase = "https://tvlistings.gracenote.com/api/grid";
+    private const string OverviewDetailsUrl = "https://tvlistings.gracenote.com/api/program/overviewDetails";
+    private const string EpisodeGuideUrl = "https://tvlistings.gracenote.com/api/program/episodeGuide";
     private const string UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private const int MaxChunkBytes = 24 * 1024 * 1024;
     private const int MaxProviderBytes = 512 * 1024;
     private const int MaxXmlBytes = 192 * 1024 * 1024;
+    private const int MaxMetadataBytes = 4 * 1024 * 1024;
+    private const int MaxMetadataCacheBytes = 64 * 1024 * 1024;
     private const int ChunkHours = 6;
     private const int ParallelChunks = 4;
+    private const int MetadataParallel = 8;
+    private const int MaxMetadataRequests = 6000;
     private static readonly TimeSpan Freshness = TimeSpan.FromHours(12);
+    private static readonly TimeSpan MetadataTimeout = TimeSpan.FromSeconds(10);
+    private static readonly TimeSpan SeriesFreshness = TimeSpan.FromDays(7);
+    private static readonly TimeSpan SeasonFreshness = TimeSpan.FromDays(7);
+    private static readonly TimeSpan SeasonMissingRetry = TimeSpan.FromHours(6);
+    private static readonly TimeSpan MetadataCacheRetention = TimeSpan.FromDays(60);
 
     private static readonly HttpClient Client = new(new SocketsHttpHandler
     {
@@ -58,10 +69,31 @@ public sealed class TvtvNativeEpg
         public DateTimeOffset? LastAutoAttemptUtc { get; set; }
     }
 
+    private sealed class MetadataCache
+    {
+        public Dictionary<string, CachedSeries> Series { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, CachedEpisode> Episodes { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, DateTimeOffset> SeasonsFetched { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private sealed class CachedSeries
+    {
+        public DateTimeOffset FetchedUtc { get; set; }
+        public TvtvGridXmltv.SeriesMetadata Data { get; set; } = new();
+    }
+
+    private sealed class CachedEpisode
+    {
+        public DateTimeOffset FetchedUtc { get; set; }
+        public TvtvGridXmltv.EpisodeMetadata Data { get; set; } = new();
+    }
+
     private readonly string _directory;
     private readonly string _target;
     private readonly string _statePath;
+    private readonly string _metadataCachePath;
     private readonly object _gate = new();
+    private readonly object _cacheGate = new();
     private PersistedState _state;
     private bool _running;
     private string _phase = "";
@@ -76,6 +108,7 @@ public sealed class TvtvNativeEpg
         _directory = Path.Combine(userDataDir, "artwork-portal");
         _target = Path.Combine(_directory, "tvtv.xml");
         _statePath = Path.Combine(_directory, "tvtv-status.json");
+        _metadataCachePath = Path.Combine(_directory, "tvtv-metadata-cache.json");
         _state = LoadState();
     }
 
@@ -280,6 +313,161 @@ public sealed class TvtvNativeEpg
                     Update(runId, () => _completed = count);
                 }).ConfigureAwait(false);
 
+            Update(runId, () => _phase = "Préparation des métadonnées TVTV…");
+            var nowMeta = DateTimeOffset.UtcNow;
+            var seriesIds = builder.GetSeriesIds();
+            var episodeTargets = builder.GetEpisodeGuideTargets();
+            var currentTmsIds = new HashSet<string>(builder.GetProgrammeTmsIds(), StringComparer.OrdinalIgnoreCase);
+            var cacheSnapshot = LoadMetadataCache();
+            var seriesToFetch = new List<string>();
+            foreach (var seriesId in seriesIds)
+            {
+                if (cacheSnapshot.Series.TryGetValue(seriesId, out var cached) && cached?.Data != null)
+                {
+                    builder.AddSeriesMetadata(seriesId, cached.Data);
+                    if (cached.FetchedUtc > nowMeta - SeriesFreshness) continue;
+                }
+                if (seriesToFetch.Count < MaxMetadataRequests) seriesToFetch.Add(seriesId);
+            }
+            var seasonsToFetch = new List<TvtvGridXmltv.EpisodeGuideTarget>();
+            foreach (var target in episodeTargets)
+            {
+                var key = SeasonKey(target.SeriesId, target.Season);
+                DateTimeOffset? fetchedAt = cacheSnapshot.SeasonsFetched.TryGetValue(key, out var stamp)
+                    ? stamp : null;
+                var anyMissing = false;
+                foreach (var tmsId in target.TmsIds)
+                {
+                    if (cacheSnapshot.Episodes.TryGetValue(tmsId, out var cachedEpisode) &&
+                        cachedEpisode?.Data != null)
+                        builder.AddEpisodeMetadata(cachedEpisode.Data);
+                    else
+                        anyMissing = true;
+                }
+                var shouldFetch = fetchedAt == null ||
+                    nowMeta - fetchedAt.Value >= SeasonFreshness ||
+                    (anyMissing && nowMeta - fetchedAt.Value >= SeasonMissingRetry);
+                if (shouldFetch && seasonsToFetch.Count < MaxMetadataRequests) seasonsToFetch.Add(target);
+            }
+            var metaTotal = seriesToFetch.Count + seasonsToFetch.Count;
+            var grandTotal = total + metaTotal;
+            var gridDone = done;
+            if (metaTotal > 0)
+            {
+                Update(runId, () =>
+                {
+                    _total = grandTotal;
+                    _completed = gridDone;
+                    _phase = "Récupération des métadonnées TVTV…";
+                });
+            }
+            var fetchedSeries = new List<(string SeriesId, TvtvGridXmltv.SeriesMetadata Data)>();
+            var fetchedEpisodes = new List<TvtvGridXmltv.EpisodeMetadata>();
+            var fetchedSeasons = new List<string>();
+            var metadataFailures = 0;
+            var metadataDone = 0;
+            var metaLock = new object();
+            void AdvanceMetadata()
+            {
+                var count = Interlocked.Increment(ref metadataDone);
+                Update(runId, () => _completed = gridDone + count);
+            }
+
+            if (seriesToFetch.Count > 0)
+            {
+                await Parallel.ForEachAsync(seriesToFetch,
+                    new ParallelOptions { MaxDegreeOfParallelism = MetadataParallel, CancellationToken = token },
+                    async (seriesId, ct) =>
+                    {
+                        var payload = await TryPostMetadataAsync(OverviewDetailsUrl,
+                            BuildMetadataForm(options, seriesId, null), MaxMetadataBytes, ct, MetadataTimeout)
+                            .ConfigureAwait(false);
+                        if (payload != null)
+                        {
+                            try
+                            {
+                                using var doc = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 24 });
+                                var (seriesMeta, episodes) = TvtvGridXmltv.ParseOverviewDetails(doc.RootElement);
+                                var relevant = episodes
+                                    .Where(e => currentTmsIds.Contains(e.TmsId))
+                                    .Select(TvtvGridXmltv.CloneEpisode)
+                                    .ToList();
+                                lock (builder)
+                                {
+                                    builder.AddSeriesMetadata(seriesId, seriesMeta);
+                                    foreach (var episode in relevant) builder.AddEpisodeMetadata(episode);
+                                }
+                                lock (metaLock)
+                                {
+                                    fetchedSeries.Add((seriesId, TvtvGridXmltv.CloneSeries(seriesMeta)));
+                                    fetchedEpisodes.AddRange(relevant);
+                                }
+                            }
+                            catch (Exception ex) when (ex is JsonException or FormatException)
+                            {
+                                Interlocked.Increment(ref metadataFailures);
+                                PortalLog.Warn("[tvtv] overview metadata ignored for " + seriesId + ": " + ex.Message);
+                            }
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref metadataFailures);
+                        }
+                        AdvanceMetadata();
+                    }).ConfigureAwait(false);
+            }
+
+            if (seasonsToFetch.Count > 0)
+            {
+                Update(runId, () => _phase = "Récupération des épisodes TVTV…");
+                await Parallel.ForEachAsync(seasonsToFetch,
+                    new ParallelOptions { MaxDegreeOfParallelism = MetadataParallel, CancellationToken = token },
+                    async (target, ct) =>
+                    {
+                        var payload = await TryPostMetadataAsync(EpisodeGuideUrl,
+                            BuildMetadataForm(options, target.SeriesId, target.Season), MaxMetadataBytes, ct, MetadataTimeout)
+                            .ConfigureAwait(false);
+                        if (payload != null)
+                        {
+                            try
+                            {
+                                using var doc = JsonDocument.Parse(payload, new JsonDocumentOptions { MaxDepth = 24 });
+                                var episodes = TvtvGridXmltv.ParseEpisodeGuide(doc.RootElement);
+                                var relevant = episodes
+                                    .Where(e => currentTmsIds.Contains(e.TmsId))
+                                    .Select(TvtvGridXmltv.CloneEpisode)
+                                    .ToList();
+                                lock (builder)
+                                {
+                                    foreach (var episode in relevant) builder.AddEpisodeMetadata(episode);
+                                }
+                                lock (metaLock)
+                                {
+                                    fetchedSeasons.Add(SeasonKey(target.SeriesId, target.Season));
+                                    fetchedEpisodes.AddRange(relevant);
+                                }
+                            }
+                            catch (Exception ex) when (ex is JsonException or FormatException)
+                            {
+                                Interlocked.Increment(ref metadataFailures);
+                                PortalLog.Warn("[tvtv] episode metadata ignored for " +
+                                    target.SeriesId + " S" + target.Season + ": " + ex.Message);
+                            }
+                        }
+                        else
+                        {
+                            Interlocked.Increment(ref metadataFailures);
+                        }
+                        AdvanceMetadata();
+                    }).ConfigureAwait(false);
+            }
+
+            if (metaTotal > 0)
+            {
+                PortalLog.Info("[tvtv] metadata enriched: " + fetchedSeries.Count + " series, " +
+                    fetchedSeasons.Count + " seasons, " + metadataFailures + " failures");
+            }
+
             Update(runId, () => _phase = "Conversion du guide XMLTV…");
             TvtvGridXmltv.BuildResult built;
             lock (builder) { built = builder.Build(); }
@@ -315,13 +503,14 @@ public sealed class TvtvNativeEpg
                 CoverageEnd = built.CoverageEnd
             };
             SaveState(meta);
+            MergeAndSaveMetadataCache(fetchedSeries, fetchedEpisodes, fetchedSeasons, DateTimeOffset.UtcNow);
             lock (_gate)
             {
                 if (_runId != runId) return;
                 _state = meta;
                 _running = false;
-                _completed = total;
-                _total = total;
+                _completed = grandTotal;
+                _total = grandTotal;
                 _phase = "Guide à jour";
                 _error = null;
             }
@@ -360,6 +549,237 @@ public sealed class TvtvNativeEpg
                "&lineupId=" + Uri.EscapeDataString(options.LineupId) +
                "&headendId=" + Uri.EscapeDataString(headend) +
                "&device=" + Uri.EscapeDataString(device);
+    }
+
+    internal static string BuildMetadataForm(EpgOptions options, string seriesId, string? season)
+    {
+        var ota = options.Reception == "antenna" || options.LineupType == "OTA";
+        var headend = ota ? "lineupId" : options.HeadendId;
+        var device = ota ? "-" : (options.Device.Length == 0 ? "-" : options.Device);
+        var fields = new List<KeyValuePair<string, string>>
+        {
+            new("postalCode", EpgSettings.CompactPostal(options.PostalCode)),
+            new("countryCode", "CAN"),
+            new("lineupId", options.LineupId),
+            new("headendId", headend),
+            new("device", device),
+            new("aid", "orbebb"),
+            new("languagecode", "fr"),
+            new("programSeriesID", seriesId)
+        };
+        if (season == null) fields.Add(new("clickstream[FromPage]", "TV Grid"));
+        else fields.Add(new("season", season));
+        return string.Join("&", fields.Select(kv =>
+            Uri.EscapeDataString(kv.Key) + "=" + Uri.EscapeDataString(kv.Value)));
+    }
+
+    private static async Task<string?> TryPostMetadataAsync(string url, string formBody, int maxBytes,
+        CancellationToken token, TimeSpan timeout)
+    {
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            token.ThrowIfCancellationRequested();
+            try
+            {
+                if (attempt > 0)
+                    await Task.Delay(500, token).ConfigureAwait(false);
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(token);
+                linked.CancelAfter(timeout);
+                using var request = new HttpRequestMessage(HttpMethod.Post, url);
+                request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+                request.Headers.TryAddWithoutValidation("Accept", "application/json, text/plain, */*");
+                request.Headers.TryAddWithoutValidation("Accept-Language", "fr-CA,fr;q=0.9,en;q=0.8");
+                request.Headers.TryAddWithoutValidation("Origin", "https://tvlistings.gracenote.com");
+                request.Headers.TryAddWithoutValidation("Referer", "https://tvlistings.gracenote.com/grid-affiliates.html?aid=orbebb");
+                request.Headers.TryAddWithoutValidation("X-Requested-With", "XMLHttpRequest");
+                request.Content = new StringContent(formBody, Encoding.UTF8, "application/x-www-form-urlencoded");
+                using var response = await Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, linked.Token)
+                    .ConfigureAwait(false);
+                var status = (int)response.StatusCode;
+                if (status != 200)
+                {
+                    if (status is 429 or >= 500 && attempt == 0) continue;
+                    return null;
+                }
+                if (response.Content.Headers.ContentLength is long declaredLength && declaredLength > maxBytes)
+                    return null;
+                await using var stream = await response.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+                using var buffer = new MemoryStream();
+                var block = new byte[16 * 1024];
+                while (true)
+                {
+                    var read = await stream.ReadAsync(block, linked.Token).ConfigureAwait(false);
+                    if (read == 0) break;
+                    if (buffer.Length + read > maxBytes) return null;
+                    buffer.Write(block, 0, read);
+                }
+                return Encoding.UTF8.GetString(buffer.GetBuffer(), 0, (int)buffer.Length);
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested)
+            {
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                throw;
+            }
+            catch (HttpRequestException)
+            {
+                if (attempt == 0) continue;
+                return null;
+            }
+            catch (IOException)
+            {
+                if (attempt == 0) continue;
+                return null;
+            }
+        }
+        return null;
+    }
+
+    private static string SeasonKey(string seriesId, string season) =>
+        seriesId.Trim().ToUpperInvariant() + "|" + season.Trim();
+
+    private MetadataCache LoadMetadataCache()
+    {
+        lock (_cacheGate)
+        {
+            return ReadMetadataCacheUnlocked();
+        }
+    }
+
+    private MetadataCache ReadMetadataCacheUnlocked()
+    {
+        try
+        {
+            if (!File.Exists(_metadataCachePath)) return new MetadataCache();
+            var info = new FileInfo(_metadataCachePath);
+            if (info.Length > MaxMetadataCacheBytes) return new MetadataCache();
+            var cache = JsonSerializer.Deserialize<MetadataCache>(File.ReadAllText(_metadataCachePath)) ??
+                        new MetadataCache();
+            return NormalizeMetadataCache(cache);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return new MetadataCache();
+        }
+    }
+
+    private static MetadataCache NormalizeMetadataCache(MetadataCache cache)
+    {
+        var normalized = new MetadataCache();
+        if (cache.Series != null)
+        {
+            foreach (var entry in cache.Series)
+            {
+                var key = entry.Key?.Trim().ToUpperInvariant();
+                if (string.IsNullOrEmpty(key) || entry.Value?.Data == null) continue;
+                normalized.Series[key] = new CachedSeries
+                {
+                    FetchedUtc = entry.Value.FetchedUtc,
+                    Data = TvtvGridXmltv.CloneSeries(entry.Value.Data)
+                };
+            }
+        }
+        if (cache.Episodes != null)
+        {
+            foreach (var entry in cache.Episodes)
+            {
+                var key = entry.Key?.Trim().ToUpperInvariant();
+                if (string.IsNullOrEmpty(key) || entry.Value?.Data == null) continue;
+                var data = TvtvGridXmltv.CloneEpisode(entry.Value.Data);
+                data.TmsId = key;
+                normalized.Episodes[key] = new CachedEpisode
+                {
+                    FetchedUtc = entry.Value.FetchedUtc,
+                    Data = data
+                };
+            }
+        }
+        if (cache.SeasonsFetched != null)
+        {
+            foreach (var entry in cache.SeasonsFetched)
+            {
+                var key = entry.Key?.Trim().ToUpperInvariant();
+                if (!string.IsNullOrEmpty(key)) normalized.SeasonsFetched[key] = entry.Value;
+            }
+        }
+        return normalized;
+    }
+
+    private void MergeAndSaveMetadataCache(
+        IReadOnlyList<(string SeriesId, TvtvGridXmltv.SeriesMetadata Data)> seriesUpdates,
+        IReadOnlyList<TvtvGridXmltv.EpisodeMetadata> episodeUpdates,
+        IReadOnlyList<string> seasonsFetched,
+        DateTimeOffset now)
+    {
+        try
+        {
+            lock (_cacheGate)
+            {
+                var cache = ReadMetadataCacheUnlocked();
+                foreach (var (seriesId, data) in seriesUpdates)
+                {
+                    var key = seriesId.Trim().ToUpperInvariant();
+                    if (key.Length == 0) continue;
+                    cache.Series[key] = new CachedSeries
+                    {
+                        FetchedUtc = now,
+                        Data = TvtvGridXmltv.CloneSeries(data)
+                    };
+                }
+                foreach (var episode in episodeUpdates)
+                {
+                    var key = episode.TmsId?.Trim().ToUpperInvariant();
+                    if (string.IsNullOrEmpty(key)) continue;
+                    if (cache.Episodes.TryGetValue(key, out var existing) && existing?.Data != null)
+                    {
+                        var merged = TvtvGridXmltv.MergeEpisodeMetadata(existing.Data, episode);
+                        merged.TmsId = key;
+                        cache.Episodes[key] = new CachedEpisode { FetchedUtc = now, Data = merged };
+                    }
+                    else
+                    {
+                        var copy = TvtvGridXmltv.CloneEpisode(episode);
+                        copy.TmsId = key;
+                        cache.Episodes[key] = new CachedEpisode { FetchedUtc = now, Data = copy };
+                    }
+                }
+                foreach (var key in seasonsFetched)
+                {
+                    var normalized = key.Trim().ToUpperInvariant();
+                    if (normalized.Length > 0) cache.SeasonsFetched[normalized] = now;
+                }
+                var cutoff = now - MetadataCacheRetention;
+                foreach (var key in cache.Series
+                             .Where(kv => kv.Value == null || kv.Value.FetchedUtc < cutoff)
+                             .Select(kv => kv.Key).ToList())
+                    cache.Series.Remove(key);
+                foreach (var key in cache.Episodes
+                             .Where(kv => kv.Value == null || kv.Value.FetchedUtc < cutoff)
+                             .Select(kv => kv.Key).ToList())
+                    cache.Episodes.Remove(key);
+                foreach (var key in cache.SeasonsFetched
+                             .Where(kv => kv.Value < cutoff).Select(kv => kv.Key).ToList())
+                    cache.SeasonsFetched.Remove(key);
+
+                Directory.CreateDirectory(_directory);
+                var tmp = _metadataCachePath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    File.WriteAllText(tmp, JsonSerializer.Serialize(cache), PortalUtil.Utf8NoBom);
+                    File.Move(tmp, _metadataCachePath, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmp)) File.Delete(tmp);
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        {
+            PortalLog.Warn("[tvtv] unable to persist metadata cache: " + e.Message);
+        }
     }
 
     private static async Task<string> GetBoundedAsync(string url, int maxBytes, CancellationToken token, TimeSpan timeout)
@@ -435,7 +855,7 @@ public sealed class TvtvNativeEpg
 
     // ---------- Status ----------
 
-    public object Status(EpgSettings settings)
+    public object Status(EpgOptions options)
     {
         PersistedState state;
         bool running;
@@ -451,7 +871,6 @@ public sealed class TvtvNativeEpg
             total = _total;
             error = _error;
         }
-        var options = settings.Current;
         var file = new FileInfo(_target);
         var available = file.Exists;
         var updated = state.UpdatedUtc ??

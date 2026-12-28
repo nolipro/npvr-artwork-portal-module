@@ -595,6 +595,55 @@ La source **TVTV.ca** de **Rechercher en ligne** complète **Grille TV** sans d�
   `api/grid/preview` (hôte TMS uniquement, JPEG/PNG/WebP, 5 Mo maximum) ;
 - le XMLTV TVTV.ca généré ajoute un élément `<icon src="…">` aux émissions qui ont une vignette.
 
+### Intégration EPG Gracenote
+
+L'image Docker inclut les scripts Gracenote dans `/opt/gracenote/` :
+
+- `zap2xml_hybrid.pl` : acquisition et enrichissement Gracenote.
+- `zap2xml_hybrid.sh` : pipeline d'acquisition et de publication.
+- `validate_xmltv.pl` : validation XMLTV avant publication.
+- `epg_postprocess_v2.pl` : post-traitement XMLTV.
+
+#### Protection HTTP 429
+
+Le fichier `.gracenote-retry-after` conserve les échéances HTTP 429.
+
+Deux portées sont prises en charge :
+
+- `details` : suspend les requêtes de détails enrichis.
+- `all` : suspend l'acquisition complète.
+
+Le code de sortie 75 indique une limitation HTTP 429 globale.
+Le code 76 indique une acquisition incomplète.
+
+#### Protection XMLTV
+
+Le validateur applique les seuils par défaut suivants :
+
+- Programmes : 80 %.
+- Couverture temporelle : 80 %.
+- Chaînes : 95 %.
+- Couverture par chaîne : 75 %.
+
+Le candidat est validé avant le remplacement du guide précédent.
+Le pipeline vérifie également la cohérence XML/GZIP.
+
+#### Validation
+
+Commande de vérification EPG :
+
+    bash scripts/verify-epg.sh
+
+Commande des tests C# :
+
+    dotnet run --project tests/NextPVR.ArtworkPortal.Tests/NextPVR.ArtworkPortal.Tests.csproj --configuration Release --no-restore
+
+Les validations ont réussi avec 84 tests C# et 7 tests Retry-After.
+Les scénarios XMLTV ont également été validés dans Docker isolé.
+
+Ces résultats ne remplacent pas une acquisition Gracenote réelle complète
+ni une validation de déploiement en production.
+
 ### Diagnostic
 
 `GET /api/diagnostics` (session NextPVR requise, autorisé en lecture seule) renvoie un rapport JSON
@@ -811,7 +860,7 @@ lorsque cet en-tête est présent. Les erreurs sont des JSON `{ "error": "…" }
 
 ```sh
 ./scripts/build-module.sh   # construit dist/NextPVR.ArtworkPortal.dll (affiche le SHA-256)
-./scripts/test.sh           # lance la suite de tests (59 tests, sans framework externe)
+./scripts/test.sh           # lance la suite de tests (84 tests, sans framework externe)
 docker build -t nextpvr-artwork-portal:2.5.0 .
 ```
 

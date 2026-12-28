@@ -622,6 +622,8 @@ a { color: var(--accent-2); }
 #epgDialog .epg-form { padding: 0; display: grid; gap: .65rem; }
 .epg-toggle-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .7rem; }
 .epg-check { display: flex; align-items: center; gap: .5rem; font-weight: 600; font-size: .9rem; cursor: pointer; }
+.epg-enable-option { display: grid; gap: .3rem; padding-top: .65rem; border-top: 1px solid var(--line); }
+.epg-enable-option > .hint { margin: 0 0 0 1.65rem; }
 .epg-inline-field { display: flex; align-items: center; gap: .5rem; font-size: .8rem; color: var(--muted); }
 .epg-inline-field select {
   min-height: 2.25rem; border: 1px solid #52627d; border-radius: .45rem;
@@ -631,8 +633,28 @@ a { color: var(--accent-2); }
 .epg-fields { display: grid; grid-template-columns: minmax(120px, 185px) minmax(0, 1fr); gap: .45rem .75rem; align-items: center; }
 .epg-fields > label { font-size: .82rem; color: var(--muted); }
 .epg-fields > .hint { grid-column: 1 / -1; }
+.epg-field-label { font-size: .82rem; color: var(--muted); }
+.epg-channel-mode, .epg-channel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
+.epg-channel-mode label { display: flex; align-items: center; gap: .4rem; margin: 0; }
+.epg-channel-tools { grid-column: 1 / -1; }
+.epg-channel-filter { display: grid; grid-template-columns: max-content minmax(180px, 1fr) max-content; gap: .45rem .75rem; align-items: center; }
+.epg-channel-filter > label { margin: 0; font-size: .78rem; color: var(--muted); font-weight: 600; }
+.epg-channel-filter > input { width: 100%; min-width: 0; min-height: 2.25rem; padding: .35rem .6rem; border: 1px solid var(--line); border-radius: .55rem; background: var(--bg-2); color: var(--text); }
+.epg-channel-summary { color: var(--muted); font-size: .73rem; text-align: right; white-space: nowrap; }
+.epg-channel-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(245px, 1fr)); gap: .45rem; max-height: 340px; overflow: auto; padding: .65rem; border: 1px solid var(--line); border-radius: .7rem; background: rgba(14, 21, 36, .55); }
+.epg-channel-item { display: grid; grid-template-columns: auto 2.8rem minmax(0, 1fr); align-items: center; gap: .6rem; min-width: 0; min-height: 3.35rem; margin: 0; padding: .45rem .6rem; border: 1px solid transparent; border-radius: .55rem; background: rgba(255, 255, 255, .025); cursor: pointer; transition: background .15s ease, border-color .15s ease; }
+.epg-channel-item.is-unnumbered { grid-template-columns: auto minmax(0, 1fr); }
+.epg-channel-item:hover, .epg-channel-item:focus-within { border-color: #33456b; background: rgba(255, 255, 255, .06); }
+.epg-channel-item.is-selected { border-color: rgba(245, 165, 36, .34); background: rgba(245, 165, 36, .075); }
+.epg-channel-item input { width: 1rem; height: 1rem; margin: 0; accent-color: var(--accent); }
+.epg-channel-number { display: inline-flex; align-items: center; justify-content: center; min-width: 2.6rem; padding: .22rem .3rem; border: 1px solid rgba(96, 165, 250, .25); border-radius: .4rem; background: rgba(96, 165, 250, .1); color: #a9ccff; font-size: .72rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+.epg-channel-copy { display: grid; min-width: 0; gap: .1rem; }
+.epg-channel-name { overflow: hidden; color: var(--text); font-size: .82rem; font-weight: 650; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.epg-channel-id { overflow: hidden; color: var(--muted-2); font-family: var(--mono); font-size: .64rem; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
+.epg-span { grid-column: 1 / -1; }
 #epgDialog .epg-form input[type="text"],
 #epgDialog .epg-form input[type="time"],
+#epgDialog .epg-form input[type="password"],
 #epgDialog .epg-form select {
   width: 100%; min-height: 2.35rem; border: 1px solid #52627d; border-radius: .45rem;
   padding: .4rem .55rem; background-color: #17243b; color: #f1f5ff; color-scheme: dark; font: inherit;
@@ -669,4 +691,7 @@ a { color: var(--accent-2); }
   .epg-fields { grid-template-columns: 1fr; gap: .25rem; }
   .epg-fields > .hint { margin-top: .25rem; }
   .epg-toggle-row { align-items: flex-start; flex-direction: column; }
+  .epg-channel-filter { grid-template-columns: 1fr; gap: .3rem; }
+  .epg-channel-summary { text-align: left; white-space: normal; }
+  .epg-channel-list { grid-template-columns: repeat(auto-fill, minmax(215px, 1fr)); max-height: 320px; }
 }
