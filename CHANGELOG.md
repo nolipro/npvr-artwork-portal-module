@@ -1,5 +1,46 @@
 # Changelog / Journal des modifications
 
+
+## 2.5.2
+
+### Gracenote EPG improvements
+
+- Improved filtering of Gracenote channels to use configured selections.
+- Added a 64-channel catalog with natural numeric channel sorting.
+- Improved manual channel selection and persistence.
+- Preserved separate Gracenote and TVTV.ca channel settings.
+- Strengthened XMLTV validation before guide publication.
+- Improved Gracenote acquisition and processing.
+- Localized empty-channel-selection errors in French and English.
+- Updated module and installer versions to 2.5.2.
+
+### Validation
+
+- .NET 10 Release build successful.
+- 87 automated tests passed.
+- English and French validation messages verified in an isolated Docker environment.
+- Existing channel selections preserved after rejected empty selections.
+
+## 2.5.2 (français)
+
+### Améliorations du guide Gracenote
+
+- Amélioration du filtrage Gracenote selon les chaînes configurées.
+- Ajout d'un catalogue de 64 chaînes avec tri numérique naturel.
+- Amélioration de la sélection manuelle et de sa persistance.
+- Conservation des réglages indépendants de Gracenote et TVTV.ca.
+- Renforcement de la validation XMLTV avant publication.
+- Amélioration de l'acquisition et du traitement Gracenote.
+- Traduction des erreurs de sélection vide en français et en anglais.
+- Mise à jour du module et de l'installateur vers 2.5.2.
+
+### Validation
+
+- Compilation Release .NET 10 réussie.
+- 87 tests automatisés réussis.
+- Messages français et anglais validés dans Docker isolé.
+- Sélections existantes conservées après refus d'une sélection vide.
+
 ## 2.5.1
 
 ### Gracenote runtime and cache hardening

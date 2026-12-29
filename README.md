@@ -4,9 +4,21 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.1**.
+> The web interface is available in **French and English**. Module version: **2.5.2**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.2
+
+- **Gracenote channels**: improved filtering based on configured selections.
+- **Channel catalog**: 64 channels with natural numeric sorting.
+- **Manual selection**: improved persistence of selected channels.
+- **Independent guides**: Gracenote and TVTV.ca settings remain separate.
+- **XMLTV safety**: stronger validation before publication.
+- **Bilingual errors**: English and French channel-selection messages.
+- **Validation**: 87 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.2.en.md` for details.
 
 ### What's new in 2.5.1
 
