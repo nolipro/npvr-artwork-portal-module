@@ -1,5 +1,50 @@
 # Changelog / Journal des modifications
 
+## 2.5.1
+
+### Gracenote runtime and cache hardening
+
+- Improved Gracenote runtime paths and separation of bundled scripts from writable data.
+- Added configurable request pacing and HTTP 429 Retry-After handling.
+- Improved Gracenote acquisition progress reporting.
+- Added safe GZIP cache validation using CRC32 and ISIZE.
+- Added deterministic series cache reconstruction using seriesId.
+- Preserved invalid cache files during non-destructive index reconstruction.
+- Strengthened XMLTV validation before publication.
+- Updated module and installer version to 2.5.1.
+
+### Validation
+
+- .NET 10 build successful.
+- 84 automated module tests passed.
+- 7 Retry-After tests passed.
+- XMLTV acceptance and rejection scenarios validated.
+- 5 GZIP integrity tests passed.
+- Series cache reconstruction and deterministic selection validated.
+
+## 2.5.1 (français)
+
+### Fiabilité Gracenote et intégrité du cache
+
+- Amélioration des chemins d'exécution Gracenote et séparation des scripts et données.
+- Ajout d'un délai configurable et gestion HTTP 429 Retry-After.
+- Amélioration de l'affichage de progression de l'acquisition.
+- Validation sécurisée des caches GZIP par CRC32 et ISIZE.
+- Reconstruction déterministe du cache par seriesId.
+- Conservation des fichiers invalides lors de la reconstruction non destructive.
+- Renforcement de la validation XMLTV avant publication.
+- Mise à jour du module et de l'installateur vers 2.5.1.
+
+### Validation
+
+- Compilation .NET 10 réussie.
+- 84 tests automatisés réussis.
+- 7 tests Retry-After réussis.
+- Scénarios XMLTV d'acceptation et de refus validés.
+- 5 tests d'intégrité GZIP réussis.
+- Reconstruction et sélection déterministe du cache validées.
+
+
 ## 2.5.0
 
 - **Automatic TVTV.ca guide**: the **Guide TV (EPG)** dialog is rebuilt around a single

@@ -4,9 +4,24 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.0**.
+> The web interface is available in **French and English**. Module version: **2.5.1**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.1
+
+- **Gracenote reliability**: improved runtime paths and separation
+  of bundled scripts from persistent data.
+- **HTTP 429 protection**: configurable request pacing and Retry-After handling.
+- **Cache integrity**: CRC32/ISIZE GZIP validation and deterministic
+  series cache reconstruction using `seriesId`.
+- **XMLTV validation**: stronger checks before publication to reduce
+  the risk of replacing a complete guide with an incomplete one.
+- **EPG interface**: improved acquisition progress reporting.
+- **Validation**: 84 .NET tests passed, together with targeted
+  Retry-After, XMLTV and GZIP tests.
+
+See `RELEASE-NOTES-2.5.1.en.md` for details.
 
 ### What's new in 2.5.0
 

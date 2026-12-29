@@ -4,9 +4,24 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.0**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.1**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.1
+
+- **Fiabilité Gracenote** : amélioration des chemins d'exécution et
+  séparation des scripts et des données persistantes.
+- **Protection HTTP 429** : délai configurable et gestion de Retry-After.
+- **Intégrité du cache** : vérification GZIP CRC32/ISIZE et reconstruction
+  déterministe des détails par `seriesId`.
+- **Validation XMLTV** : contrôles renforcés avant publication afin
+  de réduire le risque de remplacer un guide complet par un guide incomplet.
+- **Interface EPG** : amélioration de l'affichage de progression.
+- **Validation** : 84 tests .NET réussis, ainsi que les tests ciblés
+  Retry-After, XMLTV et GZIP.
+
+Voir `RELEASE-NOTES-2.5.1.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.0
 
