@@ -84,6 +84,7 @@ public sealed class PortalRuntime
     public NextPvrEpgAutoMapper EpgAutoMapper { get; }
     public TvtvArtworkService TvtvArtwork { get; }
     public XmltvArtworkService GracenoteArtwork { get; }
+    public NextPvrArtworkService NextPvrArtwork { get; }
     public IReadOnlyDictionary<string, StaticAsset> Assets { get; }
 
     /// <summary>True when NPVR_THEME forces the original theme, ignoring the Settings choice.</summary>
@@ -109,6 +110,7 @@ public sealed class PortalRuntime
         EpgAutoMapper = new NextPvrEpgAutoMapper(config.UserDataDir, config.ReadOnly);
         TvtvArtwork = new TvtvArtworkService(config, Epg);
         GracenoteArtwork = new XmltvArtworkService(Epg.GracenoteXmltvPath, "gracenote");
+        NextPvrArtwork = new NextPvrArtworkService(config);
         Assets = LoadAssets();
         config.LogResolved(IsThemeEnabled);
     }
@@ -343,6 +345,12 @@ public static class PortalMiddleware
                     return;
                 case "gracenote/preview":
                     await runtime.GracenoteArtwork.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "nextpvr/artwork":
+                    await runtime.NextPvrArtwork.HandleOptionsAsync(ctx, query).ConfigureAwait(false);
+                    return;
+                case "nextpvr/preview":
+                    await runtime.NextPvrArtwork.HandlePreviewAsync(ctx, query).ConfigureAwait(false);
                     return;
                 case "backups":
                     await WriteJsonAsync(ctx, 200, await runtime.Mutations.ListBackupsAsync().ConfigureAwait(false)).ConfigureAwait(false);

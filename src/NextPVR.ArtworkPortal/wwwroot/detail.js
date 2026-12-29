@@ -375,6 +375,22 @@
       .replace(/\s+/g, ' ').trim();
   }
 
+  // TMS guide thumbnails are typed in their asset name:
+  //   p<id>_p_v... = series/movie poster, p<id>_b_v... = 16:9 background,
+  //   p<id>_e_v... = episode still (often a cast/scene photo).
+  // Guide sources must not offer episode stills as posters.
+  function tmsArtworkType(url) {
+    const m = /\/assets\/[^/?#]*_([a-z])_[^/?#]*\.(?:jpe?g|png|webp)(?:[?#]|$)/i.exec(String(url || ''));
+    return m ? m[1].toLowerCase() : '';
+  }
+
+  function guideSuggestionAllowed(url, kind) {
+    const type = tmsArtworkType(url);
+    if (kind === 'poster') return type === 'p';
+    if (kind === 'fanart' || kind === 'landscape') return type === 'b' || type === 'e';
+    return false;
+  }
+
   async function searchOnline(kind) {
     if (!detail || !base) return;
     const token = ++onlineRequest;
@@ -385,7 +401,7 @@
     const panel = document.createElement('div'); panel.className = 'online-search';
     panel.innerHTML = `<div class="online-header"><strong>${esc(t('detail.searchOnline'))}</strong><button type="button" class="online-close" aria-label="${escAttr(t('common.close'))}">×</button></div>
       <label>${esc(t('detail.searchTitle'))} <input class="online-query" type="search"></label>
-      <label>${esc(t('detail.source'))} <select class="online-source"><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option><option value="grid">${esc(t('detail.sourceGrid'))}</option><option value="tvtv">${esc(t('detail.sourceTvtv'))}</option><option value="gracenote">${esc(t('detail.sourceGracenote'))}</option></select></label>
+      <label>${esc(t('detail.source'))} <select class="online-source"><option value="auto" selected>${esc(t('detail.sourceAuto'))}</option><option value="tvmaze">TVmaze</option><option value="tmdb">TMDB</option><option value="grid">${esc(t('detail.sourceGrid'))}</option><option value="tvtv">${esc(t('detail.sourceTvtv'))}</option><option value="gracenote">${esc(t('detail.sourceGracenote'))}</option></select></label>
       <button type="button" class="btn btn-primary btn-sm online-go">${esc(t('detail.searchOnline'))}</button><div class="online-results" role="status"></div>`;
     const settingsBox = document.createElement('div');
     settingsBox.className = 'online-settings';
@@ -603,8 +619,10 @@
           results.textContent = t(messageKey);
           return;
         }
-        const items = Array.isArray(data.suggestions) ? data.suggestions : [];
-        if (!items.length) { results.textContent = t(tvtv ? 'detail.tvtvNoResults' : guideSource === 'gracenote' ? 'detail.gracenoteNoResults' : 'detail.gridNoResults'); return; }
+        const allItems = Array.isArray(data.suggestions) ? data.suggestions : [];
+        if (!allItems.length) { results.textContent = t(tvtv ? 'detail.tvtvNoResults' : guideSource === 'gracenote' ? 'detail.gracenoteNoResults' : 'detail.gridNoResults'); return; }
+        const items = allItems.filter(item => guideSuggestionAllowed(item.url, kind));
+        if (!items.length) { results.textContent = t('detail.guideNoKindResults'); return; }
         const gallery = document.createElement('div'); gallery.className = 'online-gallery';
         for (const item of items) {
           const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'online-image';
@@ -625,9 +643,141 @@
         if (panel.isConnected && token === onlineRequest) results.textContent = error.message;
       }
     }
+    async function safeJson(url) {
+      try {
+        const r = await fetch(url);
+        if (!r.ok) return null;
+        return await r.json();
+      } catch {
+        return null;
+      }
+    }
+    async function loadNextPvrGroups(title, kind) {
+      const data = await safeJson('api/nextpvr/artwork?q=' + encodeURIComponent(title));
+      if (!data || !data.available || !Array.isArray(data.results)) return [];
+      const out = [];
+      for (const group of data.results) {
+        const items = (Array.isArray(group.images) ? group.images : [])
+          .filter(im => im && im.type === kind && im.url && im.preview)
+          .map(im => ({ url: im.url, preview: im.preview, meta: [group.plugin, im.size].filter(Boolean).join(' · ') || kind }));
+        if (items.length) out.push({ label: (group.plugin || t('detail.sourceAuto')) + ' · ' + group.name, items });
+      }
+      return out;
+    }
+    async function loadTmdbGroups(title, kind) {
+      if (kind === 'banner') return [];
+      const search = await safeJson('api/tmdb/search?q=' + encodeURIComponent(title));
+      const matches = (search && Array.isArray(search.results) ? search.results : [])
+        .filter(x => x && (x.media_type === 'tv' || x.media_type === 'movie')).slice(0, 3);
+      const out = [];
+      for (const show of matches) {
+        const images = await safeJson('api/tmdb/images?type=' + encodeURIComponent(show.media_type) + '&id=' + encodeURIComponent(show.id));
+        if (!images) continue;
+        const list = kind === 'poster' ? images.posters : images.backdrops;
+        const items = (Array.isArray(list) ? list : []).filter(x => x && x.file_path).sort((a, b) => {
+          const lang = x => x.iso_639_1 === 'fr' ? 2 : x.iso_639_1 === 'en' ? 1 : 0;
+          return lang(b) - lang(a) || (b.width * b.height) - (a.width * a.height) || (b.vote_average || 0) - (a.vote_average || 0);
+        }).slice(0, 8).map(x => ({
+          url: 'https://image.tmdb.org/t/p/original' + x.file_path,
+          preview: 'api/tmdb/preview?path=' + encodeURIComponent(x.file_path),
+          meta: 'TMDB',
+        }));
+        const date = show.first_air_date || show.release_date || '';
+        if (items.length) out.push({ label: 'TMDB · ' + (show.name || show.title) + (date ? ' (' + date.slice(0, 4) + ')' : '') + (kind === 'poster' ? '' : ' · ' + kind), items });
+      }
+      return out;
+    }
+    async function loadTvmazeGroups(title, kind) {
+      const search = await safeJson('api/online/search?q=' + encodeURIComponent(title));
+      const matches = (Array.isArray(search) ? search.map(x => x && x.show).filter(Boolean) : []).slice(0, 3);
+      const wanted = kind === 'poster' ? ['poster'] : kind === 'banner' ? ['banner'] : ['background', 'banner'];
+      const out = [];
+      for (const show of matches) {
+        const images = await safeJson('api/online/images?id=' + encodeURIComponent(show.id));
+        if (!Array.isArray(images)) continue;
+        const items = images.filter(x => x && x.resolutions?.original?.url && wanted.includes(x.type)).slice(0, 8).map(x => ({
+          url: x.resolutions.original.url,
+          preview: 'api/online/preview?url=' + encodeURIComponent(x.resolutions.medium?.url || x.resolutions.original.url),
+          meta: 'TVmaze · ' + x.type,
+        }));
+        if (items.length) out.push({ label: 'TVmaze · ' + (show.name || ''), items });
+      }
+      return out;
+    }
+    async function loadGuideGroups(title, kind) {
+      if (kind === 'banner') return [];
+      const sources = [['gracenote', 'detail.sourceGracenote'], ['tvtv', 'detail.sourceTvtv'], ['grid', 'detail.sourceGrid']];
+      const groups = await Promise.all(sources.map(async ([g, key]) => {
+        const data = await safeJson('api/' + g + '/suggestions?q=' + encodeURIComponent(title));
+        if (!data || !data.available || !Array.isArray(data.suggestions)) return null;
+        const items = data.suggestions.filter(x => x && guideSuggestionAllowed(x.url, kind)).map(x => {
+          const when = String(x.lastSeen || '').replace('T', ' ');
+          return {
+            url: x.url,
+            preview: x.preview,
+            meta: t('detail.gridCount', { count: x.count || 0, s: (x.count || 0) > 1 ? 's' : '', last: when || '—' }),
+          };
+        });
+        return items.length ? { label: t(key) + ' · ' + t('detail.autoGuideGroup'), items } : null;
+      }));
+      return groups.filter(Boolean);
+    }
+    async function loadAuto(title, kind) {
+      results.textContent = t('detail.searching');
+      const settled = await Promise.allSettled([
+        loadNextPvrGroups(title, kind),
+        loadTmdbGroups(title, kind),
+        loadTvmazeGroups(title, kind),
+        loadGuideGroups(title, kind),
+      ]);
+      if (!panel.isConnected || base !== currentBase || token !== onlineRequest || source.value !== 'auto') return;
+      results.replaceChildren();
+      const groups = [];
+      const seen = new Set();
+      for (const result of settled) {
+        if (result.status !== 'fulfilled' || !Array.isArray(result.value)) continue;
+        for (const group of result.value) {
+          const items = [];
+          for (const item of group.items) {
+            if (!item || !item.url || !item.preview || seen.has(item.url)) continue;
+            seen.add(item.url);
+            items.push(item);
+          }
+          if (items.length) groups.push({ label: group.label, items });
+        }
+      }
+      if (!groups.length) { results.textContent = t('detail.autoNoResults'); return; }
+      let total = 0;
+      for (const group of groups) {
+        if (total >= 60) break;
+        const section = document.createElement('section'); section.className = 'online-group';
+        const head = document.createElement('div'); head.className = 'online-group-head'; head.textContent = group.label; section.appendChild(head);
+        const gallery = document.createElement('div'); gallery.className = 'online-gallery';
+        for (const item of group.items) {
+          if (total >= 60) break;
+          total++;
+          const choice = document.createElement('button'); choice.type = 'button'; choice.className = 'online-image';
+          choice.title = item.meta || group.label;
+          const preview = document.createElement('img'); preview.loading = 'lazy'; preview.alt = title; preview.src = item.preview;
+          choice.appendChild(preview);
+          if (item.meta) {
+            const meta = document.createElement('span'); meta.className = 'online-image-meta'; meta.textContent = item.meta;
+            choice.appendChild(meta);
+          }
+          choice.addEventListener('click', async () => {
+            if (readOnlyBlocked()) return;
+            if (await confirmDialog(t('detail.confirmOnline'))) await importFromUrl(kind, item.url, null);
+          });
+          gallery.appendChild(choice);
+        }
+        section.appendChild(gallery);
+        results.appendChild(section);
+      }
+    }
     async function load() {
       const title = input.value.trim(); if (!title) return;
       const provider = source.value;
+      if (provider === 'auto') { await loadAuto(title, kind); return; }
       if (provider === 'grid' || provider === 'tvtv' || provider === 'gracenote') { await loadGuideArtwork(title, provider); return; }
       results.textContent = t('detail.searching');
       try {

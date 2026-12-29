@@ -258,6 +258,11 @@ public static class PortalI18n
             // Gracenote artwork source
             ["gracenoteArtwork.titleInvalid"] = "Titre invalide pour la recherche Gracenote",
             ["gracenoteArtwork.invalidUrl"] = "URL d’image Gracenote invalide",
+
+            // NextPVR artwork plugins (Schedules Direct, TMDB, TheTVDB, TVmaze, FanArt.tv)
+            ["nextpvr.titleInvalid"] = "Titre invalide pour la recherche des sources NextPVR",
+            ["nextpvr.invalidUrl"] = "URL d’image NextPVR invalide",
+            ["nextpvr.unavailable"] = "Sources d’artwork NextPVR indisponibles (service local ou configuration inaccessible)",
             ["gracenoteArtwork.unavailable"] = "Guide XMLTV Gracenote absent ou illisible",
 
             // Backup listing, restore and delete
@@ -526,6 +531,11 @@ public static class PortalI18n
             // Gracenote artwork source
             ["gracenoteArtwork.titleInvalid"] = "Invalid title for Gracenote artwork search",
             ["gracenoteArtwork.invalidUrl"] = "Invalid Gracenote artwork URL",
+
+            // NextPVR artwork plugins (Schedules Direct, TMDB, TheTVDB, TVmaze, FanArt.tv)
+            ["nextpvr.titleInvalid"] = "Invalid title for NextPVR artwork sources search",
+            ["nextpvr.invalidUrl"] = "Invalid NextPVR artwork image URL",
+            ["nextpvr.unavailable"] = "NextPVR artwork sources unavailable (local service or configuration unreachable)",
             ["gracenoteArtwork.unavailable"] = "Gracenote XMLTV guide is missing or unreadable",
 
             // Backup listing, restore and delete
