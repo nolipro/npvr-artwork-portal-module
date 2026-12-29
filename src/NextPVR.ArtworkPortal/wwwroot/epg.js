@@ -9,7 +9,10 @@
   let config = null;
   let lineups = [];
   let channels = [];
+  let channelAssociations = [];
   let channelListSource = '';
+  const pendingChannelSelections = new Map();
+  const pendingChannelModes = new Map();
   let channelSelectionBeforeAll = null;
   let lastChannelMode = 'active';
   let channelLoadSeq = 0;
@@ -62,7 +65,9 @@
   }
 
   function channelMode() {
-    return 'all';
+    return el('epgChannelModeSelected').checked ? 'selected'
+      : el('epgChannelModeAll').checked ? 'all'
+      : 'active';
   }
 
   function selectedChannelIds() {
@@ -71,11 +76,33 @@
   }
 
   async function handleChannelModeChange() {
-    const inputs = Array.from(el('epgChannelList').querySelectorAll('input[type="checkbox"]'));
-    inputs.forEach((input) => { input.checked = true; });
-    lastChannelMode = 'all';
-    channelSelectionBeforeAll = null;
+    const mode = channelMode();
+
+    if (channelListSource)
+      pendingChannelModes.set(channelListSource, mode);
+
+    lastChannelMode = mode;
     updateControls();
+  }
+
+  function rememberChannelSelection() {
+    if (!channelListSource) return;
+
+    const mode = channelMode();
+    pendingChannelModes.set(channelListSource, mode);
+
+    if (mode === 'selected')
+      pendingChannelSelections.set(channelListSource, selectedChannelIds());
+  }
+
+  function activeChannelIds() {
+    const source = el('epgSource').value || 'tvtv';
+
+    return new Set(
+      channelAssociations
+        .filter(item => item.source === source && item.mappingId)
+        .map(item => item.mappingId)
+    );
   }
 
   function normalizeChannelSearch(value) {
@@ -85,18 +112,35 @@
   function updateChannelSummary() {
     const list = el('epgChannelList');
     const query = normalizeChannelSearch(el('epgChannelFilter').value.trim());
+    const mode = channelMode();
+    const activeIds = mode === 'active' ? activeChannelIds() : null;
     const items = Array.from(list.querySelectorAll('.epg-channel-item'));
     let visible = 0;
+    let selected = 0;
+    let total = 0;
+
     for (const item of items) {
+      const checkbox = item.querySelector('input[type="checkbox"]');
+      const included = mode !== 'active' || activeIds.has(checkbox.value);
       const matches = !query || (item.dataset.search || '').includes(query);
-      item.hidden = !matches;
-      item.classList.toggle('is-selected', !!item.querySelector('input[type="checkbox"]')?.checked);
-      if (matches) visible++;
+
+      item.hidden = !included || !matches;
+
+      if (included) total++;
+      if (included && matches) visible++;
+
+      const isSelected = mode === 'selected'
+        ? checkbox.checked
+        : included;
+
+      if (isSelected && included) selected++;
+      item.classList.toggle('is-selected', isSelected && included);
     }
+
     el('epgChannelSummary').textContent = t('epg.channelSummary', {
       shown: P.fmtNum(visible),
-      total: P.fmtNum(channels.length),
-      selected: P.fmtNum(channels.length)
+      total: P.fmtNum(total),
+      selected: P.fmtNum(selected)
     });
   }
 
@@ -110,7 +154,12 @@
       const checkbox = document.createElement('input');
       checkbox.type = 'checkbox';
       checkbox.value = channel.id;
-      checkbox.checked = true;
+      checkbox.checked = preserveSelection !== null && preserveSelection !== undefined
+        ? saved.has(channel.id)
+        : (config && config.source === channelListSource
+            && channelMode() === 'selected'
+            ? saved.has(channel.id)
+            : true);
       const name = String(channel.name || '').trim();
       const id = String(channel.id || '').trim();
       const numbered = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(name);
@@ -139,6 +188,18 @@
     updateControls();
   }
 
+  async function loadChannelAssociations() {
+    try {
+      const data = await P.api('api/epg/associations');
+      channelAssociations = data.available && Array.isArray(data.channels)
+        ? data.channels
+        : [];
+    } catch (err) {
+      channelAssociations = [];
+      console.warn('EPG associations:', err.message);
+    }
+  }
+
   async function loadChannels() {
     const source = el('epgSource').value || 'tvtv';
     const seq = ++channelLoadSeq;
@@ -153,9 +214,11 @@
       return;
     }
     if (channelListSource && channelListSource !== source) channelSelectionBeforeAll = null;
-    const preserve = channelListSource === source && channels.length && channelMode() === 'selected'
-      ? selectedChannelIds()
-      : null;
+    const preserve = pendingChannelSelections.has(source)
+      ? pendingChannelSelections.get(source)
+      : (channelListSource === source && channels.length && channelMode() === 'selected'
+          ? selectedChannelIds()
+          : null);
     message.textContent = t('epg.channelsLoading');
     try {
       const data = await P.api('api/epg/channels?source=' + encodeURIComponent(source));
@@ -267,7 +330,8 @@
     const gracenote = source === 'gracenote';
     el('epgTvtvFields').hidden = !tvtv;
     el('epgGracenoteFields').hidden = !gracenote;
-    el('epgChannelSelection').hidden = true;
+    el('epgChannelSelection').hidden = source === 'local';
+    el('epgAssociationTools').hidden = source === 'local';
     const mappingHint = el('epgChannelMappingHint');
     if (mappingHint) mappingHint.hidden = source === 'local';
     const independentHint = el('epgIndependentGuideHint');
@@ -288,6 +352,7 @@
     }
     if (!tvtv) setSourceStatus('');
     el('epgSave').textContent = t(tvtv ? 'epg.save' : (gracenote ? 'epg.saveGracenote' : 'epg.saveLocal'));
+    el('epgRefresh').hidden = !gracenote;
     updateControls();
   }
 
@@ -299,16 +364,19 @@
     for (const id of ['epgGracenoteCountry', 'epgGracenotePostal', 'epgGracenoteUsername', 'epgGracenotePassword'])
       el(id).disabled = ro || saving || source !== 'gracenote';
     el('epgLineup').disabled = ro || source !== 'tvtv' || lineups.length === 0;
+    el('epgGracenoteDays').disabled = ro || saving || source !== 'gracenote';
     const channelSelectionDisabled = ro || saving || source === 'local' || !channels.length;
     for (const id of ['epgChannelModeActive', 'epgChannelModeAll', 'epgChannelModeSelected', 'epgLoadChannels', 'epgSelectAllChannels', 'epgClearChannels'])
       el(id).disabled = channelSelectionDisabled;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => {
-      input.checked = true;
-      input.disabled = channelSelectionDisabled;
+      input.disabled = channelSelectionDisabled || channelMode() !== 'selected';
     });
     el('epgChannelFilter').disabled = channelSelectionDisabled;
     updateChannelSummary();
     el('epgSave').disabled = ro || saving;
+    el('epgRefresh').disabled = ro || saving ||
+      source !== 'gracenote' || !el('epgEnabled').checked ||
+      !!(config && config.guide && config.guide.running);
     el('epgImport').disabled = ro || saving || (source !== 'local' && source !== 'gracenote') || !el('epgEnabled').checked;
   }
 
@@ -507,7 +575,10 @@
     if (guide.available && guide.bytes) row(list, t('epg.statusSize'), P.fmtBytes(guide.bytes));
 
     const download = el('epgDownload');
-    const canDownload = !!(data.enabled && data.xmltvAvailable);
+    const canDownload = !!(
+      data.xmltvAvailable &&
+      (data.source === 'gracenote' || data.enabled)
+    );
     download.hidden = !canDownload;
     if (canDownload) {
       download.href = 'api/epg/xmltv?source=' + encodeURIComponent(data.source || 'tvtv');
@@ -558,10 +629,20 @@
     el('epgGracenotePostal').value = data.postalCode || '';
     el('epgGracenoteUsername').value = '';
     el('epgGracenotePassword').value = '';
-    el('epgChannelModeActive').checked = false;
-    el('epgChannelModeAll').checked = true;
-    el('epgChannelModeSelected').checked = false;
-    lastChannelMode = 'all';
+    el('epgGracenoteDays').value = String(
+      [1, 2, 3, 7].includes(Number(data.days)) ? Number(data.days) : 3
+    );
+    const rememberedMode = pendingChannelModes.get(data.source);
+    const requestedMode = rememberedMode || data.channelMode;
+    const mode = ['active', 'all', 'selected'].includes(requestedMode)
+      ? requestedMode
+      : 'active';
+
+    el('epgChannelModeActive').checked = mode === 'active';
+    el('epgChannelModeAll').checked = mode === 'all';
+    el('epgChannelModeSelected').checked = mode === 'selected';
+
+    lastChannelMode = mode;
     channelSelectionBeforeAll = null;
     el('epgReception').value = data.reception || '';
     el('epgAutoTime').value = data.autoUpdateTime || '';
@@ -575,6 +656,8 @@
       config = data;
       fillForm(data);
       renderStatus(data);
+      await loadChannelAssociations();
+      await loadChannels();
       await lookupLineups();
       if (data.guide && data.guide.running) schedulePoll();
       setMessage('');
@@ -611,6 +694,7 @@
     if (event.target === dialog) { stopPolling(); dialog.close(); }
   });
   el('epgSource').addEventListener('change', async () => {
+    rememberChannelSelection();
     const source = el('epgSource').value || 'tvtv';
     const seq = ++sourceLoadSeq;
     stopPolling();
@@ -624,6 +708,8 @@
       config = data;
       fillForm(data);
       renderStatus(data);
+      await loadChannelAssociations();
+      await loadChannels();
       if (source === 'tvtv') await lookupLineups();
       if (data.guide && data.guide.running) schedulePoll();
     } catch (err) {
@@ -644,8 +730,11 @@
     el('epgChannelModeAll').checked = false;
     el('epgChannelModeActive').checked = false;
     lastChannelMode = 'selected';
+    if (channelListSource)
+      pendingChannelModes.set(channelListSource, 'selected');
     channelSelectionBeforeAll = null;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = true; });
+    rememberChannelSelection();
     updateControls();
   });
   el('epgClearChannels').addEventListener('click', () => {
@@ -653,12 +742,18 @@
     el('epgChannelModeAll').checked = false;
     el('epgChannelModeActive').checked = false;
     lastChannelMode = 'selected';
+    if (channelListSource)
+      pendingChannelModes.set(channelListSource, 'selected');
     channelSelectionBeforeAll = null;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
+    rememberChannelSelection();
     updateControls();
   });
   el('epgChannelFilter').addEventListener('input', updateChannelSummary);
-  el('epgChannelList').addEventListener('change', updateChannelSummary);
+  el('epgChannelList').addEventListener('change', () => {
+    rememberChannelSelection();
+    updateChannelSummary();
+  });
   el('epgEnabled').addEventListener('change', updateControls);
   el('epgPostal').addEventListener('input', () => scheduleLookup(450));
   el('epgReception').addEventListener('change', () => { clearTimeout(lookupTimer); lookupLineups(); });
@@ -694,7 +789,17 @@
       el(gracenoteUsername ? 'epgGracenotePassword' : 'epgGracenoteUsername').focus();
       return;
     }
-    const channelSelection = [];
+    const mode = channelMode();
+    const channelSelection = mode === 'selected'
+      ? selectedChannelIds()
+      : [];
+
+    if (enabled && mode === 'selected' && channelSelection.length === 0) {
+      setMessage(t('epg.needSelectedChannels'), true);
+      el('epgChannelList').focus();
+      return;
+    }
+
     const body = {
       enabled,
       source,
@@ -707,12 +812,14 @@
       device: chosen ? chosen.device : '',
       lineupType: chosen ? chosen.type : (reception === 'antenna' ? 'OTA' : ''),
       lineupName: chosen ? chosen.name : (reception === 'antenna' ? 'Antenne locale (OTA)' : ''),
-      days: 14,
+      days: source === 'gracenote'
+        ? Number(el('epgGracenoteDays').value)
+        : 14,
       autoUpdateTime: source !== 'local' ? autoUpdateTime : '',
       autoUpdateTimeZone: source !== 'local' && autoUpdateTime ? browserTimeZone() : '',
       gracenoteUsername: source === 'gracenote' ? gracenoteUsername : '',
       gracenotePassword: source === 'gracenote' ? gracenotePassword : '',
-      channelMode: 'all',
+      channelMode: mode,
       selectedChannels: channelSelection
     };
     saving = true;
@@ -734,6 +841,37 @@
       if (result.source === 'tvtv') lookupLineups();
     } catch (err) {
       setMessage(err.message, true);
+    } finally {
+      saving = false;
+      updateControls();
+    }
+  });
+
+  el('epgRefresh').addEventListener('click', async () => {
+    if (readonly() || saving || el('epgSource').value !== 'gracenote' ||
+        !el('epgEnabled').checked ||
+        (config && config.guide && config.guide.running)) return;
+
+    if (!window.confirm(t('epg.refreshConfirm'))) return;
+
+    saving = true;
+    updateControls();
+    setMessage(t('epg.refreshStarting'));
+
+    try {
+      const result = await P.api('api/epg/refresh', {
+        method: 'POST'
+      });
+
+      if (!result || !result.started) {
+        throw new Error(t('epg.refreshFailed'));
+      }
+
+      setMessage(t('epg.refreshStarted'));
+      await load();
+      schedulePoll();
+    } catch (err) {
+      setMessage(err.message || t('epg.refreshFailed'), true);
     } finally {
       saving = false;
       updateControls();

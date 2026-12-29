@@ -397,7 +397,7 @@ validate_xml() {
 # Étapes du pipeline
 # ---------------------------------------------------------------------------
 
-GRACENOTE_REQUEST_DELAY="${GRACENOTE_REQUEST_DELAY:-2}"
+GRACENOTE_REQUEST_DELAY="${GRACENOTE_REQUEST_DELAY:-0}"
 
 if ! [[ "$GRACENOTE_REQUEST_DELAY" =~ ^([0-9]|10)$ ]]; then
     echo "ERREUR : GRACENOTE_REQUEST_DELAY doit être compris entre 0 et 10."

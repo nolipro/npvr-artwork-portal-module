@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
   <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.5.1-epg-enable-option">
+  <link rel="stylesheet" href="./style.css?v=2.5.2-epg-enable-option">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -151,6 +151,14 @@
                 </select>
               </label>
             </div>
+            <div id="epgAssociationTools" class="epg-channel-tools" hidden>
+              <button id="epgAssociations" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="epg.associations">
+                Association des chaînes
+              </button>
+              <button id="epgAutoSelectAvailable" type="button" class="btn btn-ghost btn-sm" disabled data-i18n="epg.autoSelectAvailable">
+                Sélectionner les chaînes disponibles
+              </button>
+            </div>
             <p id="epgIndependentGuideHint" class="hint small" data-i18n="epg.independentGuideHint">Configurez TVTV.ca et Gracenote séparément. Chaque guide actif se télécharge indépendamment.</p>
             <div id="epgTvtvFields" class="epg-fields">
               <label for="epgPostal" data-i18n="epg.postal">Code postal canadien</label>
@@ -168,6 +176,13 @@
               <p id="epgLineupHint" class="hint small" data-i18n="epg.lineupHint">Le lineup est résolu automatiquement selon le code postal et la réception.</p>
             </div>
             <div id="epgGracenoteFields" class="epg-fields" hidden>
+              <label for="epgGracenoteDays" data-i18n="epg.gracenoteDays">Durée du guide Gracenote</label>
+              <select id="epgGracenoteDays" disabled>
+                <option value="1" data-i18n="epg.oneDay">1 jour</option>
+                <option value="2" data-i18n="epg.twoDays">2 jours</option>
+                <option value="3" data-i18n="epg.threeDays">3 jours</option>
+<option value="7" data-i18n="epg.sevenDays">7 jours</option>
+              </select>
               <label for="epgGracenoteCountry" data-i18n="epg.country">Pays</label>
               <select id="epgGracenoteCountry">
                 <option value="CA" data-i18n="epg.countryCanada">Canada</option>
@@ -214,7 +229,8 @@
               <p class="hint small" data-i18n="epg.enableHint">Cette option s’applique uniquement à la source sélectionnée. Pour activer les deux guides, enregistrez chaque source séparément.</p>
             </div>
             <div class="epg-actions">
-              <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer et télécharger</button>
+              <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer</button>
+        <button id="epgRefresh" type="button" class="btn btn-secondary" hidden disabled data-i18n="epg.refresh">Actualiser le guide</button>
               <a id="epgDownload" class="btn btn-ghost" href="api/epg/xmltv" download hidden data-i18n="epg.download">Télécharger XMLTV</a>
             </div>
             <p id="epgMessage" class="epg-message" role="status" aria-live="polite"></p>

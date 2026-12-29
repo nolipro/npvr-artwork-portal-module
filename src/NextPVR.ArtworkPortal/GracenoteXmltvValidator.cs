@@ -9,11 +9,13 @@ internal static class GracenoteXmltvValidator
 
     internal static (int Channels, int Programmes) Validate(
         string candidatePath,
-        string? previousPath = null)
+        string? previousPath = null,
+        bool compareProgrammeCount = true)
     {
         var candidate = Count(candidatePath);
 
-        if (!string.IsNullOrWhiteSpace(previousPath) &&
+        if (compareProgrammeCount &&
+            !string.IsNullOrWhiteSpace(previousPath) &&
             File.Exists(previousPath))
         {
             var previous = Count(previousPath);

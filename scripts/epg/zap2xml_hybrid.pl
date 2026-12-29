@@ -83,6 +83,32 @@ $lineuplocation;
 $zapToken;
 $zapPref='-';
 %zapFavorites=();
+
+# Selection explicite des chaines Gracenote.
+# Prioritaire sur -a. Variable absente = comportement historique.
+my $selectedChannelsConfigured =
+    exists $ENV{GRACENOTE_SELECTED_CHANNEL_IDS};
+
+my %selectedChannelIds = ();
+
+if ($selectedChannelsConfigured) {
+    my $raw = $ENV{GRACENOTE_SELECTED_CHANNEL_IDS} // '';
+
+    die "ERREUR: selection Gracenote vide.\n"
+        unless $raw =~ /\S/;
+
+    for my $id (split /,/, $raw, -1) {
+        $id =~ s/^\s+|\s+$//g;
+
+        die "ERREUR: identifiant Gracenote invalide.\n"
+            unless $id =~ /^\d+$/;
+
+        $selectedChannelIds{$id} = 1;
+    }
+
+    die "ERREUR: aucune chaine selectionnee.\n"
+        unless keys %selectedChannelIds;
+}
 %sidCache=();
 
 # Limitation HTTP 429 : suspension persistante des requêtes Gracenote.
@@ -1826,7 +1852,9 @@ sub parseJSON {
   foreach $s (@$sts) {
 
     if (defined($s->{'channelId'})) {
-      if (!$allChan && scalar(keys %zapFavorites)) {
+      if ($selectedChannelsConfigured) {
+    next unless $selectedChannelIds{$s->{'channelId'}};
+} elsif (!$allChan && scalar(keys %zapFavorites)) {
 	if ($zapFavorites{$s->{channelId}}) {
           if ($options{8}) {
             next if $zapStarred{$s->{channelId}};

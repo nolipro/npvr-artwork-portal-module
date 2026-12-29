@@ -2,6 +2,9 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Xml;
+using System.Xml.Linq;
+using System.Text.RegularExpressions;
+using Microsoft.Data.Sqlite;
 
 namespace NextPVR.ArtworkPortal;
 
@@ -261,7 +264,20 @@ public sealed class GracenoteEpg
             }
             if (!File.Exists(workPath))
                 throw new InvalidOperationException("Le pipeline zap2xml n’a pas produit de fichier XMLTV.");
-            var (channels, programmes) = GracenoteXmltvValidator.Validate(workPath, _target);
+
+            try
+            {
+                await ValidateWithPerlAsync(
+                    workPath, options, timeoutCts.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (!runCts.IsCancellationRequested)
+            {
+                throw new TimeoutException(
+                    "La validation XMLTV Gracenote a dépassé le délai global de 90 minutes.");
+            }
+
+            var (channels, programmes) = GracenoteXmltvValidator.Validate(
+                workPath, _target, compareProgrammeCount: false);
             var tmp = _target + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -323,6 +339,166 @@ public sealed class GracenoteEpg
         }
     }
 
+
+
+    private async Task ValidateWithPerlAsync(
+        string candidatePath,
+        EpgOptions options,
+        CancellationToken cancellationToken)
+    {
+        var validator = Path.Combine(_scriptDirectory, "validate_xmltv.pl");
+
+        if (!File.Exists(validator))
+            throw new InvalidOperationException(
+                "Validateur XMLTV Perl introuvable.");
+
+        var startInfo = new ProcessStartInfo("perl")
+        {
+            UseShellExecute = false,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true
+        };
+
+        // Le validateur XMLTV n'a besoin d'aucun secret Gracenote.
+        startInfo.Environment.Remove("ZAP2XML_USER");
+        startInfo.Environment.Remove("ZAP2XML_PASSWORD");
+        startInfo.Environment.Remove("GRACENOTE_PASSWORD");
+        startInfo.Environment.Remove("GRACENOTE_TOKEN");
+
+        startInfo.ArgumentList.Add(validator);
+        startInfo.ArgumentList.Add(
+            "--guide-days=" +
+            Math.Clamp(options.Days, 1, 15)
+                .ToString(CultureInfo.InvariantCulture));
+
+        if (options.ChannelMode is "active" or "selected")
+            startInfo.ArgumentList.Add("--allow-channel-change");
+
+        startInfo.ArgumentList.Add(candidatePath);
+
+        if (File.Exists(_target))
+            startInfo.ArgumentList.Add(_target);
+
+        using var process = Process.Start(startInfo)
+            ?? throw new InvalidOperationException(
+                "Impossible de lancer le validateur XMLTV Perl.");
+
+        using var registration = cancellationToken.Register(() =>
+        {
+            try
+            {
+                if (!process.HasExited)
+                    process.Kill(entireProcessTree: true);
+            }
+            catch (InvalidOperationException) { }
+            catch (System.ComponentModel.Win32Exception) { }
+        });
+
+        var stdoutTask = process.StandardOutput.ReadToEndAsync();
+        var stderrTask = process.StandardError.ReadToEndAsync();
+
+        await process.WaitForExitAsync(cancellationToken)
+            .ConfigureAwait(false);
+
+        var stdout = await stdoutTask.ConfigureAwait(false);
+        var stderr = await stderrTask.ConfigureAwait(false);
+
+        if (process.ExitCode != 0)
+            throw new InvalidOperationException(
+                "Validation XMLTV Perl refusée : " +
+                (string.IsNullOrWhiteSpace(stderr)
+                    ? stdout.Trim()
+                    : stderr.Trim()));
+
+        PortalLog.Info("[gracenote] validation Perl XMLTV réussie.");
+    }
+
+    private string ResolveGracenoteChannelIds(EpgOptions options)
+    {
+        if (options.ChannelMode == "selected")
+        {
+            var ids = (options.SelectedChannels ?? Array.Empty<string>())
+                .Select(ExtractGracenoteChannelId)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+
+            if (ids.Length == 0)
+                throw new InvalidOperationException("Aucune chaîne Gracenote sélectionnée.");
+
+            return string.Join(",", ids);
+        }
+
+        var databasePath = Path.Combine(_userDataDir, "npvr.db3");
+
+        if (!File.Exists(databasePath))
+            throw new InvalidOperationException("Base NextPVR introuvable pour le filtrage Gracenote.");
+
+        var builder = new SqliteConnectionStringBuilder
+        {
+            DataSource = databasePath,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            DefaultTimeout = 5
+        };
+
+        using var connection = new SqliteConnection(builder.ToString());
+        connection.Open();
+
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT DISTINCT c.epg_mapping
+            FROM CHANNEL c
+            WHERE EXISTS (
+                SELECT 1
+                FROM CHANNEL_MAPPING cm
+                WHERE cm.channel_oid = c.oid
+                  AND cm.enabled != 0
+            )
+            AND trim(coalesce(c.epg_mapping, '')) != ''
+            """;
+
+        var selected = new HashSet<string>(StringComparer.Ordinal);
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var mapping = reader.GetString(0);
+            var match = Regex.Match(
+                mapping,
+                @"<mapping_id>\s*([^<]+)\s*</mapping_id>",
+                RegexOptions.IgnoreCase);
+
+            if (!match.Success)
+                continue;
+
+            var value = match.Groups[1].Value.Trim();
+
+            if (!Regex.IsMatch(value, @"^I\d+(?:\.\d+)*\.(\d+)\.gracenote\.com$", RegexOptions.IgnoreCase))
+                continue;
+
+            selected.Add(ExtractGracenoteChannelId(value));
+        }
+
+        if (selected.Count == 0)
+            throw new InvalidOperationException(
+                "Aucune chaîne active associée à Gracenote. Acquisition annulée.");
+
+        return string.Join(",", selected.OrderBy(x => long.Parse(x, CultureInfo.InvariantCulture)));
+    }
+
+    private static string ExtractGracenoteChannelId(string value)
+    {
+        var match = Regex.Match(
+            value,
+            @"^I\d+(?:\.\d+)*\.(\d+)\.gracenote\.com$",
+            RegexOptions.IgnoreCase);
+
+        if (!match.Success)
+            throw new InvalidOperationException("Identifiant Gracenote invalide : " + value);
+
+        return match.Groups[1].Value;
+    }
+
     private void SetScriptEnvironment(ProcessStartInfo startInfo, string workPath, EpgOptions options)
     {
         var scriptPath = Path.Combine(_scriptDirectory, "zap2xml_hybrid.pl");
@@ -346,8 +522,15 @@ public sealed class GracenoteEpg
         startInfo.Environment["GUIDE_DAYS"] = Math.Clamp(options.Days, 1, 15).ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["GRACENOTE_COUNTRY"] = options.Country == "US" ? "USA" : "CAN";
         startInfo.Environment["GRACENOTE_POSTAL_CODE"] = EpgSettings.CompactPostal(options.PostalCode);
+        if (options.ChannelMode != "all")
+            startInfo.Environment["GRACENOTE_SELECTED_CHANNEL_IDS"] =
+                ResolveGracenoteChannelIds(options);
+        else
+            startInfo.Environment.Remove("GRACENOTE_SELECTED_CHANNEL_IDS");
+
         startInfo.Environment["INCLUDE_DETAILS"] = "1";
-        startInfo.Environment["DETAILS_HOURS"] = "24";
+        startInfo.Environment["DETAILS_HOURS"] =
+            (Math.Clamp(options.Days, 1, 7) * 24).ToString(CultureInfo.InvariantCulture);
         var credentials = LoadCredentials();
         if (credentials != null)
         {

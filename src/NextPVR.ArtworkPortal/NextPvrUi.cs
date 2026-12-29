@@ -89,7 +89,7 @@ public static class NextPvrUi
         "epg.independentGuideHint", "epg.channelMappingHint", "epg.activeSources", "epg.active",
         "epg.inactive", "epg.autoMapping", "epg.autoMappingStatus", "epg.autoMappingUnavailable",
         "epg.loadChannels", "epg.selectAllChannels", "epg.clearChannels", "epg.channelFilter",
-        "epg.channelFilterPlaceholder", "epg.channelSummary", "epg.channelsRemoteOnly",
+        "epg.channelFilterPlaceholder", "epg.channelSummary", "epg.includedChannels", "epg.includedAvailable", "epg.includedActive", "epg.includedUnknown", "epg.channelsRemoteOnly",
         "epg.channelsLoading", "epg.channelsLoaded", "epg.channelsEmpty", "epg.channelsNeedGuide",
         "epg.needSelectedChannels", "epg.sessionRequired", "epg.sessionSignIn"
     };
@@ -162,6 +162,7 @@ public static class NextPvrUi
                 </div>
                 <div class="ap-epg-actions">
                     <button id="apEpgSave" type="submit" class="btn btn-primary btn-sm" {{A("epg.save")}}>{{T("epg.save")}}</button>
+<button id="apEpgRefresh" type="button" class="btn btn-secondary btn-sm" hidden disabled {{A("epg.refresh")}}>{{T("epg.refresh")}}</button>
                     <a id="apEpgDownload" class="btn btn-secondary btn-sm" href="artwork-portal/api/epg/xmltv" download hidden {{A("epg.download")}}>{{T("epg.download")}}</a>
                 </div>
                 <p id="apEpgMessage" class="ap-epg-message" role="status" aria-live="polite"></p>
@@ -246,6 +247,13 @@ public static class NextPvrUi
         string T(string key) => EpgText(lang, key);
         string A(string key) => EpgTextAttributes(key);
         return "<div id=\"apEpgGracenoteFields\" class=\"ap-epg-fields\" hidden>\n" +
+            $" <label for=\"apEpgGracenoteDays\" {A("epg.gracenoteDays")}>{T("epg.gracenoteDays")}</label>\n" +
+            " <select id=\"apEpgGracenoteDays\" class=\"form-control form-control-sm\">\n" +
+            $" <option value=\"1\" {A("epg.oneDay")}>{T("epg.oneDay")}</option>\n" +
+            $" <option value=\"2\" {A("epg.twoDays")}>{T("epg.twoDays")}</option>\n" +
+            $" <option value=\"3\" {A("epg.threeDays")}>{T("epg.threeDays")}</option>\n" +
+            $" <option value=\"7\" {A("epg.sevenDays")}>{T("epg.sevenDays")}</option>\n" +
+            " </select>\n" +
             $"    <label for=\"apEpgGracenoteCountry\" {A("epg.country")}>{T("epg.country")}</label>\n" +
             "    <select id=\"apEpgGracenoteCountry\" class=\"form-control form-control-sm\">\n" +
             $"        <option value=\"CA\" {A("epg.countryCanada")}>{T("epg.countryCanada")}</option>\n" +
@@ -270,8 +278,8 @@ public static class NextPvrUi
             "<div id=\"apEpgChannelSelection\" class=\"ap-epg-fields\" hidden>\n" +
             $"    <span id=\"apEpgChannelModeLabel\" class=\"ap-epg-field-label\" {A("epg.channelMode")}>{T("epg.channelMode")}</span>\n" +
             "    <div class=\"ap-epg-channel-mode\">\n" +
-            $"        <label><input id=\"apEpgChannelModeActive\" name=\"apEpgChannelMode\" type=\"radio\" value=\"active\" checked> <span {A("epg.channelModeActive")}>{T("epg.channelModeActive")}</span></label>\n" +
-            $"        <label><input id=\"apEpgChannelModeAll\" name=\"apEpgChannelMode\" type=\"radio\" value=\"all\"> <span {A("epg.channelModeAll")}>{T("epg.channelModeAll")}</span></label>\n" +
+            $"        <label><input id=\"apEpgChannelModeActive\" name=\"apEpgChannelMode\" type=\"radio\" value=\"active\"> <span {A("epg.channelModeActive")}>{T("epg.channelModeActive")}</span></label>\n" +
+            $"        <label><input id=\"apEpgChannelModeAll\" name=\"apEpgChannelMode\" type=\"radio\" value=\"all\" checked> <span {A("epg.channelModeAll")}>{T("epg.channelModeAll")}</span></label>\n" +
             $"        <label><input id=\"apEpgChannelModeSelected\" name=\"apEpgChannelMode\" type=\"radio\" value=\"selected\"> <span {A("epg.channelModeSelected")}>{T("epg.channelModeSelected")}</span></label>\n" +
             "    </div>\n" +
             "    <div class=\"ap-epg-channel-tools ap-epg-span\">\n" +
