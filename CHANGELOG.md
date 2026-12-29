@@ -1,6 +1,46 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.3
+
+### Automatic multi-source artwork search
+
+- Added an Automatic (all sources) mode to online artwork search.
+- Aggregated NextPVR metadata plugins (TheTVDB, TVmaze), TMDB, TVmaze and TV guide thumbnails (Gracenote, TVTV.ca, TV Grid).
+- Grouped results by source and filtered them by artwork type (poster, fanart, landscape, banner).
+- Excluded guide episode stills from poster suggestions; episode and background assets are reserved for fanart/landscape and only guide poster assets can fill a poster slot.
+- Upgraded TheTVDB `_t` thumbnails and TVmaze medium portraits to full-size originals.
+- Added an authenticated NextPVR artwork options endpoint and an allow-listed preview proxy.
+- Localized automatic search labels in English and French.
+- Updated module and installer versions to 2.5.3.
+
+### Validation
+
+- .NET 10 Release build successful.
+- 90 automated tests passed.
+- Automatic search, guide filtering and previews validated in an isolated Docker environment.
+- Production environment left untouched during preparation.
+
+## 2.5.3 (français)
+
+### Recherche automatique multi-sources d'artworks
+
+- Ajout d'un mode Automatique (toutes sources) dans la recherche d'artworks en ligne.
+- Agrégation des plugins de métadonnées NextPVR (TheTVDB, TVmaze), de TMDB, de TVmaze et des vignettes des guides TV (Gracenote, TVTV.ca, Grille TV).
+- Regroupement des résultats par source et filtrage par type d'artwork (poster, fanart, landscape, banner).
+- Exclusion des vignettes d'épisodes des suggestions de posters ; les images d'épisodes et de fond sont réservées aux fanarts/landscapes et seules les images poster du guide peuvent remplir un emplacement poster.
+- Passage des miniatures TheTVDB `_t` et des portraits moyens TVmaze aux images originales.
+- Ajout d'un endpoint authentifié pour les options d'artwork NextPVR et d'un proxy d'aperçu limité à une liste blanche d'hôtes.
+- Traduction des libellés de recherche automatique en français et en anglais.
+- Mise à jour des versions du module et de l'installateur vers 2.5.3.
+
+### Validation
+
+- Compilation Release .NET 10 réussie.
+- 90 tests automatisés réussis.
+- Recherche automatique, filtrage des guides et aperçus validés dans un environnement Docker isolé.
+- Environnement de production laissé intact pendant la préparation.
+
 ## 2.5.2
 
 ### Gracenote EPG improvements

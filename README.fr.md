@@ -4,9 +4,20 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.2**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.3**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.3
+
+- **Recherche automatique** : nouveau mode Automatique (toutes sources) agrégeant les plugins NextPVR, TMDB, TVmaze et les guides TV.
+- **Types d'artworks** : résultats regroupés par source et filtrés pour posters, fanarts, landscapes et bannières.
+- **Fini les photos de casting en poster** : les vignettes d'épisodes des guides TVTV.ca, Gracenote et Grille TV sont exclues des suggestions de posters.
+- **Images en pleine taille** : les miniatures TheTVDB et les portraits moyens TVmaze passent aux originaux.
+- **Aperçus isolés** : endpoint authentifié pour les options d'artwork NextPVR et proxy d'aperçu limité à une liste blanche.
+- **Validation** : 90 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.3.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.2
 

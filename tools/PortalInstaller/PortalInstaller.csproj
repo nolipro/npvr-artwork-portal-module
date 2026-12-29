@@ -8,8 +8,8 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>PortalInstaller</AssemblyName>
     <RootNamespace>NextPVR.ArtworkPortal.Installer</RootNamespace>
-    <Version>2.5.2</Version>
-    <InformationalVersion>2.5.2</InformationalVersion>
+    <Version>2.5.3</Version>
+    <InformationalVersion>2.5.3</InformationalVersion>
   </PropertyGroup>
 
   <ItemGroup>
