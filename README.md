@@ -4,9 +4,17 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.3**.
+> The web interface is available in **French and English**. Module version: **2.5.4**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.4
+
+- **Gracenote progress**: the embedded NextPVR EPG panel now shows the same indeterminate progress bar as the portal dialog while a Gracenote guide download is running.
+- **TVTV.ca unchanged**: determinate progress remains unchanged for TVTV.ca acquisitions.
+- **Validation**: 90 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.4.en.md` for details.
 
 ### What's new in 2.5.3
 

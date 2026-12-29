@@ -321,7 +321,7 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.3-epg-enable-option\"", indexText, "versioned relative css");
+        Check.Contains("href=\"./style.css?v=2.5.4-gracenote-progress\"", indexText, "versioned relative css");
         Check.Contains("src=\"./app.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
@@ -395,7 +395,15 @@ public static class MiddlewareTests
         var epgCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/epg-nextpvr.css")));
         Check.Contains("grid-template-columns: minmax(0, 1.45fr) minmax(290px, 1fr)", epgCss, "EPG panel two-column grid");
         Check.Contains(".ap-epg-status-card", epgCss, "EPG status card styles");
+        Check.Contains(".ap-epg-progress.is-indeterminate .ap-epg-progress-bar", epgCss, "EPG panel indeterminate progress style");
+        Check.Contains("@keyframes ap-epg-indeterminate", epgCss, "EPG panel indeterminate progress animation");
+        Check.Contains("@media (prefers-reduced-motion: reduce)", epgCss, "EPG panel indeterminate motion fallback");
         Check.Contains("@media (max-width: 900px)", epgCss, "EPG panel responsive breakpoint");
+        foreach (var (name, js) in new[] { ("embedded EPG panel", panelJs), ("portal EPG dialog", portalEpgJs) })
+        {
+            Check.Contains("is-indeterminate", js, name + " toggles indeterminate progress");
+            Check.Contains("source === 'gracenote'", js, name + " uses indeterminate progress only for Gracenote");
+        }
 
         // Theme stylesheet carries the Artwork Portal palette and stays self-contained.
         var themeCss = BodyText(await SendAsync(f.Runtime, Ctx("/artwork-portal/theme-nextpvr.css")));
@@ -753,7 +761,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.5.3", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.5.4", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1506,8 +1514,8 @@ public static class MiddlewareTests
             Check.Equal("no-store", diag.Response.Headers.CacheControl.ToString(), "diagnostics no-store");
             var raw = BodyText(diag);
             var dj = TestJson.Parse(raw);
-            Check.Equal("2.5.3", dj.GetProperty("version").GetString(), "diagnostics version");
-            Check.Equal("2.5.3", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
+            Check.Equal("2.5.4", dj.GetProperty("version").GetString(), "diagnostics version");
+            Check.Equal("2.5.4", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
             var rtInfo = dj.GetProperty("runtime");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("framework").GetString()), "diagnostics framework");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("dotnetVersion").GetString()), "diagnostics dotnetVersion");

@@ -1,6 +1,36 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.4
+
+### Gracenote progress bar in the embedded EPG panel
+
+- Added the indeterminate progress bar used by the portal dialog to the EPG panel embedded in NextPVR for Gracenote acquisitions.
+- Preserved the determinate progress bar and step counts for TVTV.ca.
+- Bumped embedded panel asset versions and refreshed the bundled stylesheet version.
+- Updated module and installer versions to 2.5.4.
+
+### Validation
+
+- .NET 10 Release build successful.
+- 90 automated tests passed.
+- Embedded and portal EPG progress behavior covered by middleware and UI integration tests.
+
+## 2.5.4 (français)
+
+### Barre de progression Gracenote dans le panneau EPG intégré
+
+- Ajout de la barre de progression indéterminée utilisée par la fenêtre du portail dans le panneau EPG intégré à NextPVR pour les acquisitions Gracenote.
+- Conservation de la barre de progression chiffrée et des étapes pour TVTV.ca.
+- Mise à jour des versions des ressources du panneau intégré et de la feuille de style regroupée.
+- Mise à jour des versions du module et de l'installateur vers 2.5.4.
+
+### Validation
+
+- Compilation Release .NET 10 réussie.
+- 90 tests automatisés réussis.
+- Comportement de progression des panneaux EPG intégré et du portail couvert par les tests d'intégration middleware et UI.
+
 ## 2.5.3
 
 ### Automatic multi-source artwork search

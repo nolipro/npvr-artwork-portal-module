@@ -293,6 +293,21 @@
     background: linear-gradient(90deg, var(--ap-accent, #f5a524), var(--ap-accent-2, #ffc45c));
     transition: width .25s ease;
 }
+#nextpvr-epg-section .ap-epg-progress.is-indeterminate .ap-epg-progress-bar {
+    width: 35%;
+    animation: ap-epg-indeterminate 1.6s ease-in-out infinite alternate;
+}
+@keyframes ap-epg-indeterminate {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(290%); }
+}
+@media (prefers-reduced-motion: reduce) {
+    #nextpvr-epg-section .ap-epg-progress.is-indeterminate .ap-epg-progress-bar {
+        animation: none;
+        width: 100%;
+        opacity: .55;
+    }
+}
 @media (max-width: 900px) {
     #nextpvr-epg-section .ap-epg-grid { grid-template-columns: 1fr; gap: 1rem; }
     #nextpvr-epg-section .ap-epg-source { margin-left: 0; }
