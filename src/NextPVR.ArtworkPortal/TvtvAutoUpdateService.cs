@@ -34,7 +34,6 @@ public sealed class TvtvAutoUpdateService : BackgroundService
             try
             {
                 var options = _runtime.Epg.Get(EpgSettings.GracenoteSource);
-                _runtime.Gracenote.EnsureFresh(options);
                 _runtime.Gracenote.RunScheduledIfDue(options, DateTimeOffset.UtcNow);
             }
             catch (Exception e)

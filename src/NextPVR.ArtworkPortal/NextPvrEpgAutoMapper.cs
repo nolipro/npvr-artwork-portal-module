@@ -85,6 +85,74 @@ public sealed class NextPvrEpgAutoMapper
         };
     }
 
+
+    public object ListAssociations()
+    {
+        if (!File.Exists(_databasePath))
+            return new { available = false, channels = Array.Empty<object>() };
+
+        using var connection = OpenDatabase(SqliteOpenMode.ReadOnly);
+        using var command = connection.CreateCommand();
+
+        command.CommandText = """
+            SELECT c.oid, c.name, c.number, c.minor,
+                   coalesce(c.epg_source, ''),
+                   coalesce(c.epg_mapping, '')
+            FROM CHANNEL c
+            WHERE EXISTS (
+                SELECT 1 FROM CHANNEL_MAPPING cm
+                WHERE cm.channel_oid = c.oid AND cm.enabled != 0
+            )
+            ORDER BY c.number, c.minor, c.oid
+            """;
+
+        var channels = new List<object>();
+
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var mapping = reader.GetString(5);
+            string source = "";
+            string mappingId = "";
+            string guideFile = "";
+
+            if (!string.IsNullOrWhiteSpace(mapping))
+            {
+                try
+                {
+                    var xml = XElement.Parse(mapping);
+                    mappingId = xml.Element("mapping_id")?.Value ?? "";
+                    guideFile = xml.Element("file")?.Value ?? "";
+
+                    if (mappingId.EndsWith(".gracenote.com", StringComparison.OrdinalIgnoreCase))
+                        source = "gracenote";
+                    else if (mappingId.StartsWith("tvtv.ca.", StringComparison.OrdinalIgnoreCase))
+                        source = "tvtv";
+                    else
+                        source = "other";
+                }
+                catch
+                {
+                    source = "other";
+                }
+            }
+
+            channels.Add(new
+            {
+                oid = reader.GetInt64(0),
+                name = reader.GetString(1),
+                number = reader.GetInt32(2),
+                minor = reader.GetInt32(3),
+                epgSource = reader.GetString(4),
+                source,
+                mappingId,
+                guideFile
+            });
+        }
+
+        return new { available = true, channels };
+    }
+
     private SqliteConnection OpenDatabase(SqliteOpenMode mode)
     {
         var builder = new SqliteConnectionStringBuilder

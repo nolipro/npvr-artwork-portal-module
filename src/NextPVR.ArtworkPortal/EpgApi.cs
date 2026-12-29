@@ -23,7 +23,6 @@ public static class EpgApi
         object guide;
         if (source == EpgSettings.GracenoteSource)
         {
-            gracenote.EnsureFresh(current);
             guide = gracenote.Status();
         }
         else if (source == EpgSettings.TvtvSource)
@@ -64,10 +63,12 @@ public static class EpgApi
             ["days"] = current.Days,
             ["autoUpdateTime"] = current.AutoUpdateTime,
             ["autoUpdateTimeZone"] = current.AutoUpdateTimeZone,
-            ["channelMode"] = "all",
-            ["selectedChannels"] = Array.Empty<string>(),
+            ["channelMode"] = current.ChannelMode,
+            ["selectedChannels"] = current.SelectedChannels ?? Array.Empty<string>(),
             ["guideFile"] = Path.GetFileName(guidePath),
-            ["xmltvAvailable"] = current.Enabled && File.Exists(guidePath),
+            ["xmltvAvailable"] =
+                (source == EpgSettings.GracenoteSource || current.Enabled) &&
+                File.Exists(guidePath),
             ["localXmltvAvailable"] = File.Exists(settings.XmltvPath),
             ["tvtvEnabled"] = settings.Get(EpgSettings.TvtvSource).Enabled,
             ["tvtvXmltvAvailable"] = File.Exists(settings.TvtvXmltvPath),
@@ -93,15 +94,136 @@ public static class EpgApi
         var requested = ctx.Request.Query["source"];
         var source = EpgSettings.NormalizeSource(requested.Count > 0 ? requested.ToString() : settings.DefaultSource);
         var path = settings.GuidePathFor(source);
-        var channels = File.Exists(path)
-            ? XmltvChannelTools.ReadChannels(path)
-            : Array.Empty<XmltvChannelOption>();
+
+        IReadOnlyList<XmltvChannelOption> channels =
+            File.Exists(path)
+                ? XmltvChannelTools.ReadChannels(path)
+                : Array.Empty<XmltvChannelOption>();
+
+        if (source == EpgSettings.GracenoteSource)
+        {
+            var catalogPath = Path.Combine(
+                Path.GetDirectoryName(path)!,
+                "gracenote",
+                "channel-catalog.json");
+
+            var catalog = ReadGracenoteCatalog(catalogPath);
+
+            if (catalog != null)
+            {
+                channels = catalog
+                    .OrderBy(c => ChannelMajor(c.Id))
+                    .ThenBy(c => ChannelMinor(c.Id))
+                    .ThenBy(c => c.Id, StringComparer.Ordinal)
+                    .ToArray();
+            }
+        }
         await JsonAsync(ctx, new
         {
             source,
             available = File.Exists(path),
             channels = channels.Select(c => new { id = c.Id, name = c.Name }).ToArray()
         }).ConfigureAwait(false);
+    }
+
+
+
+    private static int ChannelMajor(string id)
+    {
+        var value = id.StartsWith("I", StringComparison.OrdinalIgnoreCase)
+            ? id[1..].Split('.')[0]
+            : "";
+
+        return int.TryParse(value, out var number)
+            ? number
+            : int.MaxValue;
+    }
+
+    private static int ChannelMinor(string id)
+    {
+        var parts = id.StartsWith("I", StringComparison.OrdinalIgnoreCase)
+            ? id[1..].Split('.')
+            : Array.Empty<string>();
+
+        return parts.Length > 1 && int.TryParse(parts[1], out var number)
+            ? number
+            : int.MaxValue;
+    }
+
+    private static IReadOnlyList<XmltvChannelOption>? ReadGracenoteCatalog(
+        string catalogPath)
+    {
+        const long maxCatalogBytes = 2 * 1024 * 1024;
+        const int maxChannels = 2000;
+
+        if (!File.Exists(catalogPath))
+            return null;
+
+        var file = new FileInfo(catalogPath);
+
+        if (file.Length == 0 || file.Length > maxCatalogBytes)
+            return null;
+
+        try
+        {
+            using var stream = File.OpenRead(catalogPath);
+            using var doc = JsonDocument.Parse(stream);
+
+            var root = doc.RootElement;
+
+            if (root.ValueKind != JsonValueKind.Object ||
+                !root.TryGetProperty("source", out var source) ||
+                source.GetString() != EpgSettings.GracenoteSource ||
+                !root.TryGetProperty("channels", out var channels) ||
+                channels.ValueKind != JsonValueKind.Array)
+                return null;
+
+            var result = new List<XmltvChannelOption>();
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+
+            foreach (var item in channels.EnumerateArray())
+            {
+                if (item.ValueKind != JsonValueKind.Object ||
+                    !item.TryGetProperty("id", out var idNode) ||
+                    !item.TryGetProperty("name", out var nameNode) ||
+                    idNode.ValueKind != JsonValueKind.String ||
+                    nameNode.ValueKind != JsonValueKind.String)
+                    return null;
+
+                var id = (idNode.GetString() ?? "").Trim();
+                var name = (nameNode.GetString() ?? "").Trim();
+
+                if (id.Length == 0 || id.Length > 256 ||
+                    name.Length == 0 || name.Length > 256)
+                    return null;
+
+                if (!ids.Add(id))
+                    continue;
+
+                result.Add(new XmltvChannelOption(id, name));
+
+                if (result.Count > maxChannels)
+                    return null;
+            }
+
+            return result.Count > 0 ? result : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+        catch (InvalidOperationException)
+        {
+            return null;
+        }
     }
 
     public static async Task ProvidersAsync(HttpContext ctx, TvtvNativeEpg tvtv)
@@ -189,9 +311,31 @@ public static class EpgApi
         settings.Save(validated);
         if (validated.Source == EpgSettings.TvtvSource && validated.Enabled) tvtv.StartRefresh(validated);
         else if (validated.Source == EpgSettings.TvtvSource) tvtv.Cancel();
-        if (validated.Source == EpgSettings.GracenoteSource && validated.Enabled) gracenote.StartRefresh(validated);
-        else if (validated.Source == EpgSettings.GracenoteSource) gracenote.Cancel();
+        if (validated.Source == EpgSettings.GracenoteSource && !validated.Enabled) gracenote.Cancel();
         await JsonAsync(ctx, Status(settings, tvtv, gracenote, autoMapper, validated.Source)).ConfigureAwait(false);
+    }
+
+    public static async Task RefreshAsync(
+        HttpContext ctx,
+        EpgSettings settings,
+        GracenoteEpg gracenote)
+    {
+        var options = settings.Get(EpgSettings.GracenoteSource);
+
+        if (!options.Enabled)
+            throw new HttpError(409, "Gracenote est désactivé.");
+
+        if (!gracenote.StartRefresh(options))
+            throw new HttpError(409,
+                "Acquisition déjà en cours ou configuration Gracenote incomplète.");
+
+        ctx.Response.StatusCode = StatusCodes.Status202Accepted;
+
+        await ctx.Response.WriteAsJsonAsync(new
+        {
+            started = true,
+            source = EpgSettings.GracenoteSource
+        }).ConfigureAwait(false);
     }
 
     public static async Task ImportAsync(HttpContext ctx, EpgSettings settings)
@@ -221,7 +365,8 @@ public static class EpgApi
     {
         var requested = ctx.Request.Query["source"];
         var source = EpgSettings.NormalizeSource(requested.Count > 0 ? requested.ToString() : settings.DefaultSource);
-        if (!settings.Get(source).Enabled)
+        if (source != EpgSettings.GracenoteSource &&
+            !settings.Get(source).Enabled)
             throw new HttpError(404, "Le guide TV est désactivé.");
         var path = settings.GuidePathFor(source);
         if (!File.Exists(path))

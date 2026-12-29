@@ -340,7 +340,7 @@ while (my $line = <$fh>) {
             @buffer = @new_buffer;
         }
 
-        my $should_add_live = (($is_sports && $title_live) || $is_news);
+        my $should_add_live = 0; # Ne pas deduire Live du titre ou de la categorie
 
         if ($should_add_live && !$has_live_category) {
             for my $i (0 .. $#buffer) {

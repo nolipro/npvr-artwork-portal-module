@@ -23,7 +23,7 @@ public sealed record EpgOptions(
     string AutoUpdateTime = "",
     string AutoUpdateTimeZone = "",
     string Country = "CA",
-    string ChannelMode = "active",
+    string ChannelMode = "all",
     string[]? SelectedChannels = null)
 {
     public static EpgOptions Default => new(false, "", "", "", ChannelMode: "all");
@@ -218,7 +218,7 @@ public sealed class EpgSettings
             .Distinct(StringComparer.Ordinal)
             .ToList();
         if (channelMode == "selected" && proposed.Enabled && selectedChannels.Count == 0)
-            throw new HttpError(400, "Sélectionnez au moins une chaîne.");
+            throw new HttpError(400, PortalI18n.T("epg.needSelectedChannels"));
         var days = proposed.Days == 0 ? DefaultDays : proposed.Days;
         if (days < 1 || days > MaxDays)
             throw new HttpError(400, "Nombre de jours du guide invalide (1 à 15).");
