@@ -310,6 +310,44 @@ autre tag, passez l’argument de build `NEXTPVR_IMAGE` (par défaut
 vérifications, retour arrière et installation native), voir
 [`MISE-A-JOUR-NEXTPVR.fr.md`](MISE-A-JOUR-NEXTPVR.fr.md).
 
+### Script de mise à jour en un clic et d'installation guidée
+
+`scripts/update-stack.sh` automatise la mise à jour Docker Compose et les nouvelles installations
+sans toucher au volume NextPVR `/config` ni aux réglages :
+
+```sh
+# Inspecter la pile détectée et les réglages suggérés (lecture seule)
+./scripts/update-stack.sh check --docker-context orbstack
+
+# Mettre à jour le commit Artwork Portal et redéployer
+./scripts/update-stack.sh update-portal --docker-context orbstack
+
+# Récupérer la dernière image NextPVR, reconstruire et redéployer le module
+./scripts/update-stack.sh update-nextpvr --docker-context orbstack
+
+# Mettre à jour les deux en une opération
+./scripts/update-stack.sh update-all --docker-context orbstack
+
+# Nouvelle installation avec réglages suggérés selon l'environnement
+./scripts/update-stack.sh install --stack-dir "$HOME/npvr-stack" --yes --docker-context orbstack
+```
+
+- `update-portal` récupère `main` (ou `--portal-ref <branche|tag|commit>`) après vérification
+  qu'aucune modification suivie n'est en cours, reconstruit `nextpvr-artwork-portal:<version>` et
+  recrée le service Compose.
+- `update-nextpvr` reconstruit avec `--pull` depuis `nextpvr/nextpvr_amd64:stable` (ou
+  `--base-image <image:tag>`), puis recrée le service en conservant les réglages Compose.
+- Avant toute modification, le script sauvegarde le fichier Compose et le dossier de configuration
+  dans `<stack-dir>/backups/artwork-portal-update-<horodatage>/` (`--no-backup` seulement si vous
+  avez votre propre sauvegarde). Le volume `/config` n'est jamais supprimé ni écrasé.
+- Le script détecte la pile active via les labels Docker Compose (`--stack-dir` permet de forcer)
+  et vérifie après redémarrage la DLL du module, le patch des dépendances et la variable de
+  hosting startup.
+- `install` détecte le dossier `/config` existant ou nouveau, le port NextPVR depuis `config.xml`,
+  la langue de l'hôte pour `PORTAL_LANG`, la préférence de thème, `/dev/dri` éventuel, puis crée la
+  pile Compose avec les variables et montages recommandés (`/config`, enregistrements, tampon TV).
+  `--dry-run` affiche le plan sans rien modifier ; `--help` liste toutes les options.
+
 ### Port de NextPVR
 
 NextPVR continue d’écouter sur son propre port configuré (`WebServer/Port` dans ses réglages,

@@ -290,6 +290,43 @@ re-patches the deps file against the new base. To derive from a different tag, p
 step-by-step procedure (backup, rebuild, checks, rollback and native install), see
 [`MISE-A-JOUR-NEXTPVR.fr.md`](MISE-A-JOUR-NEXTPVR.fr.md) (French).
 
+### One-click update and guided installation script
+
+`scripts/update-stack.sh` automates Docker Compose updates and fresh installs while keeping the
+NextPVR `/config` volume and all settings intact:
+
+```sh
+# Inspect the detected stack and suggested settings (read-only)
+./scripts/update-stack.sh check --docker-context orbstack
+
+# Update the Artwork Portal commit and redeploy
+./scripts/update-stack.sh update-portal --docker-context orbstack
+
+# Pull the latest NextPVR base image, rebuild and redeploy the module
+./scripts/update-stack.sh update-nextpvr --docker-context orbstack
+
+# Update both in one operation
+./scripts/update-stack.sh update-all --docker-context orbstack
+
+# New installation with environment-aware suggested settings
+./scripts/update-stack.sh install --stack-dir "$HOME/npvr-stack" --yes --docker-context orbstack
+```
+
+- `update-portal` fetches `main` (or `--portal-ref <branch|tag|commit>`) after checking that the
+  worktree has no tracked changes, rebuilds `nextpvr-artwork-portal:<module version>` and recreates
+  the Compose service.
+- `update-nextpvr` rebuilds with `--pull` against `nextpvr/nextpvr_amd64:stable` (or
+  `--base-image <image:tag>`), then recreates the service while preserving Compose settings.
+- Before any change, the script backs up the Compose file and the configuration directory under
+  `<stack-dir>/backups/artwork-portal-update-<timestamp>/` (use `--no-backup` only if you have your
+  own backup). The `/config` volume is never deleted or overwritten.
+- The script can auto-detect the active stack from Docker Compose labels (`--stack-dir` overrides
+  it) and verifies the module DLL, dependency patch and hosting-startup variable after restart.
+- `install` detects the existing or new `/config` directory, NextPVR port from `config.xml`, host
+  language for `PORTAL_LANG`, theme preference, optional `/dev/dri`, and creates the Compose stack
+  with recommended environment variables and mounts (`/config`, recordings, live-TV buffer).
+  `--dry-run` prints the plan without changing anything; `--help` lists all options.
+
 ### NextPVR's port
 
 NextPVR keeps listening on its own configured port (`WebServer/Port` in its settings, 8866 in this

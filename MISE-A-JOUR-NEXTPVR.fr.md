@@ -1,5 +1,16 @@
 # Mettre à jour NextPVR avec Artwork Portal
 
+> **Option automatique (one-click)** : le script `scripts/update-stack.sh` réalise les mises à
+> jour décrites dans ce document (module, image de base NextPVR ou les deux) avec sauvegarde
+> automatique de la configuration et recréation du conteneur :
+>
+> ```sh
+> ./scripts/update-stack.sh update-all --docker-context orbstack
+> ./scripts/update-stack.sh check --docker-context orbstack
+> ```
+>
+> Voir la section « One-click update » du README ou `./scripts/update-stack.sh --help`.
+
 Ce tutoriel explique comment mettre à jour NextPVR lorsque le module **Artwork Portal** est
 utilisé. La procédure dépend du mode d’installation :
 
