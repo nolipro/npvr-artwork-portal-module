@@ -112,31 +112,31 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
 }
 #nextpvr-epg-section .ap-epg-channel-list {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(275px, 1fr));
-    gap: .55rem;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: .45rem;
     max-height: 380px;
     overflow: auto;
-    padding: .7rem;
+    padding: .55rem;
     border: 1px solid var(--ap-line, #22304b);
     border-radius: 10px;
     background: rgba(14, 21, 36, .55);
 }
 #nextpvr-epg-section .ap-epg-channel-item {
     display: grid;
-    grid-template-columns: auto auto minmax(0, 1fr) 4.3rem;
+    grid-template-columns: auto auto minmax(0, 1fr) 2.6rem;
     align-items: center;
-    gap: .65rem;
+    gap: .32rem;
     min-width: 0;
-    min-height: 4.15rem;
+    min-height: 3.25rem;
     margin: 0;
-    padding: .5rem .6rem;
+    padding: .38rem .42rem;
     border: 1px solid rgba(148, 163, 184, .12);
-    border-radius: .65rem;
+    border-radius: .55rem;
     background: rgba(255, 255, 255, .03);
     cursor: pointer;
     transition: background .15s ease, border-color .15s ease;
 }
-#nextpvr-epg-section .ap-epg-channel-item.is-unnumbered { grid-template-columns: auto minmax(0, 1fr) 4.3rem; }
+#nextpvr-epg-section .ap-epg-channel-item.is-unnumbered { grid-template-columns: auto minmax(0, 1fr) 2.6rem; }
 #nextpvr-epg-section .ap-epg-channel-item:hover,
 #nextpvr-epg-section .ap-epg-channel-item:focus-within { border-color: #3b5278; background: rgba(255, 255, 255, .065); }
 #nextpvr-epg-section .ap-epg-channel-item.is-selected { border-color: rgba(245, 165, 36, .48); background: rgba(245, 165, 36, .1); }
@@ -144,11 +144,11 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     appearance: none;
     -webkit-appearance: none;
     position: relative;
-    width: 1.3rem;
-    height: 1.3rem;
+    width: 1.05rem;
+    height: 1.05rem;
     margin: 0;
     border: 2px solid #8fa2c2;
-    border-radius: .38rem;
+    border-radius: .32rem;
     background: #f8fafc;
     cursor: pointer;
     flex: 0 0 auto;
@@ -161,12 +161,12 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
 #nextpvr-epg-section .ap-epg-channel-item input[type="checkbox"]:checked::after {
     content: "";
     position: absolute;
-    left: .32rem;
-    top: .08rem;
-    width: .34rem;
-    height: .7rem;
+    left: .23rem;
+    top: .03rem;
+    width: .27rem;
+    height: .55rem;
     border: solid #10213a;
-    border-width: 0 .16rem .16rem 0;
+    border-width: 0 .14rem .14rem 0;
     transform: rotate(45deg);
 }
 #nextpvr-epg-section .ap-epg-channel-item input[type="checkbox"]:focus-visible {
@@ -178,13 +178,13 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    min-width: 3.1rem;
-    padding: .32rem .5rem;
+    min-width: 2.45rem;
+    padding: .22rem .28rem;
     border: 1px solid rgba(96, 165, 250, .32);
-    border-radius: .5rem;
+    border-radius: .42rem;
     background: rgba(14, 25, 44, .9);
     color: #cfe3ff;
-    font-size: .84rem;
+    font-size: .72rem;
     font-weight: 700;
     font-variant-numeric: tabular-nums;
     line-height: 1.1;
@@ -194,11 +194,11 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     background: rgba(245, 165, 36, .13);
     color: #ffd58a;
 }
-#nextpvr-epg-section .ap-epg-channel-copy { display: grid; min-width: 0; gap: .18rem; text-align: center; }
+#nextpvr-epg-section .ap-epg-channel-copy { display: grid; min-width: 0; gap: .08rem; text-align: center; }
 #nextpvr-epg-section .ap-epg-channel-name {
     overflow: hidden;
     color: var(--ap-text, #e8eefb);
-    font-size: .86rem;
+    font-size: .77rem;
     font-weight: 700;
     line-height: 1.2;
     text-overflow: ellipsis;
@@ -208,7 +208,7 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     overflow: hidden;
     color: var(--ap-muted, #93a3c0);
     font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-size: .72rem;
+    font-size: .63rem;
     line-height: 1.2;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -217,10 +217,10 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 4.3rem;
-    height: 2.7rem;
-    padding: .18rem;
-    border-radius: .4rem;
+    width: 2.6rem;
+    height: 1.9rem;
+    padding: .12rem;
+    border-radius: .35rem;
     background: rgba(255, 255, 255, .05);
     overflow: hidden;
 }
@@ -235,9 +235,9 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
 #nextpvr-epg-section .ap-epg-channel-logo:empty::after {
     content: "TV";
     color: var(--ap-muted, #93a3c0);
-    font-size: .62rem;
+    font-size: .55rem;
     font-weight: 700;
-    letter-spacing: .06em;
+    letter-spacing: .05em;
     opacity: .55;
 }
 #nextpvr-epg-section .ap-epg-hint {
@@ -387,7 +387,7 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
     #nextpvr-epg-section .ap-epg-fields > label { margin-top: .35rem; }
     #nextpvr-epg-section .ap-epg-channel-filter { grid-template-columns: 1fr; gap: .3rem; }
     #nextpvr-epg-section .ap-epg-channel-summary { text-align: left; white-space: normal; }
-    #nextpvr-epg-section .ap-epg-channel-list { grid-template-columns: repeat(auto-fill, minmax(235px, 1fr)); max-height: 340px; }
+    #nextpvr-epg-section .ap-epg-channel-list { grid-template-columns: repeat(2, minmax(0, 1fr)); max-height: 340px; }
 }
 
 
@@ -475,9 +475,10 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
   flex-wrap: wrap;
   align-items: center;
   gap: .15rem;
-  padding: .18rem;
+  max-width: 100%;
+  padding: .25rem;
   border: 1px solid var(--ap-line, #22304b);
-  border-radius: 999px;
+  border-radius: 10px;
   background: rgba(9, 14, 24, .55);
 }
 
@@ -1037,4 +1038,32 @@ html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
   border-color: rgba(224, 90, 90, .3);
   background: rgba(224, 90, 90, .08);
   color: #e88a8a;
+}
+
+
+/* iPad/tablette : les modes de sélection occupent leur propre ligne et ne débordent pas. */
+@media (max-width: 1024px) {
+  #nextpvr-epg-section .ap-epg-selection-options-row {
+    align-items: flex-start;
+  }
+  #nextpvr-epg-section .ap-epg-selection-options-row > .ap-epg-field-label {
+    flex: 1 1 100%;
+  }
+  #nextpvr-epg-section .ap-epg-channel-mode {
+    flex: 1 1 100%;
+    max-width: 100%;
+  }
+  #nextpvr-epg-section .ap-epg-gracenote-days-group {
+    max-width: 100%;
+  }
+}
+@media (max-width: 620px) {
+  #nextpvr-epg-section .ap-epg-channel-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 420px) {
+  #nextpvr-epg-section .ap-epg-channel-list {
+    grid-template-columns: 1fr;
+  }
 }

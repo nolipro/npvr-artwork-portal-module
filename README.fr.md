@@ -11,7 +11,7 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 ### Nouveautés de la 2.5.9
 
 - **Sélecteur de chaînes EPG** : ajout du bouton **Masquer les non sélectionnées** / **Afficher les non sélectionnées** à droite de **Tout désélectionner** ; les chaînes cochées restent visibles et conservées, les non sélectionnées peuvent être masquées puis réaffichées.
-- **Tuiles de chaînes** : cartes repensées avec cases à cocher agrandies, pastille de numéro de chaîne, logo de la chaîne issu du guide et identifiant numérique du guide sous le nom (par exemple `72750` pour CHLTDT), en conservant la distinction de couleur sélectionnée/non sélectionnée sans effet de zoom.
+- **Tuiles de chaînes** : cartes compactes sur trois colonnes avec cases à cocher, pastille de numéro de chaîne, logo de la chaîne issu du guide et identifiant numérique du guide sous le nom (par exemple `72750` pour CHLTDT), en conservant la distinction de couleur sélectionnée/non sélectionnée sans effet de zoom et en corrigeant le débordement des modes de sélection sur iPad.
 - **Messages de progression localisés** : les phases et détails de téléchargement TVTV.ca et Gracenote suivent désormais la langue d’Artwork Portal (français en FR, anglais sinon).
 - **Artworks du site TVTV.ca** : la recherche TVTV.ca inclut maintenant les URLs d’affiches/arrière-plans plus récentes du site (`https://www.tvtv.ca/api/v2/gn/pi/assets/...`) en plus des artworks du guide téléchargé, et l’image de série est conservée comme icône supplémentaire du guide.
 - **Bouton Ouvrir NextPVR** : le bouton **Ouvrir NextPVR** du portail ouvre désormais la page `guide.html` de NextPVR au lieu de `index.html`.
