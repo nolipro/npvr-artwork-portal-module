@@ -114,12 +114,12 @@ RATE_LIMIT_EXIT_CODE="${GRACENOTE_RATE_LIMIT_EXIT_CODE:-75}"
 INCOMPLETE_EXIT_CODE="${GRACENOTE_INCOMPLETE_EXIT_CODE:-76}"
 
 # Âge maximal (en jours) des détails enrichis O<programme>.js.gz.
-# Par défaut : 1 jour (24 heures).
-# 0 = désactiver le renouvellement basé sur l'âge.
+# Par défaut : 0 (jamais de renouvellement basé sur l'âge), comme le script autonome.
+# Une valeur > 0 force le renouvellement des synopsis/casting après N jours.
 # Les détails périmés sont renouvelés par le moteur Perl.
 # L'ancien cache est conservé si le téléchargement ou le JSON échoue.
 # Aucun fichier O* valide n'est supprimé avant son remplacement.
-DETAILS_MAX_AGE_DAYS="${DETAILS_MAX_AGE_DAYS:-1}"
+DETAILS_MAX_AGE_DAYS="${DETAILS_MAX_AGE_DAYS:-0}"
 export DETAILS_MAX_AGE_DAYS
 
 # Nombre de jours à demander au service Gracenote. Vide = utiliser zap2xmlrc.
@@ -137,10 +137,10 @@ fi
 INCLUDE_PROGRAM_ICONS="${INCLUDE_PROGRAM_ICONS:-1}"
 INCLUDE_DETAILS="${INCLUDE_DETAILS:-1}"
 # Avec -D, enrichir uniquement les programmes en cours et ceux des prochaines
-# heures configurées (24 par défaut).
+# heures configurées (24 par défaut, 336 maximum soit 14 jours).
 DETAILS_HOURS="${DETAILS_HOURS:-24}"
-if ! [[ "$DETAILS_HOURS" =~ ^([1-9]|[1-9][0-9]|1[0-5][0-9]|16[0-8])$ ]]; then
-    printf 'DETAILS_HOURS doit être compris entre 1 et 168.\n' >&2
+if ! [[ "$DETAILS_HOURS" =~ ^[0-9]+$ ]] || [ "$DETAILS_HOURS" -lt 1 ] || [ "$DETAILS_HOURS" -gt 336 ]; then
+    printf 'DETAILS_HOURS doit être compris entre 1 et 336.\n' >&2
     exit 2
 fi
 export DETAILS_HOURS
@@ -228,7 +228,7 @@ Variables d'environnement principales :
   NPVR_DB, LIVE_SIGNIFICANCE (1/0, défaut 1), LIVE_SIGNIFICANCE_WAIT,
   CACHE_DAYS, DETAILS_MAX_AGE_DAYS (0 = ne pas purger les détails O*),
   LOG_FILE, LOCK_DIR,
-  INCLUDE_PROGRAM_ICONS (1/0), INCLUDE_DETAILS (1/0), DETAILS_HOURS (1–168),
+  INCLUDE_PROGRAM_ICONS (1/0), INCLUDE_DETAILS (1/0), DETAILS_HOURS (1–336),
   APPEND_CREDITS (1/0), APPEND_DIRECTORS (1/0), APPEND_ROLES (1/0),
   APPEND_CAST_MAX (défaut 12), APPEND_DIRECTOR_MAX (défaut 4),
   ICON_HOST (hôte des icônes TMS, défaut zpmc.tmsimg.com),

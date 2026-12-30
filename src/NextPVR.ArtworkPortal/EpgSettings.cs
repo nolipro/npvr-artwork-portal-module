@@ -24,7 +24,8 @@ public sealed record EpgOptions(
     string AutoUpdateTimeZone = "",
     string Country = "CA",
     string ChannelMode = "all",
-    string[]? SelectedChannels = null)
+    string[]? SelectedChannels = null,
+    int DetailDays = 0)
 {
     public static EpgOptions Default => new(false, "", "", "", ChannelMode: "all");
 }
@@ -45,6 +46,8 @@ public sealed class EpgSettings
     public const string GracenoteSource = "gracenote";
     public const int DefaultDays = 14;
     public const int MaxDays = 15;
+    public const int DefaultDetailDays = 7;
+    public const int MaxDetailDays = 14;
 
     private static readonly Regex AutoTimeZoneChars = new(
         @"^[A-Za-z0-9_+./ -]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -172,6 +175,13 @@ public sealed class EpgSettings
     public static string CompactPostal(string postal) =>
         (postal ?? "").Trim().Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
 
+    public static int ResolveDetailDays(int days, int detailDays)
+    {
+        var totalDays = Math.Clamp(days <= 0 ? DefaultDays : days, 1, MaxDays);
+        var requested = detailDays <= 0 ? Math.Min(totalDays, DefaultDetailDays) : detailDays;
+        return Math.Clamp(requested, 1, Math.Min(totalDays, MaxDetailDays));
+    }
+
     private static string CleanToken(string? value, string label, int maxLength)
     {
         var text = (value ?? "").Trim();
@@ -222,6 +232,7 @@ public sealed class EpgSettings
         var days = proposed.Days == 0 ? DefaultDays : proposed.Days;
         if (days < 1 || days > MaxDays)
             throw new HttpError(400, "Nombre de jours du guide invalide (1 à 15).");
+        var detailDays = ResolveDetailDays(days, proposed.DetailDays);
         var autoTime = TvtvSchedule.NormalizeTime(proposed.AutoUpdateTime);
         var autoZone = "";
         if (autoTime.Length > 0)
@@ -257,7 +268,7 @@ public sealed class EpgSettings
         if (tvtv) country = "CA";
         return new EpgOptions(proposed.Enabled, postal, reception, provider, source,
             lineupId, headendId, device, lineupType, lineupName, days, autoTime, autoZone,
-            country, channelMode, selectedChannels.ToArray());
+            country, channelMode, selectedChannels.ToArray(), detailDays);
     }
 
     public void Save(EpgOptions proposed)

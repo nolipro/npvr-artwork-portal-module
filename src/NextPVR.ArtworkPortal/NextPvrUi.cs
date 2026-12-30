@@ -28,6 +28,7 @@ public static class NextPvrUi
     private const string ContentAnchor = "<div id=\"content\">";
     private const string LogoutMarker = "id=\"logout\"";
     private const string SchedulesDirectMarker = "id=\"sdLogin\"";
+    private const string SchedulesDirectSectionMarker = "id=\"nextpvr-sd-section\"";
     private const string EpgSectionMarker = "id=\"nextpvr-epg-section\"";
     private const string EpgStyleMarker = "id=\"nextpvr-epg-style\"";
     private const string EpgScriptMarker = "id=\"nextpvr-epg-script\"";
@@ -84,6 +85,10 @@ public static class NextPvrUi
         "common.serverUnreachable", "epg.country", "epg.countryCanada", "epg.countryUsa",
         "epg.gracenotePostal", "epg.gracenoteUsername", "epg.gracenotePassword",
         "epg.gracenoteAccountHint", "epg.needGracenotePostal", "epg.needGracenoteCredentials",
+        "epg.gracenoteDays", "epg.gracenoteDetailDays", "epg.oneDay", "epg.sevenDays",
+        "epg.tenDays", "epg.fourteenDays", "epg.showSchedulesDirect",
+        "epg.progressDownloaded", "epg.progressDuration", "epg.progressElapsed",
+        "epg.statusDuration", "epg.statusDownloadTime", "epg.downloadedIn", "epg.durationValue", "epg.durationDays",
         "epg.channelMode", "epg.channelModeActive", "epg.channelModeAll", "epg.channelModeSelected",
         "epg.activeChannelsSelected", "epg.activeChannelsNoMatch", "epg.activeChannelsError",
         "epg.independentGuideHint", "epg.channelMappingHint", "epg.activeSources", "epg.active",
@@ -123,6 +128,10 @@ public static class NextPvrUi
                     <a id="nextpvr-epg-portal-button" class="btn btn-secondary btn-sm ap-epg-portal-btn" href="{{PortalLink}}&open=epg" target="_top">
                         <i class="fa fa-calendar-alt"></i> <span {{A("epg.open")}}>{{T("epg.open")}}</span>
                     </a>
+                    <label class="ap-epg-check ap-epg-sd-toggle" for="apEpgShowSd">
+                        <input type="checkbox" id="apEpgShowSd">
+                        <span {{A("epg.showSchedulesDirect")}}>{{T("epg.showSchedulesDirect")}}</span>
+                    </label>
                     <label class="ap-epg-source" for="apEpgSource">
                         <span {{A("epg.source")}}>{{T("epg.source")}}</span>
                         <select id="apEpgSource" class="form-control form-control-sm">
@@ -220,6 +229,37 @@ public static class NextPvrUi
                 html = html.Insert(hint, BuildEpgGracenoteFields(lang) + BuildEpgChannelSelection(lang));
             }
         }
+        else if (!html.Contains("id=\"apEpgGracenoteDetailDays\"", StringComparison.Ordinal))
+        {
+            var fieldsStart = html.IndexOf("<div id=\"apEpgGracenoteFields\"", StringComparison.Ordinal);
+            var fieldsEnd = fieldsStart >= 0
+                ? html.IndexOf("</div>", fieldsStart, StringComparison.Ordinal)
+                : -1;
+            if (fieldsEnd >= 0)
+            {
+                var blockEnd = fieldsEnd + "</div>".Length;
+                if (blockEnd < html.Length && html[blockEnd] == '\n') blockEnd++;
+                html = html.Remove(fieldsStart, blockEnd - fieldsStart)
+                    .Insert(fieldsStart, BuildEpgGracenoteFields(lang));
+            }
+        }
+        if (!html.Contains("id=\"apEpgShowSd\"", StringComparison.Ordinal))
+        {
+            var portalButton = html.IndexOf("id=\"nextpvr-epg-portal-button\"", StringComparison.Ordinal);
+            if (portalButton >= 0)
+            {
+                var tagEnd = html.IndexOf("</a>", portalButton, StringComparison.Ordinal);
+                if (tagEnd >= 0)
+                {
+                    var insertAt = tagEnd + "</a>".Length;
+                    var toggle = "\n                    <label class=\"ap-epg-check ap-epg-sd-toggle\" for=\"apEpgShowSd\">\n" +
+                        "                        <input type=\"checkbox\" id=\"apEpgShowSd\">\n" +
+                        $"                        <span {A("epg.showSchedulesDirect")}>{T("epg.showSchedulesDirect")}</span>\n" +
+                        "                    </label>";
+                    html = html.Insert(insertAt, toggle);
+                }
+            }
+        }
         if (!html.Contains("class=\"ap-epg-enable-option\"", StringComparison.Ordinal))
         {
             const string enableStartTag = "<label class=\"ap-epg-check\" for=\"apEpgEnabled\">";
@@ -242,6 +282,46 @@ public static class NextPvrUi
         return html;
     }
 
+    private static string ApplyEpgThemeClass(string html, bool originalTheme)
+    {
+        const string baseClass = "class=\"ap-epg-embed\"";
+        const string originalClass = "class=\"ap-epg-embed ap-epg-original\"";
+        if (originalTheme)
+            return html.Contains(originalClass, StringComparison.Ordinal)
+                ? html
+                : html.Replace(baseClass, originalClass, StringComparison.Ordinal);
+        return html.Contains(originalClass, StringComparison.Ordinal)
+            ? html.Replace(originalClass, baseClass, StringComparison.Ordinal)
+            : html;
+    }
+
+    private static string EnsureSchedulesDirectSection(string html)
+    {
+        if (html.Contains(SchedulesDirectSectionMarker, StringComparison.Ordinal))
+            return html;
+        var headingNeedle = ">Schedules Direct</h5>";
+        var heading = html.IndexOf(headingNeedle, StringComparison.OrdinalIgnoreCase);
+        if (heading < 0) return html;
+        var headingStart = html.LastIndexOf("<h5", heading, StringComparison.OrdinalIgnoreCase);
+        if (headingStart < 0) return html;
+        var start = headingStart;
+        var hr = html.LastIndexOf("<hr", headingStart, StringComparison.OrdinalIgnoreCase);
+        if (hr >= 0) start = hr;
+        var form = html.IndexOf("<form", headingStart, StringComparison.OrdinalIgnoreCase);
+        if (form < 0) return html;
+        var formEnd = html.IndexOf("</form>", form, StringComparison.OrdinalIgnoreCase);
+        if (formEnd < 0) return html;
+        var end = formEnd + "</form>".Length;
+        var before = html[..start];
+        var content = html[start..end];
+        var after = html[end..];
+        return before +
+            "<div id=\"nextpvr-sd-section\" class=\"nextpvr-sd-section\">\n" +
+            content +
+            "\n</div>" +
+            after;
+    }
+
     private static string BuildEpgGracenoteFields(string lang)
     {
         string T(string key) => EpgText(lang, key);
@@ -249,10 +329,15 @@ public static class NextPvrUi
         return "<div id=\"apEpgGracenoteFields\" class=\"ap-epg-fields\" hidden>\n" +
             $" <label for=\"apEpgGracenoteDays\" {A("epg.gracenoteDays")}>{T("epg.gracenoteDays")}</label>\n" +
             " <select id=\"apEpgGracenoteDays\" class=\"form-control form-control-sm\">\n" +
-            $" <option value=\"1\" {A("epg.oneDay")}>{T("epg.oneDay")}</option>\n" +
-            $" <option value=\"2\" {A("epg.twoDays")}>{T("epg.twoDays")}</option>\n" +
-            $" <option value=\"3\" {A("epg.threeDays")}>{T("epg.threeDays")}</option>\n" +
             $" <option value=\"7\" {A("epg.sevenDays")}>{T("epg.sevenDays")}</option>\n" +
+            $" <option value=\"10\" {A("epg.tenDays")}>{T("epg.tenDays")}</option>\n" +
+            $" <option value=\"14\" {A("epg.fourteenDays")}>{T("epg.fourteenDays")}</option>\n" +
+            " </select>\n" +
+            $" <label for=\"apEpgGracenoteDetailDays\" {A("epg.gracenoteDetailDays")}>{T("epg.gracenoteDetailDays")}</label>\n" +
+            " <select id=\"apEpgGracenoteDetailDays\" class=\"form-control form-control-sm\">\n" +
+            $" <option value=\"1\" {A("epg.oneDay")}>{T("epg.oneDay")}</option>\n" +
+            $" <option value=\"7\" {A("epg.sevenDays")}>{T("epg.sevenDays")}</option>\n" +
+            $" <option value=\"14\" {A("epg.fourteenDays")}>{T("epg.fourteenDays")}</option>\n" +
             " </select>\n" +
             $"    <label for=\"apEpgGracenoteCountry\" {A("epg.country")}>{T("epg.country")}</label>\n" +
             "    <select id=\"apEpgGracenoteCountry\" class=\"form-control form-control-sm\">\n" +
@@ -587,6 +672,7 @@ public static class NextPvrUi
         var updated = text;
         var changed = false;
         var chosenTheme = PortalTheme.Normalize(themeChoice) ?? PortalTheme.Artwork;
+        var originalTheme = !themeEnabled || chosenTheme == PortalTheme.Original;
         var language = string.IsNullOrEmpty(lang) ? PortalI18n.DefaultLang : lang;
 
         if (themeEnabled && !updated.Contains(ThemeMarker, StringComparison.Ordinal))
@@ -692,6 +778,18 @@ public static class NextPvrUi
                 updated = upgraded;
                 changed = true;
             }
+            var wrapped = EnsureSchedulesDirectSection(updated);
+            if (!string.Equals(updated, wrapped, StringComparison.Ordinal))
+            {
+                updated = wrapped;
+                changed = true;
+            }
+            var themed = ApplyEpgThemeClass(updated, originalTheme);
+            if (!string.Equals(updated, themed, StringComparison.Ordinal))
+            {
+                updated = themed;
+                changed = true;
+            }
         }
         if (updated.Contains(EpgSectionMarker, StringComparison.Ordinal) &&
             !updated.Contains(EpgStyleMarker, StringComparison.Ordinal))
@@ -700,7 +798,7 @@ public static class NextPvrUi
             if (headEnd >= 0)
             {
                 updated = updated.Insert(headEnd,
-                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.8-gracenote-progress\">\n");
+                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.5-theme\">\n");
                 changed = true;
             }
         }
@@ -711,7 +809,7 @@ public static class NextPvrUi
             if (bodyIdx >= 0)
             {
                 updated = updated.Insert(bodyIdx,
-                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.8-gracenote-progress\"></script>\n");
+                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.5-theme\"></script>\n");
                 changed = true;
             }
         }

@@ -23,7 +23,7 @@ public static class EpgApi
         object guide;
         if (source == EpgSettings.GracenoteSource)
         {
-            guide = gracenote.Status();
+            guide = gracenote.Status(current);
         }
         else if (source == EpgSettings.TvtvSource)
         {
@@ -61,6 +61,7 @@ public static class EpgApi
             ["lineupType"] = current.LineupType,
             ["lineupName"] = current.LineupName,
             ["days"] = current.Days,
+            ["detailDays"] = EpgSettings.ResolveDetailDays(current.Days, current.DetailDays),
             ["autoUpdateTime"] = current.AutoUpdateTime,
             ["autoUpdateTimeZone"] = current.AutoUpdateTimeZone,
             ["channelMode"] = current.ChannelMode,
@@ -94,20 +95,20 @@ public static class EpgApi
         var requested = ctx.Request.Query["source"];
         var source = EpgSettings.NormalizeSource(requested.Count > 0 ? requested.ToString() : settings.DefaultSource);
         var path = settings.GuidePathFor(source);
+        var available = File.Exists(path);
 
-        IReadOnlyList<XmltvChannelOption> channels =
-            File.Exists(path)
-                ? XmltvChannelTools.ReadChannels(path)
-                : Array.Empty<XmltvChannelOption>();
+        IReadOnlyList<XmltvChannelOption> channels;
 
         if (source == EpgSettings.GracenoteSource)
         {
-            var catalogPath = Path.Combine(
+            var gracenoteDirectory = Path.Combine(
                 Path.GetDirectoryName(path)!,
-                "gracenote",
-                "channel-catalog.json");
+                "gracenote");
+            var catalogPath = GracenoteChannelCatalog.PathFor(gracenoteDirectory);
 
             var catalog = ReadGracenoteCatalog(catalogPath);
+            if (catalog == null)
+                catalog = GracenoteChannelCatalog.RefreshFromCache(gracenoteDirectory);
 
             if (catalog != null)
             {
@@ -117,11 +118,24 @@ public static class EpgApi
                     .ThenBy(c => c.Id, StringComparer.Ordinal)
                     .ToArray();
             }
+            else
+            {
+                channels = available
+                    ? XmltvChannelTools.ReadChannels(path)
+                    : Array.Empty<XmltvChannelOption>();
+            }
         }
+        else
+        {
+            channels = available
+                ? XmltvChannelTools.ReadChannels(path)
+                : Array.Empty<XmltvChannelOption>();
+        }
+
         await JsonAsync(ctx, new
         {
             source,
-            available = File.Exists(path),
+            available,
             channels = channels.Select(c => new { id = c.Id, name = c.Name }).ToArray()
         }).ConfigureAwait(false);
     }
@@ -283,6 +297,12 @@ public static class EpgApi
             if (daysValue.ValueKind != JsonValueKind.Number || !daysValue.TryGetInt32(out days))
                 throw new HttpError(400, "Nombre de jours invalide.");
         }
+        var detailDays = 0;
+        if (obj.TryGetProperty("detailDays", out var detailDaysValue))
+        {
+            if (detailDaysValue.ValueKind != JsonValueKind.Number || !detailDaysValue.TryGetInt32(out detailDays))
+                throw new HttpError(400, "Nombre de jours de détails invalide.");
+        }
         var proposed = new EpgOptions(
             enabled.GetBoolean(),
             String(obj, "postalCode"),
@@ -299,7 +319,8 @@ public static class EpgApi
             OptionalString(obj, "autoUpdateTimeZone"),
             country,
             channelMode,
-            selectedChannels);
+            selectedChannels,
+            detailDays);
         var validated = EpgSettings.Validate(proposed);
         var gracenoteUsername = OptionalString(obj, "gracenoteUsername");
         var gracenotePassword = OptionalString(obj, "gracenotePassword");

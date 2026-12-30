@@ -29,6 +29,10 @@
     cursor: pointer;
 }
 #nextpvr-epg-section .ap-epg-check input { margin: 0; }
+#nextpvr-epg-section .ap-epg-sd-toggle { font-weight: 500; }
+/* Schedules Direct is hidden by default (no SD account needed); the panel
+   toggle reveals it again without touching NextPVR's saved credentials. */
+html:not(.ap-sd-visible) #nextpvr-sd-section { display: none !important; }
 #nextpvr-epg-section .ap-epg-enable-option {
     display: grid;
     gap: .3rem;
@@ -343,6 +347,7 @@
 #nextpvr-epg-section .ap-epg-gracenote-days-group {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: .5rem;
   min-width: 0;
 }
@@ -368,4 +373,578 @@
     align-items: flex-start;
     gap: .6rem;
   }
+}
+
+/* Section chaînes : carte structurée et contrôles compacts. */
+#nextpvr-epg-section #apEpgChannelSelection {
+  display: flex;
+  flex-direction: column;
+  gap: .7rem;
+  margin-top: .8rem;
+  padding: .9rem 1rem 1rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 10px;
+  background: rgba(14, 21, 36, .42);
+}
+
+#nextpvr-epg-section .ap-epg-selection-options-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .65rem .85rem;
+  min-width: 0;
+}
+
+#nextpvr-epg-section .ap-epg-selection-options-row > .ap-epg-field-label {
+  flex: 0 0 auto;
+  font-size: .7rem;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+  color: var(--ap-muted, #93a3c0);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .15rem;
+  padding: .18rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 999px;
+  background: rgba(9, 14, 24, .55);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode label {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  margin: 0;
+  padding: .3rem .65rem;
+  border-radius: 999px;
+  font-size: .78rem;
+  color: var(--ap-muted, #93a3c0);
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode label:hover {
+  color: var(--ap-text, #e8eefb);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode label:has(input:checked) {
+  color: var(--ap-text, #e8eefb);
+  background: rgba(245, 165, 36, .14);
+  box-shadow: inset 0 0 0 1px rgba(245, 165, 36, .35);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input {
+  width: .82rem;
+  height: .82rem;
+  margin: 0;
+  accent-color: var(--ap-accent, #f5a524);
+}
+
+#nextpvr-epg-section .ap-epg-gracenote-days-group {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: .55rem;
+  padding: .35rem .55rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 8px;
+  background: rgba(9, 14, 24, .35);
+}
+
+#nextpvr-epg-section .ap-epg-gracenote-days-group .ap-epg-duration-field {
+  display: grid;
+  gap: .2rem;
+}
+
+#nextpvr-epg-section .ap-epg-gracenote-days-group label {
+  margin: 0;
+  font-size: .66rem;
+  font-weight: 600;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+  color: var(--ap-muted, #93a3c0);
+  white-space: nowrap;
+}
+
+#nextpvr-epg-section .ap-epg-gracenote-days-group select {
+  width: auto;
+  min-width: 86px;
+  max-width: 112px;
+  min-height: 1.9rem;
+  padding: .22rem .45rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: .4rem;
+  background: #17243b;
+  color: var(--ap-text, #e8eefb);
+  font-size: .78rem;
+}
+
+#nextpvr-epg-section .ap-epg-channel-tools {
+  gap: .45rem;
+}
+
+#nextpvr-epg-section .ap-epg-channel-tools .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+  min-height: 2rem;
+  padding: .3rem .7rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .025);
+  color: var(--ap-muted, #93a3c0);
+  font-size: .76rem;
+  font-weight: 600;
+  box-shadow: none;
+}
+
+#nextpvr-epg-section .ap-epg-channel-tools .btn:hover:not(:disabled) {
+  color: var(--ap-text, #e8eefb);
+  border-color: #33456b;
+  background: rgba(255, 255, 255, .06);
+}
+
+#nextpvr-epg-section .ap-epg-channel-tools .btn:disabled {
+  opacity: .5;
+}
+
+#nextpvr-epg-section #apEpgLoadChannels {
+  color: var(--ap-accent-2, #ffc45c);
+  border-color: rgba(245, 165, 36, .3);
+  background: rgba(245, 165, 36, .06);
+}
+
+#nextpvr-epg-section #apEpgChannelMappingHint,
+#nextpvr-epg-section #apEpgIndependentGuideHint {
+  margin: .5rem 0 0;
+  padding: .4rem .6rem;
+  border-left: 2px solid rgba(96, 165, 250, .35);
+  border-radius: 0 6px 6px 0;
+  background: rgba(96, 165, 250, .05);
+  color: #8fa2c2;
+  font-size: .73rem;
+  line-height: 1.45;
+}
+
+#nextpvr-epg-section .ap-epg-fields > .ap-epg-hint {
+  margin: .15rem 0 0;
+  font-size: .72rem;
+  color: rgba(147, 163, 192, .82);
+}
+
+#nextpvr-epg-section #apEpgChannelMessage:empty {
+  display: none;
+}
+
+#nextpvr-epg-section .ap-epg-channel-filter {
+  grid-template-columns: max-content minmax(0, 1fr) max-content;
+  width: 100%;
+}
+
+#nextpvr-epg-section .ap-epg-channel-filter > label {
+  font-size: .7rem;
+  letter-spacing: .04em;
+  text-transform: uppercase;
+}
+
+#nextpvr-epg-section .ap-epg-channel-summary {
+  padding: .22rem .5rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, .025);
+  font-size: .7rem;
+}
+
+@media (max-width: 760px) {
+  #nextpvr-epg-section #apEpgChannelSelection {
+    padding: .75rem;
+  }
+  #nextpvr-epg-section .ap-epg-selection-options-row {
+    align-items: flex-start;
+  }
+  #nextpvr-epg-section .ap-epg-gracenote-days-group {
+    width: 100%;
+  }
+}
+
+#nextpvr-epg-section #apEpgChannelSelection {
+  align-items: stretch;
+}
+
+#nextpvr-epg-section .ap-epg-channel-tools {
+  justify-content: flex-start;
+}
+
+#nextpvr-epg-section .ap-epg-channel-list {
+  width: 100%;
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input[type="radio"] {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-grid;
+  place-content: center;
+  width: .88rem;
+  height: .88rem;
+  margin: 0;
+  border: 1.5px solid rgba(147, 163, 192, .65);
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color .15s ease;
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input[type="radio"]::before {
+  content: "";
+  width: .42rem;
+  height: .42rem;
+  border-radius: 50%;
+  background: var(--ap-accent, #f5a524);
+  transform: scale(0);
+  transition: transform .12s ease;
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input[type="radio"]:checked {
+  border-color: var(--ap-accent, #f5a524);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input[type="radio"]:checked::before {
+  transform: scale(1);
+}
+
+#nextpvr-epg-section .ap-epg-channel-mode input[type="radio"]:focus-visible {
+  outline: 2px solid rgba(245, 165, 36, .55);
+  outline-offset: 2px;
+}
+
+/* Carte État du guide : hiérarchie et séparateurs discrets. */
+#nextpvr-epg-section .ap-epg-status-card {
+  padding: 1rem 1rem 1.05rem;
+  border: 1px solid var(--ap-line, #22304b);
+  border-radius: 10px;
+  background: rgba(14, 21, 36, .42);
+}
+
+#nextpvr-epg-section .ap-epg-status-card h4 {
+  display: flex;
+  align-items: center;
+  gap: .5rem;
+  margin: 0 0 .65rem;
+  padding-bottom: .55rem;
+  border-bottom: 1px solid rgba(148, 163, 184, .16);
+  font-size: .95rem;
+  font-weight: 700;
+  letter-spacing: .01em;
+}
+
+#nextpvr-epg-section .ap-epg-status-card h4::before {
+  content: "";
+  width: .48rem;
+  height: .48rem;
+  border-radius: 50%;
+  background: var(--ap-accent, #f5a524);
+  box-shadow: 0 0 0 3px rgba(245, 165, 36, .12);
+}
+
+#nextpvr-epg-section .ap-epg-status-list {
+  grid-template-columns: minmax(120px, max-content) minmax(0, 1fr);
+  gap: 0 .85rem;
+  font-size: .82rem;
+}
+
+#nextpvr-epg-section .ap-epg-status-list dt,
+#nextpvr-epg-section .ap-epg-status-list dd {
+  padding: .38rem 0;
+  border-top: 1px solid rgba(148, 163, 184, .09);
+  line-height: 1.4;
+}
+
+#nextpvr-epg-section .ap-epg-status-list dt:first-child,
+#nextpvr-epg-section .ap-epg-status-list dt:first-child + dd {
+  border-top: 0;
+}
+
+#nextpvr-epg-section .ap-epg-status-list dt {
+  font-size: .76rem;
+  font-weight: 500;
+  color: var(--ap-muted, #93a3c0);
+}
+
+#nextpvr-epg-section .ap-epg-status-list dd {
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
+#nextpvr-epg-section .ap-epg-progress {
+  margin-top: .75rem;
+}
+
+#nextpvr-epg-section .ap-epg-status-card > .ap-epg-hint {
+  margin: .7rem 0 0;
+  padding: .45rem .6rem;
+  border: 1px solid rgba(96, 165, 250, .18);
+  border-radius: 6px;
+  background: rgba(96, 165, 250, .06);
+  color: #b8cef2;
+  font-size: .76rem;
+  line-height: 1.45;
+}
+
+#nextpvr-epg-section .ap-epg-status-card > .ap-epg-hint.is-error {
+  border-color: rgba(248, 113, 113, .22);
+  background: rgba(248, 113, 113, .07);
+  color: var(--ap-bad, #f87171);
+}
+
+#nextpvr-epg-section .ap-epg-status-card > .ap-epg-hint:empty {
+  display: none;
+}
+
+/* Thème original NextPVR : palette neutre, accents bleus et champs blancs. */
+#nextpvr-epg-section.ap-epg-original {
+  --ap-bg: #060606;
+  --ap-bg-2: #101010;
+  --ap-panel: #141414;
+  --ap-panel-2: #1c1c1c;
+  --ap-line: #2f2f2f;
+  --ap-border: #2f2f2f;
+  --ap-line-soft: #252525;
+  --ap-text: #f2f2f2;
+  --ap-muted: #9a9a9a;
+  --ap-muted-2: #7d7d7d;
+  --ap-accent: #2aa0d6;
+  --ap-accent-2: #62bce4;
+  --ap-ok: #4bbf6b;
+  --ap-bad: #e05a5a;
+  --ap-info: #2aa0d6;
+  border-color: #2c2c2c;
+  border-radius: 6px;
+  background: #0d0d0d;
+  color: #d9d9d9;
+  font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-check,
+#nextpvr-epg-section.ap-epg-original .ap-epg-enable-option label {
+  color: #e6e6e6;
+}
+
+#nextpvr-epg-section.ap-epg-original input[type="checkbox"],
+#nextpvr-epg-section.ap-epg-original input[type="radio"] {
+  accent-color: #2aa0d6;
+}
+
+#nextpvr-epg-section.ap-epg-original input[type="text"],
+#nextpvr-epg-section.ap-epg-original input[type="time"],
+#nextpvr-epg-section.ap-epg-original input[type="password"],
+#nextpvr-epg-section.ap-epg-original input[type="search"],
+#nextpvr-epg-section.ap-epg-original select {
+  min-height: 35px;
+  background-color: #fff !important;
+  border: 1px solid transparent !important;
+  border-radius: 4px !important;
+  color: #282828 !important;
+  color-scheme: light;
+  box-shadow: none !important;
+}
+
+#nextpvr-epg-section.ap-epg-original select option {
+  background-color: #fff;
+  color: #282828;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-portal-btn,
+#nextpvr-epg-section.ap-epg-original .ap-epg-actions .btn,
+#nextpvr-epg-section.ap-epg-original .ap-epg-local .btn,
+#nextpvr-epg-section.ap-epg-original .ap-epg-file-button {
+  border-radius: 4px;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-fields > label,
+#nextpvr-epg-section.ap-epg-original .ap-epg-field-label,
+#nextpvr-epg-section.ap-epg-original .ap-epg-gracenote-days-group label {
+  color: #9a9a9a;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-fields > .ap-epg-hint,
+#nextpvr-epg-section.ap-epg-original .ap-epg-hint,
+#nextpvr-epg-section.ap-epg-original .ap-epg-file-name {
+  color: #8d8d8d;
+}
+
+#nextpvr-epg-section.ap-epg-original #apEpgChannelMappingHint,
+#nextpvr-epg-section.ap-epg-original #apEpgIndependentGuideHint {
+  border-left-color: #2aa0d6;
+  border-radius: 0 4px 4px 0;
+  background: #141414;
+  color: #9b9b9b;
+}
+
+#nextpvr-epg-section.ap-epg-original #apEpgChannelSelection,
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-card {
+  border-color: #2a2a2a;
+  border-radius: 6px;
+  background: #151515;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-selection-options-row > .ap-epg-field-label {
+  color: #8f8f8f;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode {
+  border-color: #2c2c2c;
+  border-radius: 6px;
+  background: #0e0e0e;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode label {
+  border-radius: 4px;
+  color: #a8a8a8;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode label:hover {
+  color: #fff;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode label:has(input:checked) {
+  background: rgba(42, 160, 214, .18);
+  box-shadow: inset 0 0 0 1px rgba(42, 160, 214, .55);
+  color: #fff;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode input[type="radio"] {
+  border-color: #777;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode input[type="radio"]::before {
+  background: #2aa0d6;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode input[type="radio"]:checked {
+  border-color: #2aa0d6;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-mode input[type="radio"]:focus-visible {
+  outline-color: rgba(42, 160, 214, .6);
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-gracenote-days-group {
+  border-color: #2c2c2c;
+  border-radius: 4px;
+  background: #111;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-tools .btn {
+  border-color: #3a3a3a;
+  border-radius: 4px;
+  background: #1d1d1d;
+  color: #d6d6d6;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-tools .btn:hover:not(:disabled) {
+  border-color: #4a4a4a;
+  background: #282828;
+  color: #fff;
+}
+
+#nextpvr-epg-section.ap-epg-original #apEpgLoadChannels {
+  border-color: rgba(42, 160, 214, .55);
+  background: rgba(42, 160, 214, .12);
+  color: #62bce4;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-filter > label {
+  color: #9a9a9a;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-summary {
+  border-color: #333;
+  border-radius: 4px;
+  background: #1a1a1a;
+  color: #b0b0b0;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-list {
+  border-color: #2a2a2a;
+  border-radius: 6px;
+  background: #0b0b0b;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-item {
+  border-color: #242424;
+  border-radius: 4px;
+  background: #191919;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-item:hover,
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-item:focus-within {
+  border-color: #444;
+  background: #232323;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-item.is-selected {
+  border-color: rgba(42, 160, 214, .55);
+  background: rgba(42, 160, 214, .14);
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-name {
+  color: #f1f1f1;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-id {
+  color: #8a8a8a;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-channel-number {
+  border-color: rgba(42, 160, 214, .35);
+  border-radius: 4px;
+  background: rgba(42, 160, 214, .16);
+  color: #a8dcf3;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-card h4 {
+  border-bottom-color: rgba(255, 255, 255, .12);
+  color: #fff;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-card h4::before {
+  background: #2aa0d6;
+  box-shadow: 0 0 0 3px rgba(42, 160, 214, .16);
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-list dt {
+  color: #9a9a9a;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-list dd {
+  color: #e6e6e6;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-list dt,
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-list dd {
+  border-top-color: rgba(255, 255, 255, .08);
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-progress {
+  border-color: #2f2f2f;
+  background: #0b0b0b;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-card > .ap-epg-hint {
+  border-color: rgba(42, 160, 214, .25);
+  border-radius: 4px;
+  background: rgba(42, 160, 214, .08);
+  color: #b8dcee;
+}
+
+#nextpvr-epg-section.ap-epg-original .ap-epg-status-card > .ap-epg-hint.is-error {
+  border-color: rgba(224, 90, 90, .3);
+  background: rgba(224, 90, 90, .08);
+  color: #e88a8a;
 }

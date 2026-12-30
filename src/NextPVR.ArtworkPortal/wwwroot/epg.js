@@ -44,6 +44,25 @@
       { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
   };
 
+  function clampGracenoteDetailDays() {
+    const daysSelect = el('epgGracenoteDays');
+    const detailSelect = el('epgGracenoteDetailDays');
+    if (!daysSelect || !detailSelect) return;
+    const days = [7, 10, 14].includes(Number(daysSelect.value)) ? Number(daysSelect.value) : 14;
+    const max = Math.min(days, 14);
+    for (const option of Array.from(detailSelect.options)) {
+      const allowed = Number(option.value) <= max;
+      option.disabled = !allowed;
+      option.hidden = !allowed;
+    }
+    const allowedValues = [1, 7, 14].filter((value) => value <= max);
+    let detail = Number(detailSelect.value);
+    if (!allowedValues.includes(detail)) {
+      detail = allowedValues.length ? allowedValues[allowedValues.length - 1] : 1;
+    }
+    detailSelect.value = String(detail);
+  }
+
   function setMessage(text, bad = false) {
     const target = el('epgMessage');
     target.textContent = text || '';
@@ -77,12 +96,80 @@
 
   async function handleChannelModeChange() {
     const mode = channelMode();
+    const source = el('epgSource').value || 'tvtv';
+    const inputs = Array.from(el('epgChannelList').querySelectorAll('input[type="checkbox"]'));
+
+    if (lastChannelMode === 'selected') {
+      const manual = selectedChannelIds();
+      pendingChannelSelections.set(source, manual);
+      channelSelectionBeforeAll = [...manual];
+    }
 
     if (channelListSource)
       pendingChannelModes.set(channelListSource, mode);
 
+    if (mode === 'all') {
+      inputs.forEach((input) => { input.checked = true; });
+    } else if (mode === 'selected') {
+      const remembered = pendingChannelSelections.get(source);
+      const saved = new Set(
+        remembered !== undefined
+          ? remembered
+          : (config && config.source === source ? (config.selectedChannels || []) : [])
+      );
+      inputs.forEach((input) => { input.checked = saved.has(input.value); });
+    } else if (mode === 'active') {
+      inputs.forEach((input) => { input.checked = false; });
+    }
+
     lastChannelMode = mode;
     updateControls();
+
+    if (mode === 'active') await applyActiveAssociations(source, channelLoadSeq);
+  }
+
+  async function applyActiveAssociations(source, seq) {
+    const list = el('epgChannelList');
+
+    function current() {
+      return seq === channelLoadSeq &&
+        source === (el('epgSource').value || 'tvtv') &&
+        source === channelListSource &&
+        channelMode() === 'active';
+    }
+
+    if (!current()) return;
+
+    const inputs = Array.from(list.querySelectorAll('input[type="checkbox"]'));
+    // Échec fermé : aucune sélection complète par défaut.
+    inputs.forEach((input) => { input.checked = false; });
+    updateChannelSummary();
+
+    try {
+      const data = await P.api('api/epg/associations');
+      if (!current()) return;
+      if (!data || data.available !== true || !Array.isArray(data.channels))
+        throw new Error(t('epg.activeChannelsError'));
+
+      channelAssociations = data.channels;
+      const activeIds = new Set(
+        data.channels
+          .filter((item) => item && item.source === source && typeof item.mappingId === 'string')
+          .map((item) => item.mappingId.trim())
+          .filter(Boolean)
+      );
+      inputs.forEach((input) => { input.checked = activeIds.has(input.value); });
+      updateChannelSummary();
+    } catch (err) {
+      if (!current()) return;
+      inputs.forEach((input) => { input.checked = false; });
+      updateChannelSummary();
+      const message = el('epgChannelMessage');
+      if (message) {
+        message.textContent = (err && err.message) || t('epg.activeChannelsError');
+        message.classList.add('is-error');
+      }
+    }
   }
 
   function rememberChannelSelection() {
@@ -112,34 +199,24 @@
   function updateChannelSummary() {
     const list = el('epgChannelList');
     const query = normalizeChannelSearch(el('epgChannelFilter').value.trim());
-    const mode = channelMode();
-    const activeIds = mode === 'active' ? activeChannelIds() : null;
     const items = Array.from(list.querySelectorAll('.epg-channel-item'));
     let visible = 0;
     let selected = 0;
-    let total = 0;
 
     for (const item of items) {
       const checkbox = item.querySelector('input[type="checkbox"]');
-      const included = mode !== 'active' || activeIds.has(checkbox.value);
       const matches = !query || (item.dataset.search || '').includes(query);
+      const isSelected = !!(checkbox && checkbox.checked);
 
-      item.hidden = !included || !matches;
-
-      if (included) total++;
-      if (included && matches) visible++;
-
-      const isSelected = mode === 'selected'
-        ? checkbox.checked
-        : included;
-
-      if (isSelected && included) selected++;
-      item.classList.toggle('is-selected', isSelected && included);
+      item.hidden = !matches;
+      item.classList.toggle('is-selected', isSelected);
+      if (matches) visible++;
+      if (isSelected) selected++;
     }
 
     el('epgChannelSummary').textContent = t('epg.channelSummary', {
       shown: P.fmtNum(visible),
-      total: P.fmtNum(total),
+      total: P.fmtNum(channels.length),
       selected: P.fmtNum(selected)
     });
   }
@@ -226,9 +303,13 @@
       channels = Array.isArray(data.channels) ? data.channels : [];
       channelListSource = source;
       renderChannelList(preserve);
-      message.textContent = data.available
-        ? (channels.length ? t('epg.channelsLoaded', { count: P.fmtNum(channels.length) }) : t('epg.channelsEmpty'))
-        : t('epg.channelsNeedGuide');
+      if (channelMode() === 'active') await applyActiveAssociations(source, seq);
+      if (seq !== channelLoadSeq || source !== el('epgSource').value) return;
+      if (!message.classList.contains('is-error')) {
+        message.textContent = data.available
+          ? (channels.length ? '' : t('epg.channelsEmpty'))
+          : t('epg.channelsNeedGuide');
+      }
     } catch (err) {
       if (seq !== channelLoadSeq || source !== el('epgSource').value) return;
       channels = [];
@@ -239,7 +320,6 @@
       message.classList.add('is-error');
       return;
     }
-    message.classList.remove('is-error');
   }
 
   function resetNextPvrSourceCheck() {
@@ -364,12 +444,13 @@
     for (const id of ['epgGracenoteCountry', 'epgGracenotePostal', 'epgGracenoteUsername', 'epgGracenotePassword'])
       el(id).disabled = ro || saving || source !== 'gracenote';
     el('epgLineup').disabled = ro || source !== 'tvtv' || lineups.length === 0;
-    el('epgGracenoteDays').disabled = ro || saving || source !== 'gracenote';
+    for (const id of ['epgGracenoteDays', 'epgGracenoteDetailDays'])
+      el(id).disabled = ro || saving || source !== 'gracenote';
     const channelSelectionDisabled = ro || saving || source === 'local' || !channels.length;
     for (const id of ['epgChannelModeActive', 'epgChannelModeAll', 'epgChannelModeSelected', 'epgLoadChannels', 'epgSelectAllChannels', 'epgClearChannels'])
       el(id).disabled = channelSelectionDisabled;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => {
-      input.disabled = channelSelectionDisabled || channelMode() !== 'selected';
+      input.disabled = channelSelectionDisabled;
     });
     el('epgChannelFilter').disabled = channelSelectionDisabled;
     updateChannelSummary();
@@ -516,6 +597,29 @@
     list.append(dt, dd);
   }
 
+  function formatElapsed(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const minutes = Math.floor(total / 60);
+    const secs = total % 60;
+    return String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  }
+
+  function progressSummary(guide, source) {
+    if (!guide || source !== 'gracenote') return '';
+    const parts = [];
+    if (Number(guide.downloadedBytes) > 0) {
+      parts.push(t('epg.progressDownloaded', { size: P.fmtBytes(Number(guide.downloadedBytes)) }));
+    }
+    if (Number(guide.guideDays) > 0) {
+      parts.push(t('epg.progressDuration', {
+        days: String(guide.guideDays),
+        detail: String(Number(guide.detailDays) || 0)
+      }));
+    }
+    parts.push(t('epg.progressElapsed', { time: formatElapsed(guide.elapsedSeconds) }));
+    return parts.join(' • ');
+  }
+
   function renderProgress(guide, available, source) {
     const progress = el('epgProgress');
     const bar = el('epgProgressBar');
@@ -529,7 +633,8 @@
     message.classList.remove('is-error');
     if (running) {
       const detail = guide.total ? ' (' + guide.completed + '/' + guide.total + ')' : '';
-      message.textContent = (guide.detail || t('epg.statusDownloading')) + detail;
+      const extra = progressSummary(guide, source);
+      message.textContent = (guide.detail || t('epg.statusDownloading')) + detail + (extra ? ' • ' + extra : '');
     } else if (guide && guide.error) {
       message.textContent = guide.error;
       message.classList.add('is-error');
@@ -571,7 +676,28 @@
       row(list, t('epg.statusChannels'), P.fmtNum(guide.channels));
       row(list, t('epg.statusProgrammes'), P.fmtNum(guide.programmes));
     }
-    row(list, t('epg.statusUpdated'), guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever'));
+    if (data.source === 'tvtv' || data.source === 'gracenote') {
+      const totalDays = Number(guide.guideDays) || Number(data.days) || 0;
+      if (totalDays > 0) {
+        const detailDays = data.source === 'gracenote'
+          ? (Number(guide.detailDays) || Number(data.detailDays) || 0)
+          : 0;
+        row(list, t('epg.statusDuration'), detailDays > 0
+          ? t('epg.durationValue', { days: String(totalDays), detail: String(detailDays) })
+          : t('epg.durationDays', { days: String(totalDays) }));
+      }
+      if (data.source === 'gracenote' && guide.running) {
+        row(list, t('epg.statusDownloadTime'), formatElapsed(Number(guide.downloadSeconds) || 0));
+      }
+    }
+    let updatedText = guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever');
+    if (data.source === 'gracenote' && !guide.running) {
+      const downloadSeconds = Number(guide.downloadSeconds) || 0;
+      if (downloadSeconds > 0) {
+        updatedText += ' · ' + t('epg.downloadedIn', { time: formatElapsed(downloadSeconds) });
+      }
+    }
+    row(list, t('epg.statusUpdated'), updatedText);
     if (guide.available && guide.bytes) row(list, t('epg.statusSize'), P.fmtBytes(guide.bytes));
 
     const download = el('epgDownload');
@@ -629,9 +755,12 @@
     el('epgGracenotePostal').value = data.postalCode || '';
     el('epgGracenoteUsername').value = '';
     el('epgGracenotePassword').value = '';
-    el('epgGracenoteDays').value = String(
-      [1, 2, 3, 7].includes(Number(data.days)) ? Number(data.days) : 3
+    const totalDays = [7, 10, 14].includes(Number(data.days)) ? Number(data.days) : 14;
+    el('epgGracenoteDays').value = String(totalDays);
+    el('epgGracenoteDetailDays').value = String(
+      [1, 7, 14].includes(Number(data.detailDays)) ? Number(data.detailDays) : Math.min(totalDays, 7)
     );
+    clampGracenoteDetailDays();
     const rememberedMode = pendingChannelModes.get(data.source);
     const requestedMode = rememberedMode || data.channelMode;
     const mode = ['active', 'all', 'selected'].includes(requestedMode)
@@ -755,6 +884,8 @@
     updateChannelSummary();
   });
   el('epgEnabled').addEventListener('change', updateControls);
+  el('epgGracenoteDays').addEventListener('change', clampGracenoteDetailDays);
+  el('epgGracenoteDetailDays').addEventListener('change', clampGracenoteDetailDays);
   el('epgPostal').addEventListener('input', () => scheduleLookup(450));
   el('epgReception').addEventListener('change', () => { clearTimeout(lookupTimer); lookupLineups(); });
 
@@ -815,6 +946,9 @@
       days: source === 'gracenote'
         ? Number(el('epgGracenoteDays').value)
         : 14,
+      detailDays: source === 'gracenote'
+        ? Number(el('epgGracenoteDetailDays').value)
+        : 0,
       autoUpdateTime: source !== 'local' ? autoUpdateTime : '',
       autoUpdateTimeZone: source !== 'local' && autoUpdateTime ? browserTimeZone() : '',
       gracenoteUsername: source === 'gracenote' ? gracenoteUsername : '',

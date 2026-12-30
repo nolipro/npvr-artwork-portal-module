@@ -253,6 +253,8 @@ my %logos = ();
 my $coNum = 0;
 my $tb = 0;
 my $treq = 0;
+my %seenDetailPrograms = ();
+my @pendingDetails = ();
 my $tsocks = ();
 my $expired = 0;
 my $ua;
@@ -283,10 +285,7 @@ if (! -d $cacheDir) {
 # Suspension globale persistée (HTTP 429) : aucun appel réseau au démarrage.
 &abortIfRateLimited();
 
-# Reconstruit l'index des details existants avant l'acquisition.
-my $indexedSeriesCache = &rebuildSeriesCacheIndex();
-&pout("Cache series reconstruit : $indexedSeriesCache fichiers indexes.\n");
-
+&writeProgress('starting');
 my $s1 = time();
 if (defined($options{z})) {
 
@@ -388,6 +387,10 @@ if (defined($options{z})) {
   } 
 
 }
+# Les détails enrichis sont traités après l'analyse de toutes les grilles :
+# l'index par série est construit à la volée, sans relire tous les caches.
+&processPendingDetails();
+
 # Ne jamais écrire un guide partiel après un HTTP 429.
 &abortIfRateLimited();
 
@@ -398,6 +401,7 @@ if (!keys %stations || !keys %programs || !keys %schedule) {
 
 my $s2 = time();
 my $tsockt = scalar(keys %tsocks);
+&writeProgress('done');
 &pout("Downloaded " . &pl($tb, "byte") 
   . " in " . &pl($treq, "http request") 
   . " using " . &pl($tsockt > 0 ? $tsockt : $treq, "socket") . ".\n") if $tb > 0;
@@ -473,6 +477,17 @@ sub pl {
  my($i, $s) = @_;
  my $r = "$i $s";
  return $i == 1 ? $r : $r . "s";
+}
+
+sub writeProgress {
+  my ($state) = @_;
+  my $path = $ENV{GRACENOTE_PROGRESS_FILE};
+  return if (!defined($path) || $path eq '');
+  my $tmp = $path . ".$$" . ".tmp";
+  open(my $pf, ">", $tmp) or return;
+  print $pf "bytes=$tb\nrequests=$treq\nstate=" . ($state || "running") . "\n";
+  close($pf);
+  rename($tmp, $path) or unlink($tmp);
 }
 
 sub pout {
@@ -1303,6 +1318,7 @@ sub ua_stats {
   }
   $treq++;
   $tb += length($r->content);
+  &writeProgress('running');
   return $r;
 }
 
@@ -1371,7 +1387,7 @@ sub wbf {
 # Lecture seule : aucun fichier de cache n'est modifie.
 sub rebuildSeriesCacheIndex {
     my $max_age_days = $ENV{DETAILS_MAX_AGE_DAYS};
-    $max_age_days = 1
+    $max_age_days = 0
         if (!defined($max_age_days) || $max_age_days !~ /^\d+$/);
 
     opendir(my $dh, $cacheDir) or return 0;
@@ -1974,8 +1990,9 @@ sub parseJSON {
         }
 
         if ($options{D} && !$program->{isGeneric}
-            && &isDetailsWindow(str2time1($e->{'startTime'}), str2time1($e->{'endTime'}))) {
-          &postJSONO($cp, $program->{seriesId});
+            && &isDetailsWindow(str2time1($e->{'startTime'}), str2time1($e->{'endTime'}))
+            && !$seenDetailPrograms{$cp}++) {
+          push @pendingDetails, [$cp, $program->{seriesId}];
         }
         if (defined($options{j}) && $cp !~ /^MV/) {
           $programs{$cp}{genres}{series} = 99; 
@@ -2019,15 +2036,43 @@ sub downloadOverview {
   }
 }
 
+sub processPendingDetails {
+  return unless @pendingDetails;
+
+  my $max_age_days = $ENV{DETAILS_MAX_AGE_DAYS};
+  $max_age_days = 0
+    if (!defined($max_age_days) || $max_age_days !~ /^\d+$/);
+
+  # Index des détails frais déjà présents pour les programmes de cette acquisition.
+  foreach my $item (@pendingDetails) {
+    my ($cp, $sid) = @$item;
+    next unless defined($sid) && $sid ne '';
+    my $fn = "$cacheDir/O$cp\.js\.gz";
+    next unless -f $fn && -s $fn;
+    if ($max_age_days > 0) {
+      my $mtime = (stat($fn))[9];
+      next unless defined($mtime)
+        && (time() - $mtime < $max_age_days * 86400);
+    }
+    if (!defined($sidCache{$sid}) || !-e $sidCache{$sid}
+        || (stat($fn))[9] > (stat($sidCache{$sid}))[9]) {
+      $sidCache{$sid} = $fn;
+    }
+  }
+
+  foreach my $item (@pendingDetails) {
+    my ($cp, $sid) = @$item;
+    &postJSONO($cp, $sid);
+  }
+  @pendingDetails = ();
+}
+
 sub postJSONO { 
   my ($cp, $sid) = @_;
   my $fn = "$cacheDir/O$cp\.js\.gz";
 
-  if (! -e $fn && defined($sidCache{$sid}) && -e $sidCache{$sid}) {
-    copy($sidCache{$sid}, $fn);
-  }
   my $max_age_days = $ENV{DETAILS_MAX_AGE_DAYS};
-  $max_age_days = 1
+  $max_age_days = 7
     if (!defined($max_age_days) || $max_age_days !~ /^\d+$/);
 
   my $needs_refresh = !-e $fn;
@@ -2036,6 +2081,23 @@ sub postJSONO {
     my $mtime = (stat($fn))[9];
     $needs_refresh = defined($mtime)
       && (time() - $mtime >= $max_age_days * 86400);
+  }
+
+  # Un autre programme de la même série peut déjà fournir des détails frais :
+  # les recopier localement évite une requête réseau redondante.
+  if ($needs_refresh && defined($sidCache{$sid}) && $sidCache{$sid} ne $fn
+      && -e $sidCache{$sid} && -s $sidCache{$sid}) {
+    my $source_fresh = 1;
+    if ($max_age_days > 0) {
+      my $source_mtime = (stat($sidCache{$sid}))[9];
+      $source_fresh = defined($source_mtime)
+        && (time() - $source_mtime < $max_age_days * 86400);
+    }
+    if ($source_fresh && copy($sidCache{$sid}, $fn) && -e $fn && -s $fn) {
+      my $now = time();
+      utime($now, $now, $fn);
+      $needs_refresh = 0;
+    }
   }
 
   if ($needs_refresh) {

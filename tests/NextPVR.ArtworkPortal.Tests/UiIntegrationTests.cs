@@ -442,7 +442,7 @@ public static class UiIntegrationTests
         Check.True(sdFormEnd > 0 && modalAt > sdFormEnd && sectionAt > modalAt && vueScriptAt > sectionAt,
             "EPG panel placed under Schedules Direct, outside Vue's #app mount and before its scripts");
         Check.Contains("<div class=\"container-fluid\" id=\"nextpvr-epg-container\">", text, "EPG panel keeps the page container width");
-        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.8-gracenote-progress\">",
+        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.5-theme\">",
             text, "versioned EPG panel stylesheet in head");
         Check.True(text.IndexOf("id=\"nextpvr-epg-style\"", StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal),
             "EPG stylesheet in head (inline styles inside #app are stripped by Vue)");
@@ -460,13 +460,15 @@ public static class UiIntegrationTests
         Check.Contains("id=\"apEpgFileButton\" role=\"button\"", text, "localized accessible file chooser button");
         foreach (var id in new[]
         {
-            "apEpgGracenoteFields", "apEpgGracenoteCountry", "apEpgGracenotePostal",
+            "apEpgGracenoteFields", "apEpgGracenoteDays", "apEpgGracenoteDetailDays",
+            "apEpgShowSd", "apEpgGracenoteCountry", "apEpgGracenotePostal",
             "apEpgGracenoteUsername", "apEpgGracenotePassword", "apEpgChannelSelection",
             "apEpgChannelModeActive", "apEpgChannelModeAll", "apEpgChannelModeSelected",
             "apEpgLoadChannels", "apEpgSelectAllChannels", "apEpgClearChannels", "apEpgChannelFilter",
             "apEpgChannelList"
         })
             Check.Contains("id=\"" + id + "\"", text, "EPG panel Gracenote/channel field " + id);
+        Check.Contains("id=\"nextpvr-sd-section\" class=\"nextpvr-sd-section\"", text, "Schedules Direct section wrapped for the show/hide toggle");
         Check.Contains("<option value=\"gracenote\"", text, "Gracenote source option");
         Check.Contains("class=\"ap-epg-enable-option\"", text, "enable option moved into source action area");
         Check.Contains("data-ap-en=\"Choose file\" data-ap-fr=\"Choisir un fichier\"", text, "file chooser localized in both languages");
@@ -489,7 +491,7 @@ public static class UiIntegrationTests
         Check.Contains("\"epg.nextpvrSourceManual\":\"XMLTV source is not registered in NextPVR.", text, "English manual source fallback in bundle");
         Check.Contains("\"epg.nextpvrSourceAdded\":\"Source XMLTV ajoutée automatiquement à NextPVR", text, "French automatic source message in bundle");
         Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
-        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.8-gracenote-progress\"", text, "versioned panel script");
+        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.5-theme\"", text, "versioned panel script");
         Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");
 
         var twice = NextPvrUi.TransformHtml(once, lang: "fr");
@@ -500,6 +502,14 @@ public static class UiIntegrationTests
         Check.Contains(">Guide status</h4>", english, "status card localized in English");
         Check.Contains(">TV guide (EPG)</span>", english, "portal button localized in English");
 
+        var originalTheme = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html,
+            themeEnabled: false, themeChoice: "original", lang: "fr"));
+        Check.Contains("id=\"nextpvr-epg-section\" class=\"ap-epg-embed ap-epg-original\"", originalTheme,
+            "EPG panel harmonizes with the original NextPVR theme");
+        var originalTwice = NextPvrUi.TransformHtml(Encoding.UTF8.GetBytes(originalTheme),
+            themeEnabled: false, themeChoice: "original", lang: "fr");
+        Check.True(originalTwice.AsSpan().SequenceEqual(Encoding.UTF8.GetBytes(originalTheme)),
+            "EPG original theme toggle is idempotent");
         var otherPage = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(Encoding.UTF8.GetBytes(
             "<!doctype html><html><head><title>Settings</title></head><body><div id=\"app\"></div></body></html>"), lang: "fr"));
         Check.False(otherPage.Contains("nextpvr-epg", StringComparison.Ordinal), "EPG panel only injected on the guide setup page");

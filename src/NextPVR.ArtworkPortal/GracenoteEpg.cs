@@ -29,6 +29,7 @@ public sealed class GracenoteEpg
         public DateTimeOffset? LastAttemptUtc { get; set; }
         public int Channels { get; set; }
         public int Programmes { get; set; }
+        public long DownloadSeconds { get; set; }
     }
 
     private sealed class StoredCredentials
@@ -49,7 +50,10 @@ public sealed class GracenoteEpg
     private string _phase = "";
     private string? _error;
     private long _runId;
+    private DateTimeOffset? _runStartedUtc;
     private CancellationTokenSource? _cts;
+
+    private string ProgressPath => Path.Combine(_directory, "gracenote", "logs", "zap2xml_progress.txt");
 
     public GracenoteEpg(string userDataDir)
     {
@@ -90,9 +94,16 @@ public sealed class GracenoteEpg
             _running = true;
             _phase = "Téléchargement du guide Gracenote en cours…";
             _error = null;
+            _runStartedUtc = DateTimeOffset.UtcNow;
             _state.LastAttemptUtc = DateTimeOffset.UtcNow;
             SaveState(_state);
         }
+        try
+        {
+            if (File.Exists(ProgressPath)) File.Delete(ProgressPath);
+        }
+        catch (IOException) { }
+        catch (UnauthorizedAccessException) { }
         _ = Task.Run(() => RunRefreshAsync(options, runId, cts));
         return true;
     }
@@ -173,19 +184,54 @@ public sealed class GracenoteEpg
         StartRefresh(options);
     }
 
-    public object Status()
+    public object Status(EpgOptions? options = null)
     {
         bool running;
         string phase;
         string? error;
         PersistedState state;
+        DateTimeOffset? runStarted;
         lock (_gate)
         {
             running = _running;
             phase = _phase;
             error = _error;
             state = _state;
+            runStarted = _runStartedUtc;
         }
+        long downloadedBytes = 0;
+        long requests = 0;
+        if (running)
+        {
+            try
+            {
+                if (File.Exists(ProgressPath))
+                {
+                    foreach (var line in File.ReadLines(ProgressPath))
+                    {
+                        var index = line.IndexOf('=');
+                        if (index <= 0) continue;
+                        var key = line[..index].Trim();
+                        var value = line[(index + 1)..].Trim();
+                        if (key == "bytes" &&
+                            long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedBytes))
+                            downloadedBytes = parsedBytes;
+                        else if (key == "requests" &&
+                            long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedRequests))
+                            requests = parsedRequests;
+                    }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
+        var elapsedSeconds = running && runStarted.HasValue
+            ? (long)Math.Max(0, (DateTimeOffset.UtcNow - runStarted.Value).TotalSeconds)
+            : 0;
+        var guideDays = options != null ? Math.Clamp(options.Days, 1, EpgSettings.MaxDays) : 0;
+        var detailDays = options != null
+            ? EpgSettings.ResolveDetailDays(options.Days, options.DetailDays)
+            : 0;
         var file = new FileInfo(_target);
         var exists = file.Exists;
         var configured = IsConfigured(out var configurationError);
@@ -202,6 +248,12 @@ public sealed class GracenoteEpg
             ["lastAutoAttemptUtc"] = state.LastAutoAttemptUtc,
             ["available"] = exists,
             ["bytes"] = exists ? file.Length : 0,
+            ["downloadedBytes"] = running ? downloadedBytes : 0,
+            ["requests"] = running ? requests : 0,
+            ["elapsedSeconds"] = elapsedSeconds,
+            ["downloadSeconds"] = running ? elapsedSeconds : state.DownloadSeconds,
+            ["guideDays"] = guideDays,
+            ["detailDays"] = detailDays,
             ["channels"] = state.Channels,
             ["programmes"] = state.Programmes,
             ["configured"] = configured,
@@ -288,15 +340,24 @@ public sealed class GracenoteEpg
             {
                 if (File.Exists(tmp)) File.Delete(tmp);
             }
+            var catalog = GracenoteChannelCatalog.RefreshFromCache(
+                Path.Combine(_directory, "gracenote"));
+            PortalLog.Info("[gracenote] channel catalog: " +
+                (catalog?.Count ?? 0).ToString(CultureInfo.InvariantCulture) +
+                " channels.");
+            var finishedUtc = DateTimeOffset.UtcNow;
             var state = new PersistedState
             {
-                UpdatedUtc = DateTimeOffset.UtcNow,
+                UpdatedUtc = finishedUtc,
                 Channels = channels,
                 Programmes = programmes
             };
             lock (_gate)
             {
                 if (_runId != runId) return;
+                state.DownloadSeconds = _runStartedUtc.HasValue
+                    ? (long)Math.Max(1, Math.Round((finishedUtc - _runStartedUtc.Value).TotalSeconds))
+                    : 0;
                 state.LastAutoAttemptUtc = _state.LastAutoAttemptUtc;
                 state.LastAttemptUtc = _state.LastAttemptUtc;
                 _state = state;
@@ -518,6 +579,7 @@ public sealed class GracenoteEpg
         startInfo.Environment["NPVR_DB"] = Path.Combine(_userDataDir, "npvr.db3");
         startInfo.Environment["LOG_DIR"] = logDirectory;
         startInfo.Environment["LOG_FILE"] = Path.Combine(logDirectory, "zap2xml_hybrid.log");
+        startInfo.Environment["GRACENOTE_PROGRESS_FILE"] = ProgressPath;
         startInfo.Environment["LOCK_DIR"] = Path.Combine(_directory, "gracenote", ".zap2xml_hybrid.lock");
         startInfo.Environment["GUIDE_DAYS"] = Math.Clamp(options.Days, 1, 15).ToString(CultureInfo.InvariantCulture);
         startInfo.Environment["GRACENOTE_COUNTRY"] = options.Country == "US" ? "USA" : "CAN";
@@ -529,8 +591,9 @@ public sealed class GracenoteEpg
             startInfo.Environment.Remove("GRACENOTE_SELECTED_CHANNEL_IDS");
 
         startInfo.Environment["INCLUDE_DETAILS"] = "1";
+        var detailDays = EpgSettings.ResolveDetailDays(options.Days, options.DetailDays);
         startInfo.Environment["DETAILS_HOURS"] =
-            (Math.Clamp(options.Days, 1, 7) * 24).ToString(CultureInfo.InvariantCulture);
+            (detailDays * 24).ToString(CultureInfo.InvariantCulture);
         var credentials = LoadCredentials();
         if (credentials != null)
         {

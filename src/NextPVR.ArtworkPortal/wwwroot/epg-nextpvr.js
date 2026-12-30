@@ -17,6 +17,7 @@
   const pendingChannelSelections = new Map();
   const pendingChannelModes = new Map();
   let pendingGracenoteDays = null;
+  let pendingGracenoteDetailDays = null;
 
   function rememberCurrentProvider() {
     const source = config && config.source;
@@ -33,6 +34,9 @@
 
     if (source === 'gracenote') {
       pendingGracenoteDays = el('apEpgGracenoteDays').value;
+      if (el('apEpgGracenoteDetailDays')) {
+        pendingGracenoteDetailDays = el('apEpgGracenoteDetailDays').value;
+      }
     }
   }
 
@@ -51,6 +55,31 @@
         pendingGracenoteDays !== null) {
       el('apEpgGracenoteDays').value = pendingGracenoteDays;
     }
+    if (source === 'gracenote' &&
+        pendingGracenoteDetailDays !== null &&
+        el('apEpgGracenoteDetailDays')) {
+      el('apEpgGracenoteDetailDays').value = pendingGracenoteDetailDays;
+    }
+    if (source === 'gracenote') clampGracenoteDetailDays();
+  }
+
+  function clampGracenoteDetailDays() {
+    const daysSelect = el('apEpgGracenoteDays');
+    const detailSelect = el('apEpgGracenoteDetailDays');
+    if (!daysSelect || !detailSelect) return;
+    const days = [7, 10, 14].includes(Number(daysSelect.value)) ? Number(daysSelect.value) : 14;
+    const max = Math.min(days, 14);
+    for (const option of Array.from(detailSelect.options)) {
+      const allowed = Number(option.value) <= max;
+      option.disabled = !allowed;
+      option.hidden = !allowed;
+    }
+    const allowedValues = [1, 7, 14].filter((value) => value <= max);
+    let detail = Number(detailSelect.value);
+    if (!allowedValues.includes(detail)) {
+      detail = allowedValues.length ? allowedValues[allowedValues.length - 1] : 1;
+    }
+    detailSelect.value = String(detail);
   }
   let lastChannelMode = 'all';
   let channelLoadSeq = 0;
@@ -296,7 +325,7 @@
       message.textContent =
         err && err.message
           ? err.message
-          : 'Impossible de charger les associations NextPVR.';
+          : t('epg.activeChannelsError');
       message.classList.add('is-error');
     }
   }
@@ -452,9 +481,11 @@
       }
       if (seq !== channelLoadSeq ||
           source !== el('apEpgSource').value) return;
-      message.textContent = data.available
-        ? (channels.length ? t('epg.channelsLoaded', { count: formatNumber(channels.length) }) : t('epg.channelsEmpty'))
-        : t('epg.channelsNeedGuide');
+      if (!message.classList.contains('is-error')) {
+        message.textContent = data.available
+          ? (channels.length ? '' : t('epg.channelsEmpty'))
+          : t('epg.channelsNeedGuide');
+      }
     } catch (err) {
       if (seq !== channelLoadSeq || source !== el('apEpgSource').value) return;
       channels = [];
@@ -468,7 +499,6 @@
       }
       return;
     }
-    message.classList.remove('is-error');
   }
 
   function resetNextPvrSourceCheck() {
@@ -755,7 +785,23 @@
       wrapper.className = 'ap-epg-gracenote-days-group';
     }
 
-    wrapper.append(label, select);
+    const detailSelect = el('apEpgGracenoteDetailDays');
+    const detailLabel = root.querySelector(
+      'label[for="apEpgGracenoteDetailDays"]'
+    );
+
+    if (!wrapper.querySelector('.ap-epg-duration-field')) {
+      wrapper.replaceChildren();
+      function addDurationField(fieldLabel, fieldSelect) {
+        if (!fieldLabel || !fieldSelect) return;
+        const field = document.createElement('div');
+        field.className = 'ap-epg-duration-field';
+        field.append(fieldLabel, fieldSelect);
+        wrapper.appendChild(field);
+      }
+      addDurationField(label, select);
+      addDurationField(detailLabel, detailSelect);
+    }
 
     let row = el('apEpgSelectionOptionsRow');
     if (!row) {
@@ -813,8 +859,9 @@
       const node = el(ids[i]);
       if (node) node.disabled = locked;
     }
-    for (const id of ['apEpgGracenoteDays', 'apEpgGracenoteCountry', 'apEpgGracenotePostal', 'apEpgGracenoteUsername', 'apEpgGracenotePassword']) {
-      el(id).disabled = locked || saving || source !== 'gracenote';
+    for (const id of ['apEpgGracenoteDays', 'apEpgGracenoteDetailDays', 'apEpgGracenoteCountry', 'apEpgGracenotePostal', 'apEpgGracenoteUsername', 'apEpgGracenotePassword']) {
+      const node = el(id);
+      if (node) node.disabled = locked || saving || source !== 'gracenote';
     }
     const fileButton = el('apEpgFileButton');
     if (fileButton) {
@@ -966,6 +1013,29 @@
     list.append(dt, dd);
   }
 
+  function formatElapsed(seconds) {
+    const total = Math.max(0, Math.floor(Number(seconds) || 0));
+    const minutes = Math.floor(total / 60);
+    const secs = total % 60;
+    return String(minutes).padStart(2, '0') + ':' + String(secs).padStart(2, '0');
+  }
+
+  function progressSummary(guide, source) {
+    if (!guide || source !== 'gracenote') return '';
+    const parts = [];
+    if (Number(guide.downloadedBytes) > 0) {
+      parts.push(t('epg.progressDownloaded', { size: formatBytes(Number(guide.downloadedBytes)) }));
+    }
+    if (Number(guide.guideDays) > 0) {
+      parts.push(t('epg.progressDuration', {
+        days: String(guide.guideDays),
+        detail: String(Number(guide.detailDays) || 0)
+      }));
+    }
+    parts.push(t('epg.progressElapsed', { time: formatElapsed(guide.elapsedSeconds) }));
+    return parts.join(' • ');
+  }
+
   function renderProgress(guide, available, source) {
     const progress = el('apEpgProgress');
     const bar = el('apEpgProgressBar');
@@ -979,7 +1049,8 @@
     message.classList.remove('is-error');
     if (running) {
       const detail = guide.total ? ' (' + guide.completed + '/' + guide.total + ')' : '';
-      message.textContent = (guide.detail || t('epg.statusDownloading')) + detail;
+      const extra = progressSummary(guide, source);
+      message.textContent = (guide.detail || t('epg.statusDownloading')) + detail + (extra ? ' • ' + extra : '');
     } else if (guide && guide.error) {
       message.textContent = guide.error;
       message.classList.add('is-error');
@@ -1015,6 +1086,18 @@
       if (includedRow && includedRow.tagName === 'DD') {
         includedRow.id = 'apEpgIncludedCount';
       }
+      const totalDays = Number(guide.guideDays) || Number(data.days) || 0;
+      if (totalDays > 0) {
+        const detailDays = data.source === 'gracenote'
+          ? (Number(guide.detailDays) || Number(data.detailDays) || 0)
+          : 0;
+        row(list, t('epg.statusDuration'), detailDays > 0
+          ? t('epg.durationValue', { days: String(totalDays), detail: String(detailDays) })
+          : t('epg.durationDays', { days: String(totalDays) }));
+      }
+      if (data.source === 'gracenote' && guide.running) {
+        row(list, t('epg.statusDownloadTime'), formatElapsed(Number(guide.downloadSeconds) || 0));
+      }
     }
     if (data.source === 'tvtv') {
       row(list, t('epg.statusLineup'), data.lineupName || guide.lineupName || data.provider || data.lineupId || '—');
@@ -1030,7 +1113,14 @@
       if (guide.channels) row(list, t('epg.statusChannels'), formatNumber(guide.channels));
       if (guide.programmes) row(list, t('epg.statusProgrammes'), formatNumber(guide.programmes));
     }
-    row(list, t('epg.statusUpdated'), guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever'));
+    let updatedText = guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever');
+    if (data.source === 'gracenote' && !guide.running) {
+      const downloadSeconds = Number(guide.downloadSeconds) || 0;
+      if (downloadSeconds > 0) {
+        updatedText += ' · ' + t('epg.downloadedIn', { time: formatElapsed(downloadSeconds) });
+      }
+    }
+    row(list, t('epg.statusUpdated'), updatedText);
     if (guide.available && guide.bytes) row(list, t('epg.statusSize'), formatBytes(guide.bytes));
 
     const download = el('apEpgDownload');
@@ -1092,7 +1182,14 @@
     el('apEpgGracenotePostal').value = data.postalCode || '';
     el('apEpgGracenoteUsername').value = '';
     el('apEpgGracenotePassword').value = '';
-    el('apEpgGracenoteDays').value = String([1, 2, 3, 7].includes(Number(data.days)) ? Number(data.days) : 3);
+    const totalDays = [7, 10, 14].includes(Number(data.days)) ? Number(data.days) : 14;
+    el('apEpgGracenoteDays').value = String(totalDays);
+    if (el('apEpgGracenoteDetailDays')) {
+      el('apEpgGracenoteDetailDays').value = String(
+        [1, 7, 14].includes(Number(data.detailDays)) ? Number(data.detailDays) : Math.min(totalDays, 7)
+      );
+    }
+    clampGracenoteDetailDays();
     const savedMode = ['active', 'all', 'selected'].includes(data.channelMode) ? data.channelMode : 'all';
     el('apEpgChannelModeActive').checked = savedMode === 'active';
     el('apEpgChannelModeAll').checked = savedMode === 'all';
@@ -1186,6 +1283,8 @@
     updateChannelControls();
   });
   el('apEpgEnabled').addEventListener('change', updateControls);
+  if (el('apEpgGracenoteDays')) el('apEpgGracenoteDays').addEventListener('change', clampGracenoteDetailDays);
+  if (el('apEpgGracenoteDetailDays')) el('apEpgGracenoteDetailDays').addEventListener('change', clampGracenoteDetailDays);
   el('apEpgPostal').addEventListener('input', () => scheduleLookup(450));
   el('apEpgReception').addEventListener('change', () => { clearTimeout(lookupTimer); lookupLineups(); });
 
@@ -1232,6 +1331,9 @@
       lineupType: chosen ? chosen.type : (reception === 'antenna' ? 'OTA' : ''),
       lineupName: chosen ? chosen.name : (reception === 'antenna' ? 'Antenne locale (OTA)' : ''),
       days: source === 'gracenote' ? Number(el('apEpgGracenoteDays').value) : 14,
+      detailDays: source === 'gracenote' && el('apEpgGracenoteDetailDays')
+        ? Number(el('apEpgGracenoteDetailDays').value)
+        : 0,
       autoUpdateTime: source !== 'local' ? autoUpdateTime : '',
       autoUpdateTimeZone: source !== 'local' && autoUpdateTime ? browserTimeZone() : '',
       gracenoteUsername: source === 'gracenote' ? gracenoteUsername : '',
@@ -1317,11 +1419,36 @@
     }
   });
 
+  function setupSchedulesDirectToggle() {
+    const toggle = el('apEpgShowSd');
+    const storageKey = 'nextpvr-artwork-show-schedules-direct';
+    let visible = false;
+    try {
+      visible = window.localStorage.getItem(storageKey) === '1';
+    } catch (_) {
+      visible = false;
+    }
+    function apply() {
+      document.documentElement.classList.toggle('ap-sd-visible', visible);
+      if (toggle) toggle.checked = visible;
+    }
+    apply();
+    if (!toggle) return;
+    toggle.addEventListener('change', () => {
+      visible = !!toggle.checked;
+      try {
+        window.localStorage.setItem(storageKey, visible ? '1' : '0');
+      } catch (_) { /* stockage indisponible : préférence non persistée */ }
+      apply();
+    });
+  }
+
   function init() {
     if (window.__apNextpvrEpgWired) return;
     window.__apNextpvrEpgWired = true;
     applyLanguage();
     ensureGracenoteControls();
+    setupSchedulesDirectToggle();
     load();
   }
 

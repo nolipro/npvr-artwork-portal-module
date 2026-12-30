@@ -4,9 +4,23 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.4**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.5**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.5
+
+- **Sélecteur de chaînes Gracenote** : affiche toutes les chaînes du lineup et coche celles actives dans NextPVR en mode actif, dans le panneau intégré comme dans la fenêtre du portail.
+- **Durée du guide fractionnée** : durée totale du guide Gracenote (7, 10 ou 14 jours) et durée des détails enrichis (1, 7 ou 14 jours, plafonnée au total) réglées séparément.
+- **Acquisition Gracenote plus rapide** : les détails d’un même programme ne sont traités qu’une fois, les détails de série déjà en cache pour un autre épisode sont réutilisés avant tout nouveau téléchargement et le cache de détails n’est plus purgé par âge par défaut (`DETAILS_MAX_AGE_DAYS=0`), tout en conservant la gestion HTTP 429/Retry-After.
+- **Progression du téléchargement** : la fenêtre de progression affiche désormais les Mo téléchargés, la durée totale du guide et des détails ainsi que le temps écoulé en plus de la phase ; l’*État du guide* affiche aussi la durée du guide et le temps total de téléchargement.
+- **Schedules Direct désactivé par défaut** : la section native Schedules Direct est masquée par défaut sur la page Guide de NextPVR et peut être réaffichée depuis le panneau EPG ; les identifiants enregistrés sont conservés.
+- **Harmonisation avec le thème d’origine** : lorsque le thème original de NextPVR est sélectionné (ou forcé), le panneau EPG intégré adopte la palette neutre sombre/grise de NextPVR, avec accents bleus et champs blancs.
+- **Couleurs du guide corrigées** : les émissions dont l’enregistrement est terminé reprennent leur couleur normale/genre au lieu de rester vertes.
+- **Documentation** : suppression de l’image dupliquée des réglages de mise à jour automatique EPG de NextPVR dans le README.
+- **Validation** : 92 tests automatisés .NET réussis, ainsi que les tests de syntaxe EPG et Retry-After.
+
+Voir `RELEASE-NOTES-2.5.5.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.4
 

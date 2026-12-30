@@ -4,9 +4,23 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.4**.
+> The web interface is available in **French and English**. Module version: **2.5.5**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.5
+
+- **Gracenote channel picker**: lists every channel of the selected lineup and checks the channels active in NextPVR in active mode, in both the embedded panel and the portal dialog.
+- **Guide duration split**: choose the total Gracenote guide duration (7, 10 or 14 days) separately from the enriched-details duration (1, 7 or 14 days, capped to the total).
+- **Faster Gracenote acquisition**: duplicate programme details are processed once, series details cached for another episode are reused before downloading again, and the details cache is no longer age-purged by default (`DETAILS_MAX_AGE_DAYS=0`), while preserving HTTP 429/Retry-After handling.
+- **Download progress**: the progress window now shows downloaded MB, total guide/details duration and elapsed time alongside the phase; *Guide status* also shows the guide duration and total download time.
+- **Schedules Direct disabled by default**: the native Schedules Direct section is hidden by default on the NextPVR Guide page and can be shown again from the EPG panel; saved credentials are preserved.
+- **Original theme harmonization**: when NextPVR's original theme is selected (or forced), the embedded EPG panel switches to the neutral dark/grey NextPVR palette with blue accents and white inputs.
+- **Guide colours fixed**: listings whose recording has ended fall back to their normal/genre colour instead of staying green.
+- **Documentation**: removed the duplicated NextPVR automatic EPG settings image from the README.
+- **Validation**: 92 automated .NET tests passed, plus EPG script syntax and Retry-After tests.
+
+See `RELEASE-NOTES-2.5.5.en.md` for details.
 
 ### What's new in 2.5.4
 
@@ -113,13 +127,6 @@ See `RELEASE-NOTES-2.5.1.en.md` for details.
   logo; Search Online and the Credits link share the portal's typography (muted link, matching
   font and size, no underline).
 - **Version bump**: module version is now 2.4.1.
-
-- [TV Guide / EPG (English)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
-- [Guide TV / EPG (Français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
-
-#### NextPVR automatic EPG update settings
-
-![NextPVR automatic EPG update settings](docs/automatic_epg.jpg)
 
 ### EPG documentation
 

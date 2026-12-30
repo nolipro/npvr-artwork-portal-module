@@ -1,6 +1,54 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.5
+
+### Gracenote EPG and guide interface improvements
+
+- Listed every channel of the selected lineup in the Gracenote picker and checked only channels active in NextPVR in active mode, in both the embedded panel and the portal dialog.
+- Split the Gracenote duration into total guide days (7/10/14) and enriched-details days (1/7/14, capped to the total), persisted as `detailDays` and passed to the pipeline as `DETAILS_HOURS` (up to 336 hours).
+- Avoided repeated programme-detail processing and network requests within a run; reused cached series details from another episode before downloading and kept details cached across runs by default (`DETAILS_MAX_AGE_DAYS=0`).
+- Added live progress metadata (downloaded bytes, HTTP requests, elapsed time, guide and detail durations) to Gracenote status and displayed MB + total duration in both progress windows.
+- Persisted the total Gracenote download time and displayed it alongside the guide duration in the Guide status card.
+- Hid the native Schedules Direct section by default on NextPVR's Guide page with a toggle to show it again; saved credentials remain untouched.
+- Harmonized the embedded EPG panel with NextPVR's original theme when that theme is selected or forced.
+- Removed the completed-recording green tint so finished listings return to their normal/genre colour.
+- Kept TVTV.ca acquisition and progress behaviour unchanged.
+- Removed the duplicated automatic EPG update screenshot from the README and updated release documentation.
+- Included `NextPVR.ArtworkPortal.deps.json` in the release ZIP alongside the documentation and as a separate asset.
+- Updated module and installer versions to 2.5.5.
+
+### Validation
+
+- .NET 10 Release build successful.
+- 92 automated .NET tests passed.
+- EPG script syntax and Retry-After tests passed.
+- Production environment left untouched during preparation.
+
+## 2.5.5 (français)
+
+### Améliorations EPG Gracenote et interface du guide
+
+- Le sélecteur Gracenote liste toutes les chaînes du lineup et ne coche, en mode actif, que les chaînes actives dans NextPVR, dans le panneau intégré comme dans la fenêtre du portail.
+- Durée Gracenote fractionnée en durée totale du guide (7/10/14 jours) et durée des détails enrichis (1/7/14 jours, plafonnée au total), persistée dans `detailDays` et transmise au pipeline via `DETAILS_HOURS` (jusqu'à 336 heures).
+- Traitement des détails d'un même programme et requêtes réseau redondantes évités pendant une acquisition ; réutilisation des détails de série en cache pour un autre épisode avant tout téléchargement et conservation du cache de détails entre les exécutions par défaut (`DETAILS_MAX_AGE_DAYS=0`).
+- Métadonnées de progression live (octets téléchargés, requêtes HTTP, temps écoulé, durées du guide et des détails) ajoutées à l'état Gracenote et affichage des Mo + de la durée totale dans les deux fenêtres de progression.
+- Temps total de téléchargement Gracenote persisté et affiché avec la durée du guide dans la carte État du guide.
+- Section native Schedules Direct masquée par défaut sur la page Guide de NextPVR avec une case pour la réafficher ; les identifiants enregistrés restent intacts.
+- Harmonisation du panneau EPG intégré avec le thème original de NextPVR lorsqu'il est sélectionné ou forcé.
+- Suppression de la teinte verte des enregistrements terminés afin que les émissions reprennent leur couleur normale/genre.
+- Comportement d'acquisition et de progression TVTV.ca inchangé.
+- Suppression de la capture dupliquée des réglages EPG automatiques dans le README et mise à jour de la documentation de version.
+- Inclusion du manifeste `NextPVR.ArtworkPortal.deps.json` dans le ZIP de version avec la documentation et comme asset séparé.
+- Mise à jour des versions du module et de l'installateur vers 2.5.5.
+
+### Validation
+
+- Compilation Release .NET 10 réussie.
+- 92 tests automatisés .NET réussis.
+- Tests de syntaxe des scripts EPG et Retry-After réussis.
+- Environnement de production laissé intact pendant la préparation.
+
 ## 2.5.4
 
 ### Gracenote progress bar in the embedded EPG panel

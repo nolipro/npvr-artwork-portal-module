@@ -321,13 +321,13 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.4-gracenote-progress\"", indexText, "versioned relative css");
+        Check.Contains("href=\"./style.css?v=2.5.5-duration\"", indexText, "versioned relative css");
         Check.Contains("src=\"./app.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
-        Check.Contains("src=\"./i18n.js?v=2.5.4-channel-automap\"", indexText, "versioned relative i18n.js");
+        Check.Contains("src=\"./i18n.js?v=2.5.5-status\"", indexText, "versioned relative i18n.js");
         Check.Contains("src=\"./common.js?v=2.5.0\"", indexText, "versioned relative common.js");
         Check.Contains("src=\"./detail.js?v=2.5.0-guide-artwork\"", indexText, "versioned relative detail.js");
         Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
@@ -417,7 +417,9 @@ public static class MiddlewareTests
         Check.Contains(".guide-listing-airing-now:not([class*=\"gc_\"])", themeCss, "genre colour also wins on airing-now listings");
         Check.Contains(".bg-light:not([class*=\"gc_\"])", themeCss, "theme bg-light override does not clobber genre colours");
         var bgLightRule = themeCss.IndexOf(".bg-light:not([class*=\"gc_\"])", StringComparison.Ordinal);
-        foreach (var state in new[] { "scheduled", "recording", "ready", "failed", "conflict" })
+        Check.False(themeCss.Contains("guide-listing-ready", StringComparison.Ordinal),
+            "completed recording listings are not tinted green");
+        foreach (var state in new[] { "scheduled", "recording", "failed", "conflict" })
         {
             var selector = $"div .guide-listing.guide-listing-{state}:not([class*=\"gc_\"])";
             Check.Contains(selector, themeCss, $"theme {state} guide state covers listings without a genre class");
@@ -761,7 +763,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.5.4", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal("2.5.5", sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1514,8 +1516,8 @@ public static class MiddlewareTests
             Check.Equal("no-store", diag.Response.Headers.CacheControl.ToString(), "diagnostics no-store");
             var raw = BodyText(diag);
             var dj = TestJson.Parse(raw);
-            Check.Equal("2.5.4", dj.GetProperty("version").GetString(), "diagnostics version");
-            Check.Equal("2.5.4", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
+            Check.Equal("2.5.5", dj.GetProperty("version").GetString(), "diagnostics version");
+            Check.Equal("2.5.5", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
             var rtInfo = dj.GetProperty("runtime");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("framework").GetString()), "diagnostics framework");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("dotnetVersion").GetString()), "diagnostics dotnetVersion");

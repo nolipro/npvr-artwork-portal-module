@@ -998,12 +998,8 @@ div .guide-listing.guide-listing-recording:not([class*="gc_"]) {
   color: #fff !important;
 }
 
-div .guide-listing.guide-listing-ready,
-div .guide-listing.guide-listing-ready:not([class*="gc_"]) {
-  background-color: #047857 !important;
-  color: #d1fae5 !important;
-}
-
+/* NextPVR keeps its completed-recording class after a recording ends; do not
+   tint those listings, so they fall back to their normal/genre colour. */
 div .guide-listing.guide-listing-failed,
 div .guide-listing.guide-listing-failed:not([class*="gc_"]),
 div .guide-listing.guide-listing-conflict,

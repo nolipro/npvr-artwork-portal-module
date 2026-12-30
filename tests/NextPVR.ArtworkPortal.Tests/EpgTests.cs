@@ -1,4 +1,6 @@
+using System.IO.Compression;
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -36,6 +38,23 @@ public static class EpgTests
         tests.Add(("epg.gracenote-manual-refresh-safety", GracenoteManualRefreshSafety));
         tests.Add(("epg.gracenote-save-no-refresh", GracenoteSaveNoRefresh));
         tests.Add(("epg.gracenote-disabled-download", GracenoteDisabledDownload));
+        tests.Add(("epg.gracenote-channel-catalog", GracenoteChannelCatalogPicker));
+        tests.Add(("epg.gracenote-duration-split", GracenoteDurationSplit));
+    }
+
+    private static Task GracenoteDurationSplit()
+    {
+        var legacy = EpgSettings.Validate(new EpgOptions(true, "J0J 1R0", "", "", "gracenote", Days: 14));
+        Check.Equal(7, legacy.DetailDays, "legacy guide defaults to 7 days of details");
+        var clamped = EpgSettings.Validate(new EpgOptions(true, "J0J 1R0", "", "", "gracenote", Days: 10, DetailDays: 14));
+        Check.Equal(10, clamped.DetailDays, "details cannot exceed total duration");
+        var max = EpgSettings.Validate(new EpgOptions(true, "J0J 1R0", "", "", "gracenote", Days: 14, DetailDays: 14));
+        Check.Equal(14, max.DetailDays, "14 days of details allowed");
+        var shortGuide = EpgSettings.Validate(new EpgOptions(true, "J0J 1R0", "", "", "gracenote", Days: 7, DetailDays: 14));
+        Check.Equal(7, shortGuide.DetailDays, "7-day guide clamps details to 7 days");
+        Check.Equal(7, EpgSettings.ResolveDetailDays(0, 0), "default total/detail fallback");
+        Check.Equal(14, EpgSettings.ResolveDetailDays(15, 14), "guide capped to 15 days with 14 detail days");
+        return Task.CompletedTask;
     }
 
     private static Task PostalValidation()
@@ -629,6 +648,83 @@ public static class EpgTests
 
         Check.False(runtime.Epg.Get(EpgSettings.GracenoteSource).Enabled,
             "download does not enable Gracenote");
+    }
+
+    private static async Task GracenoteChannelCatalogPicker()
+    {
+        var root = TestEnv.PathOf("epg-gracenote-channel-catalog");
+        var runtime = new PortalRuntime(TestConfig.Make(root));
+        var artworkDirectory = Path.GetDirectoryName(runtime.Epg.GracenoteXmltvPath)!;
+        var gracenoteDirectory = Path.Combine(artworkDirectory, "gracenote");
+        var cacheDirectory = Path.Combine(gracenoteDirectory, "cache");
+        Directory.CreateDirectory(cacheDirectory);
+
+        // Grid responses contain the complete lineup, including channels absent
+        // from the filtered XMLTV guide (active/selected channel modes).
+        var grid = """
+            {
+              "channels": [
+                { "channelId": "999", "channelNo": "10.1", "callSign": "CFHDDT" },
+                { "channelId": "45867", "channelNo": "2.1", "callSign": "CBFTDT" },
+                { "channelId": "53498", "channelNo": "03.2", "callSign": "WCAXDT2" },
+                { "channelId": "45867", "channelNo": "2.1", "callSign": "DUPLICATE" },
+                { "channelId": "102444", "channelNo": "3.3", "callSign": "" },
+                { "channelNo": "4.1", "callSign": "MISSING" }
+              ]
+            }
+            """;
+        WriteGzip(Path.Combine(cacheDirectory, "1798329600000.js.gz"), grid);
+        WriteGzip(Path.Combine(cacheDirectory, "1799614800000.js.gz"), "{ invalid grid json");
+        File.WriteAllText(
+            GracenoteChannelCatalog.PathFor(gracenoteDirectory),
+            "{\"source\":\"other\"}",
+            Encoding.UTF8);
+
+        // The guide itself only contains one of the lineup channels.
+        File.WriteAllText(runtime.Epg.GracenoteXmltvPath, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <tv>
+              <channel id="I2.1.45867.gracenote.com">
+                <display-name>2.1 CBFTDT</display-name>
+              </channel>
+            </tv>
+            """, Encoding.UTF8);
+
+        var response = await Send(runtime, "epg/channels?source=gracenote");
+        Check.Equal(200, response.status, "Gracenote channel list status");
+        var json = TestJson.Parse(response.body);
+        Check.True(json.GetProperty("available").GetBoolean(), "Gracenote guide marked available");
+        var listed = json.GetProperty("channels").EnumerateArray().ToArray();
+        Check.Equal(3, listed.Length, "catalog lists all lineup channels");
+        Check.Equal("I2.1.45867.gracenote.com", listed[0].GetProperty("id").GetString(), "natural sort 2.1 first");
+        Check.Equal("2.1 CBFTDT", listed[0].GetProperty("name").GetString(), "first channel name");
+        Check.Equal("I3.2.53498.gracenote.com", listed[1].GetProperty("id").GetString(), "natural sort 3.2 second");
+        Check.Equal("3.2 WCAXDT2", listed[1].GetProperty("name").GetString(), "leading zero channel number normalized");
+        Check.Equal("I10.1.999.gracenote.com", listed[2].GetProperty("id").GetString(), "natural sort 10.1 last");
+        Check.Equal("10.1 CFHDDT", listed[2].GetProperty("name").GetString(), "third channel name");
+
+        var catalogPath = GracenoteChannelCatalog.PathFor(gracenoteDirectory);
+        Check.True(File.Exists(catalogPath), "channel catalog persisted beside the cache");
+        using (var catalog = JsonDocument.Parse(File.ReadAllText(catalogPath, Encoding.UTF8)))
+        {
+            Check.Equal("gracenote", catalog.RootElement.GetProperty("source").GetString(), "catalog source");
+            Check.Equal(3, catalog.RootElement.GetProperty("channels").GetArrayLength(), "persisted catalog channel count");
+        }
+
+        // Once persisted, the catalog keeps working even if the grid cache is cleared.
+        Directory.Delete(cacheDirectory, recursive: true);
+        var persisted = TestJson.Parse(
+            (await Send(runtime, "epg/channels?source=gracenote")).body);
+        Check.Equal(3, persisted.GetProperty("channels").GetArrayLength(),
+            "persisted catalog reused without cache");
+    }
+
+    private static void WriteGzip(string path, string content)
+    {
+        using var stream = File.Create(path);
+        using var gzip = new GZipStream(stream, CompressionLevel.SmallestSize);
+        var bytes = Encoding.UTF8.GetBytes(content);
+        gzip.Write(bytes, 0, bytes.Length);
     }
 
     private static async Task GracenoteSaveNoRefresh()

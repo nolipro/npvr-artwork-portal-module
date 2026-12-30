@@ -6,7 +6,7 @@
   <meta name="robots" content="noindex, nofollow">
   <title>Artwork Portal · NextPVR</title>
   <link rel="icon" href="./favicon.svg?v=2.5.0" type="image/svg+xml">
-  <link rel="stylesheet" href="./style.css?v=2.5.4-gracenote-progress">
+  <link rel="stylesheet" href="./style.css?v=2.5.5-duration">
 </head>
 <body>
   <!-- Session NextPVR requise (le portail réutilise la session de NextPVR) -->
@@ -176,13 +176,20 @@
               <p id="epgLineupHint" class="hint small" data-i18n="epg.lineupHint">Le lineup est résolu automatiquement selon le code postal et la réception.</p>
             </div>
             <div id="epgGracenoteFields" class="epg-fields" hidden>
-              <label for="epgGracenoteDays" data-i18n="epg.gracenoteDays">Durée du guide Gracenote</label>
-              <select id="epgGracenoteDays" disabled>
-                <option value="1" data-i18n="epg.oneDay">1 jour</option>
-                <option value="2" data-i18n="epg.twoDays">2 jours</option>
-                <option value="3" data-i18n="epg.threeDays">3 jours</option>
-<option value="7" data-i18n="epg.sevenDays">7 jours</option>
-              </select>
+              <div id="epgGracenoteDaysGroup" class="epg-gracenote-days-group">
+                <label for="epgGracenoteDays" data-i18n="epg.gracenoteDays">Durée du guide Gracenote</label>
+                <select id="epgGracenoteDays" disabled>
+                  <option value="7" data-i18n="epg.sevenDays">7 jours</option>
+                  <option value="10" data-i18n="epg.tenDays">10 jours</option>
+                  <option value="14" data-i18n="epg.fourteenDays">14 jours</option>
+                </select>
+                <label for="epgGracenoteDetailDays" data-i18n="epg.gracenoteDetailDays">Détails enrichis (jours)</label>
+                <select id="epgGracenoteDetailDays" disabled>
+                  <option value="1" data-i18n="epg.oneDay">1 jour</option>
+                  <option value="7" data-i18n="epg.sevenDays">7 jours</option>
+                  <option value="14" data-i18n="epg.fourteenDays">14 jours</option>
+                </select>
+              </div>
               <label for="epgGracenoteCountry" data-i18n="epg.country">Pays</label>
               <select id="epgGracenoteCountry">
                 <option value="CA" data-i18n="epg.countryCanada">Canada</option>
@@ -277,10 +284,10 @@
     </div>
   </dialog>
 
-  <script src="./i18n.js?v=2.5.4-channel-automap" defer></script>
+  <script src="./i18n.js?v=2.5.5-status" defer></script>
   <script src="./common.js?v=2.5.0" defer></script>
   <script src="./detail.js?v=2.5.0-guide-artwork" defer></script>
   <script src="./app.js?v=2.5.0-tvtv-auto" defer></script>
-  <script src="./epg.js?v=2.5.4-channel-automap" defer></script>
+  <script src="./epg.js?v=2.5.5-status" defer></script>
 </body>
 </html>

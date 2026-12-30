@@ -635,6 +635,9 @@ a { color: var(--accent-2); }
 .epg-fields { display: grid; grid-template-columns: minmax(120px, 185px) minmax(0, 1fr); gap: .45rem .75rem; align-items: center; }
 .epg-fields > label { font-size: .82rem; color: var(--muted); }
 .epg-fields > .hint { grid-column: 1 / -1; }
+.epg-gracenote-days-group { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: .45rem .65rem; min-width: 0; }
+.epg-gracenote-days-group label { margin: 0; white-space: nowrap; font-size: .82rem; color: var(--muted); }
+#epgDialog .epg-gracenote-days-group select { width: auto; min-width: 105px; max-width: 140px; flex: 0 0 auto; }
 .epg-field-label { font-size: .82rem; color: var(--muted); }
 .epg-channel-mode, .epg-channel-tools { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; }
 .epg-channel-mode label { display: flex; align-items: center; gap: .4rem; margin: 0; }
