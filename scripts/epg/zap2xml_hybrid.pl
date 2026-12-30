@@ -293,6 +293,9 @@ if (defined($options{z})) {
   &parseTVGIcons() if defined($iconDir);
   $gridHours = 3;
   $maxCount = $days * (24 / $gridHours);
+  # Avec -s 0, le premier créneau est aligné jusqu'à 3 h dans le passé :
+  # un créneau supplémentaire garantit N jours complets à partir de maintenant.
+  $maxCount++ if ($start == 0);
   $offset = $start * 3600 * 24 * 1000;
   $ms = &hourToMillis() + $offset;
 
@@ -341,6 +344,9 @@ if (defined($options{z})) {
   &login() if !defined($options{a}); # get favorites
   $gridHours = 3;
   $maxCount = $days * (24 / $gridHours);
+  # Avec -s 0, le premier créneau est aligné jusqu'à 3 h dans le passé :
+  # un créneau supplémentaire garantit N jours complets à partir de maintenant.
+  $maxCount++ if ($start == 0);
   $offset = $start * 3600 * 24 * 1000;
   $ms = &hourToMillis() + $offset;
   for ($count=0; $count < $maxCount; $count++) {

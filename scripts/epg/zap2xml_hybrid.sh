@@ -415,7 +415,11 @@ download_guide() {
                -o "$DOWNLOADED_XML")
 
     [ -n "${GRACENOTE_POSTAL_CODE:-}" ] && cmd+=(-Z "$GRACENOTE_POSTAL_CODE")
-    [ -n "$GUIDE_DAYS" ] && cmd+=(-d "$GUIDE_DAYS")
+    if [ -n "$GUIDE_DAYS" ]; then
+        # -d N couvre N jours à partir du début de journée ; -s 0 démarre au
+        # créneau courant pour ne pas consommer un jour dans le passé.
+        cmd+=(-d "$GUIDE_DAYS" -s 0)
+    fi
     cmd+=(-S "$GRACENOTE_REQUEST_DELAY")
     [ "$INCLUDE_PROGRAM_ICONS" -eq 1 ] && cmd+=(-I)
     [ "$INCLUDE_DETAILS" -eq 1 ] && cmd+=(-D)

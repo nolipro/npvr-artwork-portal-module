@@ -7,6 +7,7 @@
 
 - Added the **Hide unselected** / **Show unselected** channel picker button (portal dialog and embedded NextPVR panel).
 - Redesigned compact three-column channel tiles with guide logos, numeric channel IDs and clearer selected/unselected states, fixing the iPad selection-mode overflow; TVTV grid channel icons are now written to XMLTV and older guides reuse matching Gracenote logos.
+- Fixed Gracenote guide coverage: selected durations now start at the current grid slot (no yesterday offset) and fetch an extra 3-hour chunk so 14 days cover 14 real days from now.
 - Localized TVTV.ca and Gracenote download phases, details and main errors in French or English according to the portal language.
 - Added TVTV.ca website artwork URLs (`/api/v2/gn/pi/assets/...`) to TVTV.ca artwork search alongside downloaded guide artwork, and kept series key art as a secondary guide icon.
 - Open NextPVR button now targets `guide.html`.
@@ -21,6 +22,7 @@
 
 - Ajout du bouton **Masquer les non sélectionnées** / **Afficher les non sélectionnées** dans le sélecteur de chaînes (fenêtre du portail et panneau intégré NextPVR).
 - Refonte des tuiles de chaînes compactes sur trois colonnes avec logos du guide, identifiants numériques et distinction sélectionnée/non sélectionnée plus claire, avec correction du débordement des modes de sélection sur iPad ; les icônes de chaînes de la grille TVTV sont désormais écrites dans le XMLTV et les anciens guides réutilisent les logos Gracenote correspondants.
+- Correction de la couverture du guide Gracenote : les durées sélectionnées démarrent au créneau courant (sans décalage à la veille) et récupèrent un créneau de 3 h supplémentaire pour que 14 jours couvrent 14 jours réels à partir de maintenant.
 - Localisation des phases, détails et principales erreurs de téléchargement TVTV.ca et Gracenote en français ou en anglais selon la langue du portail.
 - Ajout des URLs d’artworks du site TVTV.ca (`/api/v2/gn/pi/assets/...`) à la recherche TVTV.ca en plus des artworks du guide téléchargé, et conservation de l’image de série comme icône secondaire du guide.
 - Le bouton Ouvrir NextPVR pointe désormais vers `guide.html`.

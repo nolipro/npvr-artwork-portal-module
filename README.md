@@ -12,6 +12,7 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 - **EPG channel picker**: added a **Hide unselected** / **Show unselected** button next to **Deselect all**; selected channels remain checked and visible while unselected channels can be hidden or shown again.
 - **Channel tiles**: compact three-column channel cards with checkboxes, channel number pills, channel logos from the guide and the numeric guide channel ID under the name (for example `72750` for CHLTDT), preserving the selected/unselected colour distinction without zoom effects and fixing the selection-mode overflow on iPad.
+- **Gracenote guide coverage**: when 14 days (or any other duration) is selected, the Gracenote guide now starts at the current grid slot instead of yesterday and fetches one extra 3-hour chunk, so it covers the full requested real duration from now.
 - **Localized progress messages**: TVTV.ca and Gracenote download phases and status details now follow the Artwork Portal language (French for FR, English otherwise).
 - **TVTV.ca website artwork**: TVTV.ca artwork search now includes the newer website poster/background URLs (`https://www.tvtv.ca/api/v2/gn/pi/assets/...`) alongside the downloaded guide artwork, and series key art is kept as an additional guide icon.
 - **Open NextPVR button**: the portal's **Open NextPVR** button now opens NextPVR's `guide.html` page instead of `index.html`.
