@@ -499,7 +499,7 @@
       copy.className = 'ap-epg-channel-copy';
       const title = document.createElement('span');
       title.className = 'ap-epg-channel-name';
-      title.textContent = numbered ? numbered[1] + ' - ' + numbered[2] : name;
+      title.textContent = numbered ? numbered[2] : name;
       const guideId = document.createElement('span');
       guideId.className = 'ap-epg-channel-id';
       guideId.textContent = channelNumericId(channel);
