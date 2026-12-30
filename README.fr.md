@@ -4,9 +4,17 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.6**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.7**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.7
+
+- **Affiches du guide** : les variantes verticales TMS (`p<id>_v_...`) sont désormais acceptées comme affiches, corrigeant l’absence de résultat pour *Destin de femmes*.
+- **Ordre de la recherche automatique** : les sources du guide (Gracenote, TVTV.ca, Grille TV) passent avant les fournisseurs externes afin que les affiches localisées du guide (comme *Louis Cyr*) apparaissent en premier.
+- **Validation** : 92 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.7.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.6
 

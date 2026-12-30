@@ -376,8 +376,8 @@
   }
 
   // TMS guide thumbnails are typed in their asset name:
-  //   p<id>_p_v... = series/movie poster, p<id>_b_v... = 16:9 background,
-  //   p<id>_e_v... = episode still (often a cast/scene photo).
+  //   p<id>_p_v... = series/movie poster, p<id>_v_v... = vertical poster variant,
+  //   p<id>_b_v... = 16:9 background, p<id>_e_v... = episode still (cast/scene photo).
   // Guide sources must not offer episode stills as posters.
   function tmsArtworkType(url) {
     const m = /\/assets\/[^/?#]*_([a-z])_[^/?#]*\.(?:jpe?g|png|webp)(?:[?#]|$)/i.exec(String(url || ''));
@@ -386,7 +386,7 @@
 
   function guideSuggestionAllowed(url, kind) {
     const type = tmsArtworkType(url);
-    if (kind === 'poster') return type === 'p';
+    if (kind === 'poster') return type === 'p' || type === 'v';
     if (kind === 'fanart' || kind === 'landscape') return type === 'b' || type === 'e';
     return false;
   }
@@ -725,10 +725,10 @@
     async function loadAuto(title, kind) {
       results.textContent = t('detail.searching');
       const settled = await Promise.allSettled([
+        loadGuideGroups(title, kind),
         loadNextPvrGroups(title, kind),
         loadTmdbGroups(title, kind),
         loadTvmazeGroups(title, kind),
-        loadGuideGroups(title, kind),
       ]);
       if (!panel.isConnected || base !== currentBase || token !== onlineRequest || source.value !== 'auto') return;
       results.replaceChildren();

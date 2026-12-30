@@ -4,9 +4,17 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.6**.
+> The web interface is available in **French and English**. Module version: **2.5.7**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.7
+
+- **Guide posters**: TMS vertical poster assets (`p<id>_v_...`) are now accepted as posters, fixing missing results such as *Destin de femmes*.
+- **Auto artwork search ordering**: guide sources (Gracenote, TVTV.ca, TV Grid) are listed before external providers so localized guide posters (such as *Louis Cyr*) appear first.
+- **Validation**: 92 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.7.en.md` for details.
 
 ### What's new in 2.5.6
 

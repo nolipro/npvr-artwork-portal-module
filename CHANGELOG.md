@@ -1,6 +1,24 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.7
+
+### Guide artwork search fixes
+
+- Accepted TMS vertical-poster assets (`p<id>_v_...`) in guide artwork suggestions so French posters such as *Destin de femmes* are found.
+- Listed guide sources (Gracenote, TVTV.ca, TV Grid) first in automatic artwork search so localized guide posters such as *Louis Cyr* appear before external English posters.
+- Updated `detail.js` and asset cache versions to 2.5.7.
+- Validation: 92 automated .NET tests passed.
+
+## 2.5.7 (français)
+
+### Corrections de la recherche d'affiches du guide
+
+- Acceptation des variantes d'affiche verticale TMS (`p<id>_v_...`) dans les suggestions du guide, afin de trouver les affiches françaises comme *Destin de femmes*.
+- Affichage des sources du guide (Gracenote, TVTV.ca, Grille TV) en premier dans la recherche automatique pour que les affiches localisées comme *Louis Cyr* passent avant les affiches anglaises externes.
+- Mise à jour de `detail.js` et des versions de cache des ressources vers 2.5.7.
+- Validation : 92 tests automatisés .NET réussis.
+
 ## 2.5.6
 
 ### TVTV.ca refresh button and one-click deployment tooling
