@@ -4,9 +4,17 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.5**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.6**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.6
+
+- **Mode 3 boutons TVTV.ca** : l’écran EPG TVTV.ca affiche désormais **Enregistrer et télécharger**, **Actualiser le guide** et **Télécharger XMLTV** ; l’action manuelle Actualiser fonctionne pour TVTV.ca comme pour Gracenote.
+- **Mise à jour en un clic** : `scripts/update-stack.sh` met à jour le commit du module et/ou l’image de base NextPVR en conservant `/config`, volumes, secrets et réglages, avec sauvegardes automatiques et suggestions de réglages selon l’environnement.
+- **Validation** : 92 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.6.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.5
 

@@ -790,6 +790,14 @@ public static class EpgTests
             (await Send(runtime, "epg/refresh", "POST")).status,
             "disabled Gracenote cannot refresh");
 
+        Check.Equal(409,
+            (await Send(runtime, "epg/refresh?source=tvtv", "POST")).status,
+            "disabled TVTV.ca cannot refresh");
+
+        Check.Equal(409,
+            (await Send(runtime, "epg/refresh?source=local", "POST")).status,
+            "local source cannot refresh");
+
         var status = TestJson.Parse(
             (await Send(runtime, "epg/config?source=gracenote")).body);
 

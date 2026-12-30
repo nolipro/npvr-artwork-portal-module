@@ -1,6 +1,24 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.6
+
+### TVTV.ca refresh button and one-click deployment tooling
+
+- Added a manual **Refresh guide** action for TVTV.ca and exposed the same three-button footer as Gracenote: **Save and download**, **Refresh guide**, **Download XMLTV** (both embedded panel and portal dialog).
+- Added `scripts/update-stack.sh` with `check`, `update-portal`, `update-nextpvr`, `update-all` and `install` commands, automatic Docker Compose stack detection, `/config` and Compose backups, configuration-preserving redeploy checks and environment-aware installation suggestions.
+- Updated `NextPVR.ArtworkPortal` version to 2.5.6 and refreshed embedded asset cache versions.
+- Validation: 92 automated .NET tests passed.
+
+## 2.5.6 (français)
+
+### Bouton Actualiser TVTV.ca et outil de déploiement en un clic
+
+- Ajout de l'action manuelle **Actualiser le guide** pour TVTV.ca et du même pied de page à trois boutons que Gracenote : **Enregistrer et télécharger**, **Actualiser le guide**, **Télécharger XMLTV** (panneau intégré et fenêtre du portail).
+- Ajout de `scripts/update-stack.sh` avec les commandes `check`, `update-portal`, `update-nextpvr`, `update-all` et `install`, détection automatique de la pile Docker Compose, sauvegardes de `/config` et du fichier Compose, vérifications après redéploiement sans perte de configuration et suggestions d'installation adaptées à l'environnement.
+- Mise à jour de la version `NextPVR.ArtworkPortal` vers 2.5.6 et des versions de cache des ressources intégrées.
+- Validation : 92 tests automatisés .NET réussis.
+
 ## 2.5.5
 
 ### Gracenote EPG and guide interface improvements

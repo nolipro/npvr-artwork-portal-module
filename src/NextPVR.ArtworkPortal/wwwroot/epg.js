@@ -432,7 +432,7 @@
     }
     if (!tvtv) setSourceStatus('');
     el('epgSave').textContent = t(tvtv ? 'epg.save' : (gracenote ? 'epg.saveGracenote' : 'epg.saveLocal'));
-    el('epgRefresh').hidden = !gracenote;
+    el('epgRefresh').hidden = source === 'local';
     updateControls();
   }
 
@@ -456,7 +456,7 @@
     updateChannelSummary();
     el('epgSave').disabled = ro || saving;
     el('epgRefresh').disabled = ro || saving ||
-      source !== 'gracenote' || !el('epgEnabled').checked ||
+      (source !== 'gracenote' && source !== 'tvtv') || !el('epgEnabled').checked ||
       !!(config && config.guide && config.guide.running);
     el('epgImport').disabled = ro || saving || (source !== 'local' && source !== 'gracenote') || !el('epgEnabled').checked;
   }
@@ -982,7 +982,8 @@
   });
 
   el('epgRefresh').addEventListener('click', async () => {
-    if (readonly() || saving || el('epgSource').value !== 'gracenote' ||
+    const source = el('epgSource').value || 'tvtv';
+    if (readonly() || saving || (source !== 'gracenote' && source !== 'tvtv') ||
         !el('epgEnabled').checked ||
         (config && config.guide && config.guide.running)) return;
 
@@ -993,7 +994,7 @@
     setMessage(t('epg.refreshStarting'));
 
     try {
-      const result = await P.api('api/epg/refresh', {
+      const result = await P.api('api/epg/refresh?source=' + encodeURIComponent(source), {
         method: 'POST'
       });
 

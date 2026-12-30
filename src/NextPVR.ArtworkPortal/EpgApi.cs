@@ -339,23 +339,42 @@ public static class EpgApi
     public static async Task RefreshAsync(
         HttpContext ctx,
         EpgSettings settings,
+        TvtvNativeEpg tvtv,
         GracenoteEpg gracenote)
     {
-        var options = settings.Get(EpgSettings.GracenoteSource);
-
-        if (!options.Enabled)
-            throw new HttpError(409, "Gracenote est désactivé.");
-
-        if (!gracenote.StartRefresh(options))
-            throw new HttpError(409,
-                "Acquisition déjà en cours ou configuration Gracenote incomplète.");
+        var requested = ctx.Request.Query["source"];
+        var source = requested.Count > 0
+            ? EpgSettings.NormalizeSource(requested.ToString())
+            : EpgSettings.GracenoteSource;
+        if (source == EpgSettings.TvtvSource)
+        {
+            var options = settings.Get(EpgSettings.TvtvSource);
+            if (!options.Enabled)
+                throw new HttpError(409, "TVTV.ca est désactivé.");
+            if (!tvtv.StartRefresh(options))
+                throw new HttpError(409,
+                    "Acquisition TVTV.ca déjà en cours ou configuration incomplète.");
+        }
+        else if (source == EpgSettings.GracenoteSource)
+        {
+            var options = settings.Get(EpgSettings.GracenoteSource);
+            if (!options.Enabled)
+                throw new HttpError(409, "Gracenote est désactivé.");
+            if (!gracenote.StartRefresh(options))
+                throw new HttpError(409,
+                    "Acquisition déjà en cours ou configuration Gracenote incomplète.");
+        }
+        else
+        {
+            throw new HttpError(409, "Cette source ne peut pas être téléchargée.");
+        }
 
         ctx.Response.StatusCode = StatusCodes.Status202Accepted;
 
         await ctx.Response.WriteAsJsonAsync(new
         {
             started = true,
-            source = EpgSettings.GracenoteSource
+            source
         }).ConfigureAwait(false);
     }
 

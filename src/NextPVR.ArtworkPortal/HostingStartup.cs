@@ -397,7 +397,7 @@ public static class PortalMiddleware
                     await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper).ConfigureAwait(false);
                     return;
                 case "epg/refresh":
-                    await EpgApi.RefreshAsync(ctx, runtime.Epg, runtime.Gracenote).ConfigureAwait(false);
+                    await EpgApi.RefreshAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote).ConfigureAwait(false);
                     return;
                 case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);
