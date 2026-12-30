@@ -376,18 +376,26 @@
   }
 
   // TMS guide thumbnails are typed in their asset name:
-  //   p<id>_p_v... = series/movie poster, p<id>_v_v... = vertical poster variant,
-  //   p<id>_b_v... = 16:9 background, p<id>_e_v... = episode still (cast/scene photo).
-  // Guide sources must not offer episode stills as posters.
-  function tmsArtworkType(url) {
-    const m = /\/assets\/[^/?#]*_([a-z])_[^/?#]*\.(?:jpe?g|png|webp)(?:[?#]|$)/i.exec(String(url || ''));
-    return m ? m[1].toLowerCase() : '';
+  //   p<id>_p_... = series/movie poster, p<id>_v_... = vertical poster variant,
+  //   p<id>_b_v... = vertical key art (poster), p<id>_b_h... = 16:9 background,
+  //   p<id>_e_... = episode still (cast/scene photo, landscape/fanart only).
+  // Poster-type artwork must only be offered for Poster; horizontal backgrounds
+  // and episode stills are offered for Fanart/Landscape.
+  function tmsArtworkKind(url) {
+    const m = /\/assets\/[^/?#]*_([a-z])_([a-z])\d*_[^/?#]*\.(?:jpe?g|png|webp)(?:[?#]|$)/i.exec(String(url || ''));
+    if (!m) return '';
+    const type = m[1].toLowerCase();
+    const variant = m[2].toLowerCase();
+    if (type === 'p' || type === 'v') return 'poster';
+    if (type === 'b') return variant === 'v' ? 'poster' : (variant === 'h' ? 'landscape' : 'background');
+    if (type === 'e') return 'landscape';
+    return 'other';
   }
 
   function guideSuggestionAllowed(url, kind) {
-    const type = tmsArtworkType(url);
-    if (kind === 'poster') return type === 'p' || type === 'v' || type === 'b';
-    if (kind === 'fanart' || kind === 'landscape') return type === 'b' || type === 'e';
+    const cls = tmsArtworkKind(url);
+    if (kind === 'poster') return cls === 'poster';
+    if (kind === 'fanart' || kind === 'landscape') return cls === 'landscape';
     return false;
   }
 

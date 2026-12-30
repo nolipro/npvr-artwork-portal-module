@@ -72,6 +72,7 @@ public static class NextPvrUi
         "epg.lineupEmpty", "epg.lineupChoose", "epg.lineupChooseHint", "epg.lineupHint",
         "epg.lineupLoading", "epg.lineupReady", "epg.lineupNone", "epg.lineupOffline",
         "epg.save", "epg.saveLocal", "epg.saveGracenote", "epg.saving", "epg.saved", "epg.savedAuto",
+        "epg.refresh", "epg.refreshConfirm", "epg.refreshStarting", "epg.refreshStarted", "epg.refreshFailed",
         "epg.needPostal", "epg.needReception", "epg.needLineup", "epg.statusSource",
         "epg.statusLineup", "epg.statusZone", "epg.statusChannels", "epg.statusProgrammes",
         "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever", "epg.statusSize",
@@ -815,7 +816,7 @@ public static class NextPvrUi
             if (headEnd >= 0)
             {
                 updated = updated.Insert(headEnd,
-                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.9\">\n");
+                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.10\">\n");
                 changed = true;
             }
         }
@@ -826,7 +827,7 @@ public static class NextPvrUi
             if (bodyIdx >= 0)
             {
                 updated = updated.Insert(bodyIdx,
-                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.9\"></script>\n");
+                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.10\"></script>\n");
                 changed = true;
             }
         }

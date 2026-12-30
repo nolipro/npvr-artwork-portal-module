@@ -4,9 +4,19 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.9**.
+> The web interface is available in **French and English**. Module version: **2.5.10**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.10
+
+- **EPG buttons fixed**: **Save** (FR: **Enregistrer**) now only saves settings for both TVTV.ca and Gracenote; **Refresh guide** starts the download and works from both the portal dialog and the embedded NextPVR panel (no blocking browser confirmation).
+- **Portal language in embedded EPG**: the NextPVR Guide panel now follows the Artwork Portal FR/EN selection and browser language instead of NextPVR's own language setting.
+- **Artwork search filtering**: vertical TMS posters/key art (`p`, `v`, `b_v`) are offered only for **Poster**; horizontal backgrounds (`b_h`) and episode stills (`e`) are offered only for **Fanart** and **Landscape**.
+- **Guide poster priority**: downloaded-guide artwork is now listed before TVTV.ca website extras, so a poster/key art present in the guide is the first/default choice when available, while the other formats keep their existing logic.
+- **Validation**: 96 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.10.en.md` for details.
 
 ### What's new in 2.5.9
 
@@ -39,7 +49,7 @@ See `RELEASE-NOTES-2.5.7.en.md` for details.
 
 ### What's new in 2.5.6
 
-- **TVTV.ca 3-button mode**: the TVTV.ca EPG screen now shows **Save and download**, **Refresh guide** and **Download XMLTV**, and the manual Refresh action works for TVTV.ca as well as Gracenote.
+- **TVTV.ca 3-button mode**: the TVTV.ca EPG screen shows **Save**, **Refresh guide** and **Download XMLTV**; the manual Refresh action works for TVTV.ca as well as Gracenote.
 - **One-click stack updates**: `scripts/update-stack.sh` updates the module commit and/or the NextPVR base image while preserving `/config`, volumes, secrets and settings, with automatic backups and guided environment-aware installation suggestions.
 - **Validation**: 92 automated .NET tests passed.
 
@@ -108,8 +118,8 @@ See `RELEASE-NOTES-2.5.1.en.md` for details.
 ### What's new in 2.5.0
 
 - **Automated TVTV.ca guide**: **Settings → Guide** (`/epg.html`) now embeds a two-column guide
-  panel under **Schedules Direct** (postal code, reception, provider/lineup, **Save and download**,
-  **Download XMLTV**, plus a status card). An optional daily time downloads TVTV.ca automatically
+  panel under **Schedules Direct** (postal code, reception, provider/lineup, **Save**,
+  **Refresh guide**, **Download XMLTV**, plus a status card). An optional daily time downloads TVTV.ca automatically
   at the chosen local time, even when no page is open. `artwork-portal/tvtv.xml` is automatically
   registered as an XMLTV source in **Settings → Guide → EPG Sources** through NextPVR's API, with a
   documented manual fallback; see `EPG-LOCAL.en.md`.

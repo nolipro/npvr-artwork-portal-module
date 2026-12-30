@@ -1032,8 +1032,6 @@
         !el('epgEnabled').checked ||
         (config && config.guide && config.guide.running)) return;
 
-    if (!window.confirm(t('epg.refreshConfirm'))) return;
-
     saving = true;
     updateControls();
     setMessage(t('epg.refreshStarting'));

@@ -483,7 +483,7 @@ public sealed class TvtvArtworkService
 
         var liveSuggestions = BuildSuggestions(rows, normalized);
         var websiteSuggestions = await BuildWebsiteSuggestionsAsync(rows, normalized, ct).ConfigureAwait(false);
-        var merged = MergeSuggestions(websiteSuggestions, liveSuggestions, localSuggestions);
+        var merged = MergeSuggestions(localSuggestions, liveSuggestions, websiteSuggestions);
         return SerializeSuggestions(merged);
     }
 

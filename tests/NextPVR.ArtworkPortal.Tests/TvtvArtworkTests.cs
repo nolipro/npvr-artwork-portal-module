@@ -273,9 +273,9 @@ public static class TvtvArtworkTests
         Check.Equal(true, res["available"], "TVTV website search available");
         var list = ((IEnumerable<Dictionary<string, object?>>)res["suggestions"]!).ToList();
         Check.Equal(2, list.Count, "website poster included alongside guide artwork");
-        Check.Equal(websiteAsset, list[0]["url"], "TVTV website poster URL first");
-        Check.Equal("api/tvtv/preview?url=" + Uri.EscapeDataString(websiteAsset), list[0]["preview"], "website poster preview endpoint");
-        Check.Equal("https://zpmc.tmsimg.com/assets/p32384285_e_v4_aa.jpg", list[1]["url"], "guide artwork kept alongside website poster");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p32384285_e_v4_aa.jpg", list[0]["url"], "guide artwork first");
+        Check.Equal(websiteAsset, list[1]["url"], "TVTV website poster URL alongside guide artwork");
+        Check.Equal("api/tvtv/preview?url=" + Uri.EscapeDataString(websiteAsset), list[1]["preview"], "website poster preview endpoint");
         Check.True(handler.Requests.Any(u => u.Contains("/dlg/program?id=EP048482030063", StringComparison.Ordinal)), "program dialog endpoint queried for website artwork");
     }
 

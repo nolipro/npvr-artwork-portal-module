@@ -48,7 +48,8 @@ public static class EpgApi
         }
         else if (source == EpgSettings.TvtvSource)
         {
-            tvtv.EnsureFresh(current);
+            // Freshness is handled by TvtvAutoUpdateService; status/save calls
+            // must not launch a download (Refresh guide does that explicitly).
             guide = tvtv.Status(current);
         }
         else
@@ -497,8 +498,9 @@ public static class EpgApi
             gracenote.SaveCredentials(gracenoteUsername, gracenotePassword);
         }
         settings.Save(validated);
-        if (validated.Source == EpgSettings.TvtvSource && validated.Enabled) tvtv.StartRefresh(validated);
-        else if (validated.Source == EpgSettings.TvtvSource) tvtv.Cancel();
+        // Saving settings must not start a download; the Refresh guide button
+        // launches acquisition explicitly for both TVTV.ca and Gracenote.
+        if (validated.Source == EpgSettings.TvtvSource) tvtv.Cancel();
         if (validated.Source == EpgSettings.GracenoteSource && !validated.Enabled) gracenote.Cancel();
         await JsonAsync(ctx, Status(settings, tvtv, gracenote, autoMapper, validated.Source)).ConfigureAwait(false);
     }
@@ -517,23 +519,21 @@ public static class EpgApi
         {
             var options = settings.Get(EpgSettings.TvtvSource);
             if (!options.Enabled)
-                throw new HttpError(409, "TVTV.ca est désactivé.");
+                throw new HttpError(409, PortalI18n.T("epg.error.refreshTvtvDisabled"));
             if (!tvtv.StartRefresh(options))
-                throw new HttpError(409,
-                    "Acquisition TVTV.ca déjà en cours ou configuration incomplète.");
+                throw new HttpError(409, PortalI18n.T("epg.error.refreshTvtvStart"));
         }
         else if (source == EpgSettings.GracenoteSource)
         {
             var options = settings.Get(EpgSettings.GracenoteSource);
             if (!options.Enabled)
-                throw new HttpError(409, "Gracenote est désactivé.");
+                throw new HttpError(409, PortalI18n.T("epg.error.refreshGracenoteDisabled"));
             if (!gracenote.StartRefresh(options))
-                throw new HttpError(409,
-                    "Acquisition déjà en cours ou configuration Gracenote incomplète.");
+                throw new HttpError(409, PortalI18n.T("epg.error.refreshGracenoteStart"));
         }
         else
         {
-            throw new HttpError(409, "Cette source ne peut pas être téléchargée.");
+            throw new HttpError(409, PortalI18n.T("epg.error.refreshSource"));
         }
 
         ctx.Response.StatusCode = StatusCodes.Status202Accepted;

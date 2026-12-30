@@ -442,7 +442,7 @@ public static class UiIntegrationTests
         Check.True(sdFormEnd > 0 && modalAt > sdFormEnd && sectionAt > modalAt && vueScriptAt > sectionAt,
             "EPG panel placed under Schedules Direct, outside Vue's #app mount and before its scripts");
         Check.Contains("<div class=\"container-fluid\" id=\"nextpvr-epg-container\">", text, "EPG panel keeps the page container width");
-        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.9\">",
+        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.10\">",
             text, "versioned EPG panel stylesheet in head");
         Check.True(text.IndexOf("id=\"nextpvr-epg-style\"", StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal),
             "EPG stylesheet in head (inline styles inside #app are stripped by Vue)");
@@ -475,13 +475,13 @@ public static class UiIntegrationTests
         Check.Contains("\"epg.noFile\":\"Aucun fichier sélectionné\"", text, "French file name placeholder in bundle");
         Check.Contains("\"epg.noFile\":\"No file selected\"", text, "English file name placeholder in bundle");
         Check.Contains("id=\"apEpgAutoTime\" type=\"time\"", text, "daily schedule time field");
-        Check.Contains(">Enregistrer et télécharger</button>", text, "save and download label");
+        Check.Contains(">Enregistrer</button>", text, "save label");
         Check.Contains(">Télécharger XMLTV</a>", text, "XMLTV download label");
         Check.Contains(">État du guide</h4>", text, "status card title");
         Check.Contains(">Mise à jour automatique du guide</div>", text, "daily update heading");
         Check.Contains(">TVTV.ca (automatique)</option>", text, "automatic TVTV source label");
         Check.Contains(">Activer le téléchargement de cette source</span>", text, "enable checkbox label");
-        Check.Contains("data-ap-en=\"Save and download\" data-ap-fr=\"Enregistrer et télécharger\"", text, "save label carries both languages");
+        Check.Contains("data-ap-en=\"Save\" data-ap-fr=\"Enregistrer\"", text, "save label carries both languages");
 
         // Embedded i18n bundle and external script.
         Check.Contains("id=\"nextpvr-epg-i18n\" type=\"application/json\"", text, "i18n bundle embedded");
@@ -489,18 +489,20 @@ public static class UiIntegrationTests
         Check.Contains("\"epg.autoUpdateTitle\":\"Automatic EPG Update\"", text, "English bundle complete");
         Check.Contains("\"epg.hideUnselected\":\"Masquer les non sélectionnées\"", text, "French hide-unselected label in bundle");
         Check.Contains("\"epg.hideUnselected\":\"Hide unselected\"", text, "English hide-unselected label in bundle");
+        Check.Contains("\"epg.refreshConfirm\":\"Start a download using the saved settings?\"", text, "refresh confirmation key in English bundle");
+        Check.Contains("\"epg.refreshConfirm\":\"Lancer une acquisition avec les paramètres enregistrés ?\"", text, "refresh confirmation key in French bundle");
         Check.Contains("\"epg.nextpvrSourceManual\":\"Source XMLTV non inscrite dans NextPVR.", text, "French manual source fallback in bundle");
         Check.Contains("\"epg.nextpvrSourceManual\":\"XMLTV source is not registered in NextPVR.", text, "English manual source fallback in bundle");
         Check.Contains("\"epg.nextpvrSourceAdded\":\"Source XMLTV ajoutée automatiquement à NextPVR", text, "French automatic source message in bundle");
         Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
-        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.9\"", text, "versioned panel script");
+        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.10\"", text, "versioned panel script");
         Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");
 
         var twice = NextPvrUi.TransformHtml(once, lang: "fr");
         Check.True(twice.AsSpan().SequenceEqual(once), "EPG panel injection is idempotent");
 
         var english = Encoding.UTF8.GetString(NextPvrUi.TransformHtml(html, lang: "en"));
-        Check.Contains(">Save and download</button>", english, "panel localized in English");
+        Check.Contains(">Save</button>", english, "panel localized in English");
         Check.Contains(">Guide status</h4>", english, "status card localized in English");
         Check.Contains(">TV guide (EPG)</span>", english, "portal button localized in English");
 

@@ -96,14 +96,27 @@
   let sourceCheckInFlight = false;
 
   function uiLang() {
+    // Follow the Artwork Portal language toggle (npvr_portal_lang) first, then
+    // the same browser-language detection used by the portal itself.
     try {
-      const preferred = window.localStorage ? window.localStorage.getItem('preferredLanguage') : null;
-      if (preferred == null) return 'en';
-      const value = String(preferred).replace(/^\s+|\s+$/g, '').toLowerCase();
-      return (value === '' || value === 'default' || value === 'english') ? 'en' : 'fr';
-    } catch (_) {
-      return 'en';
-    }
+      const stored = window.localStorage ? window.localStorage.getItem('npvr_portal_lang') : null;
+      if (stored != null) {
+        const value = String(stored).trim().toLowerCase();
+        if (value.startsWith('fr')) return 'fr';
+        if (value.startsWith('en')) return 'en';
+      }
+    } catch (_) { /* storage unavailable */ }
+    try {
+      const langs = [];
+      if (navigator.language) langs.push(navigator.language);
+      if (Array.isArray(navigator.languages)) langs.push(...navigator.languages);
+      for (const raw of langs) {
+        const value = String(raw || '').trim().toLowerCase();
+        if (value.startsWith('fr')) return 'fr';
+        if (value.startsWith('en')) return 'en';
+      }
+    } catch (_) { /* navigator unavailable */ }
+    return 'en';
   }
 
   function t(key, vars) {
@@ -1453,8 +1466,6 @@
         !el('apEpgEnabled').checked ||
         (config && config.guide && config.guide.running)) return;
 
-    if (!window.confirm(t('epg.refreshConfirm'))) return;
-
     saving = true;
     updateControls();
     setMessage(t('epg.refreshStarting'));
@@ -1537,5 +1548,11 @@
   window.addEventListener('load', () => {
     applyLanguage();
     if (window.__apNextpvrEpgWired) syncSource();
+  });
+  window.addEventListener('storage', (event) => {
+    if (!event || (event.key && event.key !== 'npvr_portal_lang')) return;
+    applyLanguage();
+    updateChannelSummary();
+    if (config) renderStatus(config);
   });
 })();

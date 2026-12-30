@@ -1,6 +1,28 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.10
+
+### EPG button, language and artwork search fixes
+
+- **Save** (FR: **Enregistrer**) now only saves settings for TVTV.ca and Gracenote; **Refresh guide** starts the download for both sources. Removed the blocking browser confirmation that prevented refresh in embedded NextPVR pages, added missing Refresh translations to the embedded panel, and avoided launching TVTV downloads from status/save requests.
+- The embedded NextPVR EPG panel follows the Artwork Portal language (`npvr_portal_lang` / browser language) when Artwork Portal is French.
+- Reclassified TMS guide assets by type and orientation: vertical posters/key art (`p`, `v`, `b_v`) are offered only for Poster; horizontal backgrounds (`b_h`) and episode stills (`e`) only for Fanart/Landscape.
+- Downloaded guide artwork is now listed before TVTV.ca website extras so a guide poster is the first/default choice when present; other formats keep their existing behavior.
+- Updated module and asset cache versions to 2.5.10.
+- Validation: 96 automated .NET tests passed.
+
+## 2.5.10 (français)
+
+### Corrections des boutons EPG, de la langue et de la recherche d’artworks
+
+- **Enregistrer** sauvegarde désormais uniquement les réglages pour TVTV.ca et Gracenote ; **Actualiser le guide** lance le téléchargement pour les deux sources. Suppression de la confirmation navigateur bloquante qui empêchait l’actualisation dans les pages NextPVR intégrées, ajout des traductions Actualiser manquantes dans le panneau intégré et arrêt du lancement TVTV depuis les requêtes d’état/enregistrement.
+- Le panneau EPG intégré à NextPVR suit désormais la langue d’Artwork Portal (`npvr_portal_lang` / langue du navigateur) lorsque Artwork Portal est en français.
+- Reclassement des assets TMS du guide selon le type et l’orientation : affiches/visuels verticaux (`p`, `v`, `b_v`) proposés uniquement pour Affiche ; arrière-plans horizontaux (`b_h`) et photos d’épisodes (`e`) uniquement pour Fanart/Paysage.
+- Les artworks du guide téléchargé passent avant les extras du site TVTV.ca afin que l’affiche du guide soit le premier choix par défaut ; la logique des autres formats est conservée.
+- Mise à jour des versions du module et du cache des ressources vers 2.5.10.
+- Validation : 96 tests automatisés .NET réussis.
+
 ## 2.5.9
 
 ### EPG channel tiles, localized progress and TVTV.ca artwork
