@@ -4,9 +4,16 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.7**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.8**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.8
+
+- **Temps de téléchargement TVTV.ca** : l’acquisition TVTV.ca conserve désormais sa durée totale, l’affiche en direct pendant le téléchargement et l’ajoute à **Dernière mise à jour** à la fin, comme Gracenote.
+- **Validation** : 92 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.8.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.7
 

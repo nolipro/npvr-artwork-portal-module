@@ -67,6 +67,7 @@ public sealed class TvtvNativeEpg
         public DateTimeOffset? CoverageStart { get; set; }
         public DateTimeOffset? CoverageEnd { get; set; }
         public DateTimeOffset? LastAutoAttemptUtc { get; set; }
+        public long DownloadSeconds { get; set; }
     }
 
     private sealed class MetadataCache
@@ -101,6 +102,7 @@ public sealed class TvtvNativeEpg
     private int _total;
     private string? _error;
     private long _runId;
+    private DateTimeOffset? _runStartedUtc;
     private CancellationTokenSource? _cts;
 
     public TvtvNativeEpg(string userDataDir)
@@ -222,6 +224,7 @@ public sealed class TvtvNativeEpg
             _completed = 0;
             _total = 0;
             _error = null;
+            _runStartedUtc = DateTimeOffset.UtcNow;
         }
         _ = Task.Run(() => RunRefreshAsync(options, runId, cts.Token));
         return true;
@@ -486,11 +489,20 @@ public sealed class TvtvNativeEpg
             finally { if (File.Exists(tmp)) File.Delete(tmp); }
 
             DateTimeOffset? lastAttempt;
-            lock (_gate) { lastAttempt = _state.LastAutoAttemptUtc; }
+            DateTimeOffset? runStarted;
+            lock (_gate)
+            {
+                lastAttempt = _state.LastAutoAttemptUtc;
+                runStarted = _runStartedUtc;
+            }
+            var finishedUtc = DateTimeOffset.UtcNow;
             var meta = new PersistedState
             {
-                UpdatedUtc = DateTimeOffset.UtcNow,
+                UpdatedUtc = finishedUtc,
                 LastAutoAttemptUtc = lastAttempt,
+                DownloadSeconds = runStarted.HasValue
+                    ? (long)Math.Max(1, Math.Round((finishedUtc - runStarted.Value).TotalSeconds))
+                    : 0,
                 LineupId = options.LineupId,
                 HeadendId = options.HeadendId,
                 LineupName = options.LineupName,
@@ -862,6 +874,7 @@ public sealed class TvtvNativeEpg
         string phase;
         int completed, total;
         string? error;
+        DateTimeOffset? runStarted;
         lock (_gate)
         {
             state = _state;
@@ -870,7 +883,11 @@ public sealed class TvtvNativeEpg
             completed = _completed;
             total = _total;
             error = _error;
+            runStarted = _runStartedUtc;
         }
+        var elapsedSeconds = running && runStarted.HasValue
+            ? (long)Math.Max(0, (DateTimeOffset.UtcNow - runStarted.Value).TotalSeconds)
+            : 0;
         var file = new FileInfo(_target);
         var available = file.Exists;
         var updated = state.UpdatedUtc ??
@@ -891,6 +908,7 @@ public sealed class TvtvNativeEpg
             ["programmes"] = state.Programmes,
             ["coverageStart"] = state.CoverageStart,
             ["coverageEnd"] = state.CoverageEnd,
+            ["downloadSeconds"] = running ? elapsedSeconds : state.DownloadSeconds,
             ["lineupId"] = state.LineupId,
             ["lineupName"] = state.LineupName,
             ["provider"] = state.Provider,

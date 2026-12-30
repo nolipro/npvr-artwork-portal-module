@@ -1095,7 +1095,7 @@
           ? t('epg.durationValue', { days: String(totalDays), detail: String(detailDays) })
           : t('epg.durationDays', { days: String(totalDays) }));
       }
-      if (data.source === 'gracenote' && guide.running) {
+      if ((data.source === 'gracenote' || data.source === 'tvtv') && guide.running) {
         row(list, t('epg.statusDownloadTime'), formatElapsed(Number(guide.downloadSeconds) || 0));
       }
     }
@@ -1114,7 +1114,7 @@
       if (guide.programmes) row(list, t('epg.statusProgrammes'), formatNumber(guide.programmes));
     }
     let updatedText = guide.updatedUtc ? formatDateTime(guide.updatedUtc) : t('epg.statusNever');
-    if (data.source === 'gracenote' && !guide.running) {
+    if ((data.source === 'gracenote' || data.source === 'tvtv') && !guide.running) {
       const downloadSeconds = Number(guide.downloadSeconds) || 0;
       if (downloadSeconds > 0) {
         updatedText += ' · ' + t('epg.downloadedIn', { time: formatElapsed(downloadSeconds) });

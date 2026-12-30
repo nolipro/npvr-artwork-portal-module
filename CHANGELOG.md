@@ -1,6 +1,22 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.8
+
+### TVTV.ca download time
+
+- Persisted the total TVTV.ca acquisition time, exposed it in the guide status, showed it live while running and appended it to **Last updated** on completion (same behavior as Gracenote).
+- Updated module and asset cache versions to 2.5.8.
+- Validation: 92 automated .NET tests passed.
+
+## 2.5.8 (français)
+
+### Temps de téléchargement TVTV.ca
+
+- Persistance de la durée totale d'acquisition TVTV.ca, exposition dans l'état du guide, affichage en direct pendant le téléchargement et ajout à **Dernière mise à jour** à la fin (même comportement que Gracenote).
+- Mise à jour des versions du module et du cache des ressources vers 2.5.8.
+- Validation : 92 tests automatisés .NET réussis.
+
 ## 2.5.7
 
 ### Guide artwork search fixes

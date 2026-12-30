@@ -4,9 +4,16 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.7**.
+> The web interface is available in **French and English**. Module version: **2.5.8**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.8
+
+- **TVTV.ca download time**: the TVTV.ca acquisition now persists its total download duration, shows it live while downloading and appends it to **Last updated** on completion, just like Gracenote.
+- **Validation**: 92 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.8.en.md` for details.
 
 ### What's new in 2.5.7
 
