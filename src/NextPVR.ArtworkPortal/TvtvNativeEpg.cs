@@ -53,6 +53,8 @@ public sealed class TvtvNativeEpg
     public sealed record ProviderLookup(
         string PostalCode, string Reception, IReadOnlyList<ProviderOption> Providers, string? Notice);
 
+    private sealed record LocalizedError(string Key, string? Arg = null);
+
     private sealed class PersistedState
     {
         public DateTimeOffset? UpdatedUtc { get; set; }
@@ -97,10 +99,10 @@ public sealed class TvtvNativeEpg
     private readonly object _cacheGate = new();
     private PersistedState _state;
     private bool _running;
-    private string _phase = "";
+    private string _phaseKey = "";
     private int _completed;
     private int _total;
-    private string? _error;
+    private LocalizedError? _error;
     private long _runId;
     private DateTimeOffset? _runStartedUtc;
     private CancellationTokenSource? _cts;
@@ -220,7 +222,7 @@ public sealed class TvtvNativeEpg
             cts = _cts;
             runId = ++_runId;
             _running = true;
-            _phase = "Préparation du guide TVTV…";
+            _phaseKey = "epg.phase.tvtv.preparing";
             _completed = 0;
             _total = 0;
             _error = null;
@@ -240,7 +242,7 @@ public sealed class TvtvNativeEpg
             if (_running)
             {
                 _running = false;
-                _phase = "Téléchargement annulé";
+                _phaseKey = "epg.phase.tvtv.cancelled";
             }
         }
     }
@@ -300,7 +302,7 @@ public sealed class TvtvNativeEpg
             {
                 _total = total;
                 _completed = 0;
-                _phase = "Téléchargement du guide TVTV…";
+                _phaseKey = "epg.phase.tvtv.downloading";
             });
             var builder = new TvtvGridXmltv.Builder();
             var done = 0;
@@ -316,7 +318,7 @@ public sealed class TvtvNativeEpg
                     Update(runId, () => _completed = count);
                 }).ConfigureAwait(false);
 
-            Update(runId, () => _phase = "Préparation des métadonnées TVTV…");
+            Update(runId, () => _phaseKey = "epg.phase.tvtv.metadata");
             var nowMeta = DateTimeOffset.UtcNow;
             var seriesIds = builder.GetSeriesIds();
             var episodeTargets = builder.GetEpisodeGuideTargets();
@@ -361,7 +363,7 @@ public sealed class TvtvNativeEpg
                 {
                     _total = grandTotal;
                     _completed = gridDone;
-                    _phase = "Récupération des métadonnées TVTV…";
+                    _phaseKey = "epg.phase.tvtv.fetchingMetadata";
                 });
             }
             var fetchedSeries = new List<(string SeriesId, TvtvGridXmltv.SeriesMetadata Data)>();
@@ -422,7 +424,7 @@ public sealed class TvtvNativeEpg
 
             if (seasonsToFetch.Count > 0)
             {
-                Update(runId, () => _phase = "Récupération des épisodes TVTV…");
+                Update(runId, () => _phaseKey = "epg.phase.tvtv.fetchingEpisodes");
                 await Parallel.ForEachAsync(seasonsToFetch,
                     new ParallelOptions { MaxDegreeOfParallelism = MetadataParallel, CancellationToken = token },
                     async (target, ct) =>
@@ -471,7 +473,7 @@ public sealed class TvtvNativeEpg
                     fetchedSeasons.Count + " seasons, " + metadataFailures + " failures");
             }
 
-            Update(runId, () => _phase = "Conversion du guide XMLTV…");
+            Update(runId, () => _phaseKey = "epg.phase.tvtv.converting");
             TvtvGridXmltv.BuildResult built;
             lock (builder) { built = builder.Build(); }
             var xml = built.Document.ToString(SaveOptions.DisableFormatting);
@@ -523,7 +525,7 @@ public sealed class TvtvNativeEpg
                 _running = false;
                 _completed = grandTotal;
                 _total = grandTotal;
-                _phase = "Guide à jour";
+                _phaseKey = "epg.phase.tvtv.upToDate";
                 _error = null;
             }
         }
@@ -532,19 +534,19 @@ public sealed class TvtvNativeEpg
             Update(runId, () =>
             {
                 _running = false;
-                _phase = "Téléchargement annulé";
+                _phaseKey = "epg.phase.tvtv.cancelled";
             });
         }
         catch (Exception ex)
         {
-            var message = FriendlyError(ex);
+            var error = FriendlyError(ex);
             Update(runId, () =>
             {
                 _running = false;
-                _phase = "Erreur d’acquisition";
-                _error = message;
+                _phaseKey = "epg.phase.tvtv.error";
+                _error = error;
             });
-            PortalLog.Warn("[tvtv] guide acquisition failed: " + message);
+            PortalLog.Warn("[tvtv] guide acquisition failed: " + (LocalizeError(error) ?? error.Key));
         }
     }
 
@@ -855,15 +857,40 @@ public sealed class TvtvNativeEpg
         throw last ?? new HttpRequestException("TVTV indisponible.");
     }
 
-    private static string FriendlyError(Exception ex) => ex switch
+    private static LocalizedError FriendlyError(Exception ex) => ex switch
     {
-        TimeoutException => "TVTV.ca n’a pas répondu à temps.",
-        HttpRequestException http => "Impossible de joindre TVTV.ca (" + http.Message + ").",
-        FormatException format => format.Message,
-        InvalidOperationException invalid => invalid.Message,
-        IOException => "Impossible d’écrire le guide TVTV sur le disque.",
-        _ => "Échec de l’acquisition du guide TVTV.ca."
+        TimeoutException => new LocalizedError("epg.error.tvtv.timeout"),
+        HttpRequestException http => new LocalizedError("epg.error.tvtv.join", http.Message),
+        FormatException format => MapFormatError(format.Message),
+        InvalidOperationException invalid => MapInvalidOperation(invalid.Message),
+        IOException => new LocalizedError("epg.error.tvtv.disk"),
+        _ => new LocalizedError("epg.error.tvtv.failed")
     };
+
+    private static LocalizedError MapFormatError(string message)
+    {
+        if (message.Contains("trop volumineuse", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.tvtv.tooLarge");
+        if (message.Contains("Réponse TVTV invalide", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("guide TVTV", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.tvtv.failed");
+        return new LocalizedError("epg.error.tvtv.format", message);
+    }
+
+    private static LocalizedError MapInvalidOperation(string message)
+    {
+        if (message.Contains("trop volumineux", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.tvtv.tooLarge");
+        return new LocalizedError("epg.error.tvtv.format", message);
+    }
+
+    private static string? LocalizeError(LocalizedError? error)
+    {
+        if (error == null) return null;
+        return error.Arg == null
+            ? PortalI18n.T(error.Key)
+            : PortalI18n.T(error.Key, PortalI18n.Vars(("reason", error.Arg)));
+    }
 
     // ---------- Status ----------
 
@@ -871,15 +898,15 @@ public sealed class TvtvNativeEpg
     {
         PersistedState state;
         bool running;
-        string phase;
+        string phaseKey;
         int completed, total;
-        string? error;
+        LocalizedError? error;
         DateTimeOffset? runStarted;
         lock (_gate)
         {
             state = _state;
             running = _running;
-            phase = _phase;
+            phaseKey = _phaseKey;
             completed = _completed;
             total = _total;
             error = _error;
@@ -893,11 +920,15 @@ public sealed class TvtvNativeEpg
         var updated = state.UpdatedUtc ??
             (available ? new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero) : (DateTimeOffset?)null);
         var percent = total > 0 ? (int)Math.Round(100.0 * Math.Min(completed, total) / total) : 0;
+        var errorText = LocalizeError(error);
+        var runningText = PortalI18n.T(string.IsNullOrEmpty(phaseKey) ? "epg.phase.tvtv.downloading" : phaseKey);
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["running"] = running,
-            ["phase"] = running ? phase : (available ? "Guide disponible" : "Aucun guide téléchargé"),
-            ["detail"] = running ? phase : null,
+            ["phase"] = running
+                ? runningText
+                : (errorText ?? PortalI18n.T(available ? "epg.phase.tvtv.available" : "epg.phase.tvtv.none")),
+            ["detail"] = running ? runningText : errorText,
             ["completed"] = completed,
             ["total"] = total,
             ["percent"] = running ? percent : (available ? 100 : 0),
@@ -915,7 +946,7 @@ public sealed class TvtvNativeEpg
             ["postalCode"] = state.PostalCode,
             ["reception"] = state.Reception,
             ["configuredLineupId"] = options.LineupId,
-            ["error"] = error
+            ["error"] = errorText
         };
     }
 

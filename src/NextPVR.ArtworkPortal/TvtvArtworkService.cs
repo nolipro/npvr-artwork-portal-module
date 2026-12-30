@@ -31,6 +31,11 @@ public sealed class TvtvArtworkService
     private const int MaxEventRowsPerChunk = 20_000;
     private const string UserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
     private const string AssetPrefix = "https://zpmc.tmsimg.com/assets/";
+    private const string WebsiteAssetBase = "https://www.tvtv.ca/api/v2/gn/pi/assets/";
+    private const string WebsiteDialogBase = "https://www.tvtv.ca/dlg/program?id=";
+    private const int MaxWebsiteFetchesPerQuery = 4;
+    private const int WebsiteCacheHours = 24;
+    private static readonly TimeSpan WebsiteBlockedDuration = TimeSpan.FromMinutes(15);
 
     private static readonly JsonSerializerOptions JsonOpts = new()
     {
@@ -41,12 +46,29 @@ public sealed class TvtvArtworkService
         @"^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$",
         RegexOptions.Compiled | RegexOptions.CultureInvariant);
 
+    private static readonly Regex WebsiteAssetPattern = new(
+        @"(?:src|url)=[""']/api/v2/gn/pi/assets/([A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpg|jpeg|png|webp))[""']",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    private static readonly Regex TmsIdPattern = new(
+        @"^[A-Za-z0-9][A-Za-z0-9_-]{3,39}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
     private readonly PortalConfig _config;
     private readonly EpgSettings _settings;
     private readonly HttpClient _http;
     private readonly XmltvArtworkService _localArtwork;
     private readonly object _gate = new();
+    private readonly object _websiteGate = new();
+    private readonly Dictionary<string, WebsiteArtworkEntry> _websiteCache = new(StringComparer.OrdinalIgnoreCase);
+    private DateTimeOffset _websiteBlockedUntil = DateTimeOffset.MinValue;
     private GuideIndex? _indexCache;
+
+    private sealed class WebsiteArtworkEntry
+    {
+        public string? Url { get; set; }
+        public DateTimeOffset FetchedUtc { get; set; }
+    }
 
     private sealed class GuideIndex
     {
@@ -57,7 +79,8 @@ public sealed class TvtvArtworkService
     }
 
     private readonly record struct GuideProgramme(string NormalizedTitle, DateTimeOffset Start);
-    private readonly record struct EventRow(string NormalizedTitle, string Url, string Start);
+    private readonly record struct EventRow(string NormalizedTitle, string Url, string Start, string TmsId);
+    private sealed record Suggestion(string Url, string Preview, int Count, string LastSeen);
 
     public TvtvArtworkService(PortalConfig config, EpgSettings settings) : this(config, settings, null)
     {
@@ -89,7 +112,7 @@ public sealed class TvtvArtworkService
         if (value.Length == 0) return null;
         if (value.StartsWith("//", StringComparison.Ordinal)) value = "https:" + value;
         if (value.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
-            return GridSuggestionsService.TryValidateAssetUrl(value, out _) ? value : null;
+            return GridSuggestionsService.TryValidatePreviewUrl(value, out _) ? value : null;
         if (!ThumbnailIdPattern.IsMatch(value) || value.Contains("..", StringComparison.Ordinal)) return null;
         var url = AssetPrefix + value + ".jpg";
         return GridSuggestionsService.TryValidateAssetUrl(url, out _) ? url : null;
@@ -208,41 +231,183 @@ public sealed class TvtvArtworkService
         ["message"] = PortalI18n.T(messageKey),
     };
 
-    private static Dictionary<string, object?> Available(List<EventRow> rows, string normalized)
+    private static List<EventRow> MatchRows(IEnumerable<EventRow> rows, string normalized)
     {
-        var matched = rows.Where(r => r.NormalizedTitle == normalized).ToList();
+        var list = rows as IList<EventRow> ?? rows.ToList();
+        var matched = list.Where(r => r.NormalizedTitle == normalized).ToList();
         if (matched.Count == 0)
-            matched = rows.Where(r => r.NormalizedTitle.StartsWith(normalized, StringComparison.Ordinal)).ToList();
+            matched = list.Where(r => r.NormalizedTitle.StartsWith(normalized, StringComparison.Ordinal)).ToList();
         if (matched.Count == 0 && normalized.Length >= 3)
-            matched = rows.Where(r => r.NormalizedTitle.Contains(normalized, StringComparison.Ordinal)).ToList();
+            matched = list.Where(r => r.NormalizedTitle.Contains(normalized, StringComparison.Ordinal)).ToList();
+        return matched;
+    }
 
-        var suggestions = matched
+    private static List<Suggestion> BuildSuggestions(IEnumerable<EventRow> rows, string normalized)
+    {
+        var suggestions = MatchRows(rows, normalized)
             .GroupBy(r => r.Url, StringComparer.Ordinal)
-            .Select(g => new
-            {
-                Url = g.Key,
-                Count = g.Count(),
-                Last = g.Select(x => x.Start).DefaultIfEmpty("").Max(StringComparer.Ordinal) ?? "",
-            })
+            .Select(g => new Suggestion(
+                g.Key,
+                "api/tvtv/preview?url=" + Uri.EscapeDataString(g.Key),
+                g.Count(),
+                g.Select(x => x.Start).DefaultIfEmpty("").Max(StringComparer.Ordinal) ?? ""))
             .OrderByDescending(x => x.Count)
-            .ThenByDescending(x => x.Last, StringComparer.Ordinal)
+            .ThenByDescending(x => x.LastSeen, StringComparer.Ordinal)
             .ThenBy(x => x.Url, StringComparer.Ordinal)
             .Take(MaxSuggestions)
-            .Select(x => new Dictionary<string, object?>(StringComparer.Ordinal)
-            {
-                ["url"] = x.Url,
-                ["preview"] = "api/tvtv/preview?url=" + Uri.EscapeDataString(x.Url),
-                ["count"] = x.Count,
-                ["lastSeen"] = x.Last,
-            })
             .ToList();
+        return suggestions;
+    }
 
-        return new Dictionary<string, object?>(StringComparer.Ordinal)
+    private static List<Suggestion> ReadLocalSuggestions(Dictionary<string, object?> local)
+    {
+        var result = new List<Suggestion>();
+        if (!local.TryGetValue("suggestions", out var value) || value is not List<Dictionary<string, object?>> list)
+            return result;
+        foreach (var item in list)
+        {
+            if (item == null) continue;
+            var url = item.TryGetValue("url", out var u) ? u as string ?? "" : "";
+            if (url.Length == 0 || !GridSuggestionsService.TryValidatePreviewUrl(url, out _)) continue;
+            var preview = item.TryGetValue("preview", out var p) ? p as string ?? "" : "";
+            if (preview.Length == 0) preview = "api/tvtv/preview?url=" + Uri.EscapeDataString(url);
+            var count = item.TryGetValue("count", out var c) && c is int n ? n : 0;
+            var last = item.TryGetValue("lastSeen", out var l) ? l as string ?? "" : "";
+            result.Add(new Suggestion(url, preview, count, last));
+        }
+        return result;
+    }
+
+    private static string AssetKey(string url)
+    {
+        var name = url;
+        var slash = name.LastIndexOf('/');
+        if (slash >= 0) name = name[(slash + 1)..];
+        var query = name.IndexOfAny(new[] { '?', '#' });
+        if (query >= 0) name = name[..query];
+        return name.ToLowerInvariant();
+    }
+
+    private static List<Suggestion> MergeSuggestions(params IEnumerable<Suggestion>[] groups)
+    {
+        var merged = new List<Suggestion>();
+        var seenUrls = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var seenAssets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var group in groups)
+        {
+            foreach (var item in group)
+            {
+                if (merged.Count >= MaxSuggestions) return merged;
+                if (!seenUrls.Add(item.Url)) continue;
+                var assetKey = AssetKey(item.Url);
+                if (assetKey.Length > 0 && !seenAssets.Add(assetKey)) continue;
+                merged.Add(item);
+            }
+        }
+        return merged;
+    }
+
+    private async Task<List<Suggestion>> BuildWebsiteSuggestionsAsync(
+        IReadOnlyList<EventRow> rows, string normalized, CancellationToken ct)
+    {
+        var matched = MatchRows(rows, normalized);
+        if (matched.Count == 0) return new List<Suggestion>();
+        var targets = matched
+            .Where(r => TmsIdPattern.IsMatch(r.TmsId ?? ""))
+            .GroupBy(r => r.TmsId, StringComparer.OrdinalIgnoreCase)
+            .Select(g => new { TmsId = g.Key, Count = g.Count(), Last = g.Select(x => x.Start).DefaultIfEmpty("").Max(StringComparer.Ordinal) ?? "" })
+            .OrderByDescending(x => x.Count)
+            .ThenByDescending(x => x.Last, StringComparer.Ordinal)
+            .Take(MaxWebsiteFetchesPerQuery)
+            .ToList();
+        var suggestions = new List<Suggestion>();
+        foreach (var target in targets)
+        {
+            var websiteUrl = await GetWebsiteArtworkAsync(target.TmsId, ct).ConfigureAwait(false);
+            if (string.IsNullOrEmpty(websiteUrl)) continue;
+            suggestions.Add(new Suggestion(
+                websiteUrl,
+                "api/tvtv/preview?url=" + Uri.EscapeDataString(websiteUrl),
+                target.Count,
+                target.Last));
+        }
+        return suggestions;
+    }
+
+    private async Task<string?> GetWebsiteArtworkAsync(string tmsId, CancellationToken ct)
+    {
+        var trimmed = (tmsId ?? "").Trim();
+        if (!TmsIdPattern.IsMatch(trimmed)) return null;
+        var key = trimmed.ToUpperInvariant();
+        var now = DateTimeOffset.UtcNow;
+        lock (_websiteGate)
+        {
+            if (now < _websiteBlockedUntil) return null;
+            if (_websiteCache.TryGetValue(key, out var cached) &&
+                cached.FetchedUtc > now.AddHours(-WebsiteCacheHours))
+                return cached.Url;
+        }
+        using var linked = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        linked.CancelAfter(TimeSpan.FromSeconds(9));
+        string? resolved = null;
+        var fetched = DateTimeOffset.UtcNow;
+        var blocked = false;
+        try
+        {
+            using var req = new HttpRequestMessage(HttpMethod.Get, WebsiteDialogBase + Uri.EscapeDataString(trimmed));
+            req.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            req.Headers.TryAddWithoutValidation("Accept", "text/html,application/xhtml+xml");
+            req.Headers.TryAddWithoutValidation("Accept-Language", "fr-CA,fr;q=0.9,en;q=0.8");
+            req.Headers.TryAddWithoutValidation("HX-Request", "true");
+            req.Headers.TryAddWithoutValidation("Referer", "https://www.tvtv.ca/");
+            using var res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, linked.Token).ConfigureAwait(false);
+            if (res.StatusCode == HttpStatusCode.TooManyRequests)
+            {
+                blocked = true;
+            }
+            else if (res.IsSuccessStatusCode)
+            {
+                await using var stream = await res.Content.ReadAsStreamAsync(linked.Token).ConfigureAwait(false);
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                var html = await reader.ReadToEndAsync(linked.Token).ConfigureAwait(false);
+                if (html.Length > 250_000) html = html[..250_000];
+                var match = WebsiteAssetPattern.Match(html);
+                if (match.Success)
+                {
+                    var candidate = WebsiteAssetBase + match.Groups[1].Value;
+                    if (GridSuggestionsService.TryValidateTvtvWebsiteAssetUrl(candidate, out _))
+                        resolved = candidate;
+                }
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception e) when (e is HttpRequestException or OperationCanceledException or IOException)
+        {
+            resolved = null;
+        }
+        lock (_websiteGate)
+        {
+            if (blocked) _websiteBlockedUntil = DateTimeOffset.UtcNow.Add(WebsiteBlockedDuration);
+            else _websiteCache[key] = new WebsiteArtworkEntry { Url = resolved, FetchedUtc = fetched };
+        }
+        return resolved;
+    }
+
+    private static Dictionary<string, object?> SerializeSuggestions(List<Suggestion> suggestions) =>
+        new(StringComparer.Ordinal)
         {
             ["available"] = true,
-            ["suggestions"] = suggestions,
+            ["suggestions"] = suggestions.Select(x => new Dictionary<string, object?>(StringComparer.Ordinal)
+            {
+                ["url"] = x.Url,
+                ["preview"] = x.Preview,
+                ["count"] = x.Count,
+                ["lastSeen"] = x.LastSeen,
+            }).ToList(),
         };
-    }
 
     internal async Task<Dictionary<string, object?>> GetSuggestionsAsync(string? query, CancellationToken ct = default)
     {
@@ -256,13 +421,8 @@ public sealed class TvtvArtworkService
 
         var options = _settings.Get(EpgSettings.TvtvSource);
         var local = await _localArtwork.GetSuggestionsAsync(raw, ct).ConfigureAwait(false);
-        if (local.TryGetValue("available", out var localAvailable) && localAvailable is true)
-        {
-            var localSuggestions = local.TryGetValue("suggestions", out var rawSuggestions)
-                ? rawSuggestions as List<Dictionary<string, object?>>
-                : null;
-            if ((localSuggestions?.Count ?? 0) > 0 || !IsConfigured(options)) return local;
-        }
+        var localAvailable = local.TryGetValue("available", out var localFlag) && localFlag is true;
+        var localSuggestions = localAvailable ? ReadLocalSuggestions(local) : new List<Suggestion>();
         if (!IsConfigured(options)) return local;
 
         var index = await LoadIndexAsync(ct).ConfigureAwait(false);
@@ -271,7 +431,10 @@ public sealed class TvtvArtworkService
         {
             var matchedProgrammes = MatchProgrammes(index.Programmes, normalized);
             if (matchedProgrammes.Count == 0)
-                return Available(new List<EventRow>(), normalized);
+            {
+                if (localSuggestions.Count > 0) return local;
+                return SerializeSuggestions(new List<Suggestion>());
+            }
             var nowEpoch = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
             chunkTimes = matchedProgrammes
                 .Select(p => ChunkEpoch(p.Start))
@@ -313,11 +476,15 @@ public sealed class TvtvArtworkService
             }).ConfigureAwait(false);
         if (failures == chunkTimes.Count)
         {
+            if (localSuggestions.Count > 0) return local;
             PortalLog.Warn($"[tvtv-artwork] all {failures.ToString(CultureInfo.InvariantCulture)} TVTV grid requests failed.");
             return Unavailable("tvtv.serviceUnavailable");
         }
 
-        return Available(rows, normalized);
+        var liveSuggestions = BuildSuggestions(rows, normalized);
+        var websiteSuggestions = await BuildWebsiteSuggestionsAsync(rows, normalized, ct).ConfigureAwait(false);
+        var merged = MergeSuggestions(websiteSuggestions, liveSuggestions, localSuggestions);
+        return SerializeSuggestions(merged);
     }
 
     private async Task<List<EventRow>> FetchChunkAsync(EpgOptions options, long epochSeconds, CancellationToken ct)
@@ -370,7 +537,13 @@ public sealed class TvtvArtworkService
                 if (normalized.Length == 0) continue;
                 var url = BuildThumbnailUrl(Scalar(ev, "thumbnail"));
                 if (url == null) continue;
-                rows.Add(new EventRow(normalized, url, Scalar(ev, "startTime")));
+                var tmsId = program.ValueKind == JsonValueKind.Object
+                    ? Scalar(program, "tmsId")
+                    : "";
+                if (tmsId.Length == 0 && program.ValueKind == JsonValueKind.Object)
+                    tmsId = Scalar(program, "id");
+                if (tmsId.Length == 0) tmsId = Scalar(ev, "tmsId");
+                rows.Add(new EventRow(normalized, url, Scalar(ev, "startTime"), tmsId.Trim()));
                 if (rows.Count >= MaxEventRowsPerChunk) return;
             }
         }

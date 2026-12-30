@@ -142,6 +142,25 @@ public static class GridTests
             Check.False(GridSuggestionsService.TryValidateAssetUrl(bad, out _), $"rejects asset URL {bad}");
         }
 
+        Check.True(GridSuggestionsService.TryValidateTvtvWebsiteAssetUrl(
+            "https://www.tvtv.ca/api/v2/gn/pi/assets/p33708870_b_v12_ab.jpg", out var websiteUri), "TVTV.ca website poster URL accepted");
+        Check.Equal("www.tvtv.ca", websiteUri.Host, "TVTV.ca website asset host");
+        Check.True(GridSuggestionsService.TryValidatePreviewUrl(
+            "https://www.tvtv.ca/api/v2/gn/pi/assets/p34884733_b_v11_ab.jpg", out _), "website poster accepted by preview validator");
+        foreach (var bad in new[]
+        {
+            "http://www.tvtv.ca/api/v2/gn/pi/assets/p1_b_v1_aa.jpg",
+            "https://evil.test/api/v2/gn/pi/assets/p1_b_v1_aa.jpg",
+            "https://www.tvtv.ca/api/v2/gn/pi/other/p1_b_v1_aa.jpg",
+            "https://www.tvtv.ca/api/v2/gn/pi/assets/../p1_b_v1_aa.jpg",
+            "https://www.tvtv.ca/api/v2/gn/pi/assets/p1_b_v1_aa.exe",
+            "https://www.tvtv.ca/api/v2/gn/pi/assets/p1_b_v1_aa.jpg?w=240",
+            "https://user@www.tvtv.ca/api/v2/gn/pi/assets/p1_b_v1_aa.jpg",
+        })
+        {
+            Check.False(GridSuggestionsService.TryValidateTvtvWebsiteAssetUrl(bad, out _), $"rejects TVTV.ca website URL {bad}");
+        }
+
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey_12345"), "strip nextpvr id");
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey S01E02"), "strip episode suffix");
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey (2020)"), "strip year suffix");

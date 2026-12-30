@@ -14,6 +14,7 @@
   const pendingChannelSelections = new Map();
   const pendingChannelModes = new Map();
   let channelSelectionBeforeAll = null;
+  let hideUnselected = false;
   let lastChannelMode = 'active';
   let channelLoadSeq = 0;
   let sourceLoadSeq = 0;
@@ -196,6 +197,29 @@
     return String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLocaleLowerCase();
   }
 
+  function channelNumericId(channel) {
+    if (channel && channel.channelId != null && String(channel.channelId).trim())
+      return String(channel.channelId).trim();
+    const id = String(channel && channel.id || '').trim();
+    const gracenote = /\.(\d+)\.gracenote\.com$/i.exec(id);
+    if (gracenote) return gracenote[1];
+    const trailing = /(\d+)$/.exec(id);
+    return trailing ? trailing[1] : id;
+  }
+
+  function channelLogoUrl(channel) {
+    return String(channel && channel.logo || '').trim();
+  }
+
+  function updateHideUnselectedButton() {
+    const button = el('epgHideUnselected');
+    if (!button) return;
+    const key = hideUnselected ? 'epg.showUnselected' : 'epg.hideUnselected';
+    button.dataset.i18n = key;
+    button.textContent = t(key);
+    button.setAttribute('aria-pressed', hideUnselected ? 'true' : 'false');
+  }
+
   function updateChannelSummary() {
     const list = el('epgChannelList');
     const query = normalizeChannelSearch(el('epgChannelFilter').value.trim());
@@ -207,10 +231,11 @@
       const checkbox = item.querySelector('input[type="checkbox"]');
       const matches = !query || (item.dataset.search || '').includes(query);
       const isSelected = !!(checkbox && checkbox.checked);
+      const shown = matches && (!hideUnselected || isSelected);
 
-      item.hidden = !matches;
+      item.hidden = !shown;
       item.classList.toggle('is-selected', isSelected);
-      if (matches) visible++;
+      if (shown) visible++;
       if (isSelected) selected++;
     }
 
@@ -219,6 +244,7 @@
       total: P.fmtNum(channels.length),
       selected: P.fmtNum(selected)
     });
+    updateHideUnselectedButton();
   }
 
   function renderChannelList(preserveSelection) {
@@ -240,7 +266,7 @@
       const name = String(channel.name || '').trim();
       const id = String(channel.id || '').trim();
       const numbered = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(name);
-      label.dataset.search = normalizeChannelSearch(name + ' ' + id);
+      label.dataset.search = normalizeChannelSearch(name + ' ' + id + ' ' + channelNumericId(channel));
       if (numbered) {
         const number = document.createElement('span');
         number.className = 'epg-channel-number';
@@ -254,12 +280,24 @@
       copy.className = 'epg-channel-copy';
       const title = document.createElement('span');
       title.className = 'epg-channel-name';
-      title.textContent = numbered ? numbered[2] : name;
+      title.textContent = numbered ? numbered[1] + ' - ' + numbered[2] : name;
       const guideId = document.createElement('span');
       guideId.className = 'epg-channel-id';
-      guideId.textContent = id;
+      guideId.textContent = channelNumericId(channel);
       copy.append(title, guideId);
       label.appendChild(copy);
+      const logoWrap = document.createElement('span');
+      logoWrap.className = 'epg-channel-logo';
+      const logoUrl = channelLogoUrl(channel);
+      if (logoUrl) {
+        const logo = document.createElement('img');
+        logo.loading = 'lazy';
+        logo.alt = '';
+        logo.src = logoUrl;
+        logo.addEventListener('error', () => logo.remove());
+        logoWrap.appendChild(logo);
+      }
+      label.appendChild(logoWrap);
       list.appendChild(label);
     });
     updateControls();
@@ -290,7 +328,10 @@
       message.textContent = t('epg.channelsRemoteOnly');
       return;
     }
-    if (channelListSource && channelListSource !== source) channelSelectionBeforeAll = null;
+    if (channelListSource && channelListSource !== source) {
+      channelSelectionBeforeAll = null;
+      hideUnselected = false;
+    }
     const preserve = pendingChannelSelections.has(source)
       ? pendingChannelSelections.get(source)
       : (channelListSource === source && channels.length && channelMode() === 'selected'
@@ -447,7 +488,7 @@
     for (const id of ['epgGracenoteDays', 'epgGracenoteDetailDays'])
       el(id).disabled = ro || saving || source !== 'gracenote';
     const channelSelectionDisabled = ro || saving || source === 'local' || !channels.length;
-    for (const id of ['epgChannelModeActive', 'epgChannelModeAll', 'epgChannelModeSelected', 'epgLoadChannels', 'epgSelectAllChannels', 'epgClearChannels'])
+    for (const id of ['epgChannelModeActive', 'epgChannelModeAll', 'epgChannelModeSelected', 'epgLoadChannels', 'epgSelectAllChannels', 'epgClearChannels', 'epgHideUnselected'])
       el(id).disabled = channelSelectionDisabled;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => {
       input.disabled = channelSelectionDisabled;
@@ -877,6 +918,10 @@
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => { input.checked = false; });
     rememberChannelSelection();
     updateControls();
+  });
+  el('epgHideUnselected').addEventListener('click', () => {
+    hideUnselected = !hideUnselected;
+    updateChannelSummary();
   });
   el('epgChannelFilter').addEventListener('input', updateChannelSummary);
   el('epgChannelList').addEventListener('change', () => {

@@ -58,6 +58,7 @@ public static class TvtvGridXmltv
         public required string SourceId;
         public required string ChannelNo;
         public required string CallSign;
+        public string? Logo;
     }
 
     private sealed class Programme
@@ -111,10 +112,11 @@ public static class TvtvGridXmltv
                     continue;
                 var channelNo = Clean(Scalar(channel, "channelNo"), 24);
                 var callSign = Clean(Scalar(channel, "callSign"), 64);
+                var channelLogo = NormalizeChannelLogo(Scalar(channel, "thumbnail"));
                 if (callSign.Length == 0) callSign = "Chaîne " + sourceId;
                 if (!_channels.TryGetValue(sourceId, out var known))
                 {
-                    known = new Channel { SourceId = sourceId, ChannelNo = channelNo, CallSign = callSign };
+                    known = new Channel { SourceId = sourceId, ChannelNo = channelNo, CallSign = callSign, Logo = channelLogo };
                     _channels[sourceId] = known;
                 }
                 else
@@ -122,6 +124,7 @@ public static class TvtvGridXmltv
                     if (known.ChannelNo.Length == 0) known.ChannelNo = channelNo;
                     if (known.CallSign.StartsWith("Chaîne ", StringComparison.Ordinal) && callSign.Length > 0)
                         known.CallSign = callSign;
+                    if (known.Logo == null && channelLogo != null) known.Logo = channelLogo;
                 }
 
                 if (!channel.TryGetProperty("events", out var events) || events.ValueKind != JsonValueKind.Array)
@@ -292,9 +295,12 @@ public static class TvtvGridXmltv
                 var label = channel.ChannelNo.Length == 0
                     ? channel.CallSign
                     : channel.ChannelNo + " " + channel.CallSign;
-                channelElements.Add(new XElement("channel",
+                var channelElement = new XElement("channel",
                     new XAttribute("id", "tvtv.ca." + channel.SourceId),
-                    new XElement("display-name", label)));
+                    new XElement("display-name", label));
+                if (!string.IsNullOrEmpty(channel.Logo))
+                    channelElement.Add(new XElement("icon", new XAttribute("src", channel.Logo)));
+                channelElements.Add(channelElement);
             }
 
             var programmes = _programmes.Values
@@ -364,9 +370,12 @@ public static class TvtvGridXmltv
                     ? seriesDescription : gridDescription;
             }
 
-            var icon = p.Icon;
-            if (string.IsNullOrEmpty(icon) && series != null && !string.IsNullOrWhiteSpace(series.Image))
-                icon = ThumbnailUrl(series.Image);
+            var seriesIcon = series != null && !string.IsNullOrWhiteSpace(series.Image)
+                ? ThumbnailUrl(series.Image) : null;
+            var icon = string.IsNullOrEmpty(p.Icon) ? seriesIcon : p.Icon;
+            var secondaryIcon = !string.IsNullOrEmpty(p.Icon) && !string.IsNullOrEmpty(seriesIcon) &&
+                                !string.Equals(p.Icon, seriesIcon, StringComparison.OrdinalIgnoreCase)
+                ? seriesIcon : null;
             var rating = !string.IsNullOrEmpty(p.Rating)
                 ? p.Rating
                 : (episode != null ? Clean(episode.Rating, 40) : "");
@@ -424,6 +433,8 @@ public static class TvtvGridXmltv
                 programme.Add(new XElement("category", genre));
             if (!string.IsNullOrEmpty(icon))
                 programme.Add(new XElement("icon", new XAttribute("src", icon)));
+            if (!string.IsNullOrEmpty(secondaryIcon))
+                programme.Add(new XElement("icon", new XAttribute("src", secondaryIcon)));
 
             var tmsId = p.TmsId ?? "";
             var ddProgId = DdProgId(tmsId);
@@ -879,6 +890,9 @@ public static class TvtvGridXmltv
 
     internal static string? ThumbnailUrl(string? raw) =>
         TvtvArtworkService.BuildThumbnailUrl(raw);
+
+    internal static string? NormalizeChannelLogo(string? raw) =>
+        XmltvChannelTools.NormalizeLogoUrl(raw);
 
     private static string Digits(string value)
     {

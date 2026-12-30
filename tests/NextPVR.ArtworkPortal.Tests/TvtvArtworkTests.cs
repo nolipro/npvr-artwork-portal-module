@@ -15,6 +15,7 @@ public static class TvtvArtworkTests
         tests.Add(("tvtv.artwork-unconfigured", Unconfigured));
         tests.Add(("tvtv.artwork-suggestions", SuggestionsFromGuide));
         tests.Add(("tvtv.artwork-preview", PreviewProxy));
+        tests.Add(("tvtv.artwork-website-posters", WebsitePosters));
     }
 
     private const string Asset111 = "https://zpmc.tmsimg.com/assets/p111_b_v1_aa.jpg";
@@ -242,6 +243,42 @@ public static class TvtvArtworkTests
         Check.Equal("TVTV.ca is configured, but guide data is temporarily unavailable.", failed["message"], "network failure message");
     }
 
+    private static async Task WebsitePosters()
+    {
+        using var _ = PortalI18n.UseLanguage("en");
+        const string guideProgrammes = """
+            <programme start="20261227100000 +0000" stop="20261227103000 +0000" channel="tvtv.ca.45867"><title>Fire Country</title></programme>
+            """;
+        var config = Configured("tvtv-artwork-website", out var settings);
+        WriteGuide(config, guideProgrammes);
+        const string websiteAsset = "https://www.tvtv.ca/api/v2/gn/pi/assets/p33708870_b_v12_ab.jpg";
+        const string grid = """
+            {"channels":[{"channelId":"45867","channelNo":"2.1","callSign":"CBFTDT","events":[
+              {"startTime":"2026-12-27T10:00:00Z","endTime":"2026-12-27T11:00:00Z",
+               "thumbnail":"p32384285_e_v4_aa",
+               "program":{"title":"Fire Country","tmsId":"EP048482030063"}}
+            ]}]}
+            """;
+        var handler = new StubHandler(req =>
+        {
+            if (req.RequestUri!.AbsolutePath == "/dlg/program")
+                return new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("<img src=\"/api/v2/gn/pi/assets/p33708870_b_v12_ab.jpg\">", Encoding.UTF8, "text/html")
+                };
+            return JsonResponse(grid);
+        });
+        var service = new TvtvArtworkService(config, settings, handler);
+        var res = await service.GetSuggestionsAsync("Fire Country");
+        Check.Equal(true, res["available"], "TVTV website search available");
+        var list = ((IEnumerable<Dictionary<string, object?>>)res["suggestions"]!).ToList();
+        Check.Equal(2, list.Count, "website poster included alongside guide artwork");
+        Check.Equal(websiteAsset, list[0]["url"], "TVTV website poster URL first");
+        Check.Equal("api/tvtv/preview?url=" + Uri.EscapeDataString(websiteAsset), list[0]["preview"], "website poster preview endpoint");
+        Check.Equal("https://zpmc.tmsimg.com/assets/p32384285_e_v4_aa.jpg", list[1]["url"], "guide artwork kept alongside website poster");
+        Check.True(handler.Requests.Any(u => u.Contains("/dlg/program?id=EP048482030063", StringComparison.Ordinal)), "program dialog endpoint queried for website artwork");
+    }
+
     private static async Task PreviewProxy()
     {
         using var _ = PortalI18n.UseLanguage("en");
@@ -258,6 +295,12 @@ public static class TvtvArtworkTests
         Check.Equal("private, max-age=300", ok.Response.Headers.CacheControl.ToString(), "tvtv preview cache-control");
         Check.Equal("nosniff", ok.Response.Headers["X-Content-Type-Options"].ToString(), "tvtv preview nosniff");
         Check.True(((MemoryStream)ok.Response.Body).ToArray().SequenceEqual(jpeg), "tvtv preview jpeg bytes");
+
+        const string websiteAsset = "https://www.tvtv.ca/api/v2/gn/pi/assets/p33708870_b_v12_ab.jpg";
+        var web = PreviewContext();
+        await service.HandlePreviewAsync(web, Query(websiteAsset));
+        Check.Equal(200, web.Response.StatusCode, "tvtv website poster preview status");
+        Check.Contains(websiteAsset, handler.Requests[^1], "TVTV website poster URL proxied");
 
         var before = handler.Requests.Count;
         var bad = PreviewContext();

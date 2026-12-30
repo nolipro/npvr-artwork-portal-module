@@ -18,6 +18,19 @@
     closeDiagnostics: $('#closeDiagnostics'), diagnosticsClose: $('#diagnosticsClose'), diagnosticsCopy: $('#diagnosticsCopy'),
   };
 
+  function nextPvrGuideUrl(url) {
+    const value = String(url || '');
+    if (!value) return value;
+    try {
+      const parsed = new URL(value, window.location.href);
+      parsed.pathname = parsed.pathname.replace(/\/index\.html$/i, '/guide.html');
+      if (!/\/guide\.html$/i.test(parsed.pathname)) parsed.pathname = parsed.pathname.replace(/\/$/, '') + '/guide.html';
+      return parsed.href;
+    } catch (_) {
+      return value.replace(/\/index\.html(?:[?#].*)?$/i, '/guide.html');
+    }
+  }
+
   const FILTERS = [
     { id: 'all', stat: 'shows', labelKey: 'filter.all' },
     { id: 'incomplete', stat: 'incomplete', labelKey: 'filter.incomplete', cls: 'chip-warn' },
@@ -74,7 +87,7 @@
       if (typeof st.readOnly === 'boolean') state.readOnly = st.readOnly;
       applyReadOnly();
       if (st.nextpvrUrl) {
-        els.btnOpenNPVR.href = st.nextpvrUrl;
+        els.btnOpenNPVR.href = nextPvrGuideUrl(st.nextpvrUrl);
         els.btnOpenNPVR.hidden = false;
       } else {
         els.btnOpenNPVR.removeAttribute('href');

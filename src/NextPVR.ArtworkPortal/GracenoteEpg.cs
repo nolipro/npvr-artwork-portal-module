@@ -47,8 +47,24 @@ public sealed class GracenoteEpg
     private readonly object _gate = new();
     private PersistedState _state;
     private bool _running;
-    private string _phase = "";
-    private string? _error;
+    private string _phaseKey = "";
+    private LocalizedError? _error;
+
+    private sealed record LocalizedError(string Key, string? Arg = null);
+
+    private sealed class LocalizedFailureException : Exception
+    {
+        public LocalizedError Error { get; }
+        public LocalizedFailureException(LocalizedError error) : base(error.Key) => Error = error;
+    }
+
+    private static string? LocalizeError(LocalizedError? error)
+    {
+        if (error == null) return null;
+        return error.Arg == null
+            ? PortalI18n.T(error.Key)
+            : PortalI18n.T(error.Key, PortalI18n.Vars(("reason", error.Arg), ("detail", error.Arg), ("code", error.Arg), ("file", error.Arg)));
+    }
     private long _runId;
     private DateTimeOffset? _runStartedUtc;
     private CancellationTokenSource? _cts;
@@ -69,17 +85,38 @@ public sealed class GracenoteEpg
         _state = LoadState();
     }
 
+    private static LocalizedError MapFailure(Exception ex)
+    {
+        var message = ex.Message ?? "";
+        if (message.Contains("Aucune chaîne Gracenote sélectionnée", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.noChannel");
+        if (message.Contains("Base NextPVR introuvable pour le filtrage Gracenote", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.databaseMissing");
+        if (message.Contains("Aucune chaîne active associée à Gracenote", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.noActiveChannel");
+        if (message.Contains("Identifiant Gracenote invalide", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.invalidId", message);
+        if (message.Contains("identifiants Gracenote", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.credentials");
+        if (message.Contains("dépasse la limite de 192 Mo", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.tooLarge");
+        if (message.Contains("document XMLTV", StringComparison.OrdinalIgnoreCase) ||
+            message.Contains("au moins une chaîne et une émission", StringComparison.OrdinalIgnoreCase))
+            return new LocalizedError("epg.error.gracenote.invalidXml");
+        return new LocalizedError("epg.error.gracenote.failed", message);
+    }
+
     public bool HasCredentialOverride => File.Exists(_credentialsPath);
 
     public bool StartRefresh(EpgOptions options)
     {
         if (!options.Enabled || options.Source != EpgSettings.GracenoteSource) return false;
-        if (!IsConfigured(out var configurationError))
+        if (!IsConfigured(out var missingFile))
         {
             lock (_gate)
             {
-                _error = configurationError;
-                _phase = "Configuration Gracenote incomplète";
+                _error = new LocalizedError("epg.error.gracenote.missingFile", missingFile);
+                _phaseKey = "epg.phase.gracenote.configIncomplete";
             }
             return false;
         }
@@ -92,7 +129,7 @@ public sealed class GracenoteEpg
             cts = _cts;
             runId = ++_runId;
             _running = true;
-            _phase = "Téléchargement du guide Gracenote en cours…";
+            _phaseKey = "epg.phase.gracenote.starting";
             _error = null;
             _runStartedUtc = DateTimeOffset.UtcNow;
             _state.LastAttemptUtc = DateTimeOffset.UtcNow;
@@ -116,7 +153,7 @@ public sealed class GracenoteEpg
             _cts = null;
             _runId++;
             _running = false;
-            _phase = "Acquisition annulée";
+            _phaseKey = "epg.phase.gracenote.cancelled";
         }
     }
 
@@ -187,14 +224,14 @@ public sealed class GracenoteEpg
     public object Status(EpgOptions? options = null)
     {
         bool running;
-        string phase;
-        string? error;
+        string phaseKey;
+        LocalizedError? error;
         PersistedState state;
         DateTimeOffset? runStarted;
         lock (_gate)
         {
             running = _running;
-            phase = _phase;
+            phaseKey = _phaseKey;
             error = _error;
             state = _state;
             runStarted = _runStartedUtc;
@@ -234,13 +271,17 @@ public sealed class GracenoteEpg
             : 0;
         var file = new FileInfo(_target);
         var exists = file.Exists;
-        var configured = IsConfigured(out var configurationError);
+        var configured = IsConfigured(out var missingFile);
         var updated = state.UpdatedUtc ?? (exists ? new DateTimeOffset(file.LastWriteTimeUtc, TimeSpan.Zero) : (DateTimeOffset?)null);
+        var errorText = LocalizeError(error);
+        var runningText = PortalI18n.T(string.IsNullOrEmpty(phaseKey) ? "epg.phase.gracenote.starting" : phaseKey);
         return new Dictionary<string, object?>(StringComparer.Ordinal)
         {
             ["running"] = running,
-            ["phase"] = running ? phase : (error ?? (exists ? "Guide disponible" : "Aucun guide généré")),
-            ["detail"] = running ? phase : error,
+            ["phase"] = running
+                ? runningText
+                : (errorText ?? PortalI18n.T(exists ? "epg.phase.gracenote.available" : "epg.phase.gracenote.none")),
+            ["detail"] = running ? runningText : errorText,
             ["completed"] = running ? 0 : (exists ? 1 : 0),
             ["total"] = running ? 0 : (exists ? 1 : 0),
             ["percent"] = running ? 0 : (exists ? 100 : 0),
@@ -257,8 +298,8 @@ public sealed class GracenoteEpg
             ["channels"] = state.Channels,
             ["programmes"] = state.Programmes,
             ["configured"] = configured,
-            ["configurationError"] = configured ? null : configurationError,
-            ["error"] = error
+            ["configurationError"] = configured ? null : PortalI18n.T("epg.error.gracenote.missingFile", PortalI18n.Vars(("file", missingFile))),
+            ["error"] = errorText
         };
     }
 
@@ -278,7 +319,7 @@ public sealed class GracenoteEpg
             startInfo.ArgumentList.Add("--download-only");
             SetScriptEnvironment(startInfo, workPath, options);
             using var process = Process.Start(startInfo)
-                ?? throw new InvalidOperationException("Impossible de lancer le script zap2xml.");
+                ?? throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.launch"));
             using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(runCts.Token);
             timeoutCts.CancelAfter(RunTimeout);
             using var killRegistration = timeoutCts.Token.Register(() =>
@@ -296,26 +337,22 @@ public sealed class GracenoteEpg
             }
             catch (OperationCanceledException) when (!runCts.IsCancellationRequested)
             {
-                throw new TimeoutException("Le téléchargement Gracenote a dépassé 90 minutes.");
+                throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.timeout"));
             }
             runCts.Token.ThrowIfCancellationRequested();
             if (process.ExitCode != 0)
             {
-                var message = process.ExitCode switch
+                var error = process.ExitCode switch
                 {
-                    75 => "Gracenote limite actuellement les requêtes (HTTP 429). " +
-                          "Le guide précédent est conservé. Réessayez après le délai indiqué.",
-                    76 => "L'acquisition Gracenote est incomplète. " +
-                          "Le guide précédent est conservé.",
-                    _ => "Le pipeline zap2xml a échoué (code " +
-                         process.ExitCode.ToString(CultureInfo.InvariantCulture) +
-                         "). Consultez son journal."
+                    75 => new LocalizedError("epg.error.gracenote.rateLimit"),
+                    76 => new LocalizedError("epg.error.gracenote.incomplete"),
+                    _ => new LocalizedError("epg.error.gracenote.pipeline",
+                        process.ExitCode.ToString(CultureInfo.InvariantCulture))
                 };
-
-                throw new InvalidOperationException(message);
+                throw new LocalizedFailureException(error);
             }
             if (!File.Exists(workPath))
-                throw new InvalidOperationException("Le pipeline zap2xml n’a pas produit de fichier XMLTV.");
+                throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.noXml"));
 
             try
             {
@@ -324,8 +361,7 @@ public sealed class GracenoteEpg
             }
             catch (OperationCanceledException) when (!runCts.IsCancellationRequested)
             {
-                throw new TimeoutException(
-                    "La validation XMLTV Gracenote a dépassé le délai global de 90 minutes.");
+                throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.validationTimeout"));
             }
 
             var (channels, programmes) = GracenoteXmltvValidator.Validate(
@@ -362,7 +398,7 @@ public sealed class GracenoteEpg
                 state.LastAttemptUtc = _state.LastAttemptUtc;
                 _state = state;
                 _running = false;
-                _phase = "Guide Gracenote à jour";
+                _phaseKey = "epg.phase.gracenote.upToDate";
                 _error = null;
                 SaveState(state);
             }
@@ -371,12 +407,17 @@ public sealed class GracenoteEpg
         }
         catch (OperationCanceledException) when (runCts.IsCancellationRequested)
         {
-            SetFailure(runId, "Acquisition Gracenote annulée.");
+            SetFailure(runId, new LocalizedError("epg.error.gracenote.cancelled"));
+        }
+        catch (LocalizedFailureException ex)
+        {
+            PortalLog.Error("[gracenote] acquisition failed: " + (LocalizeError(ex.Error) ?? ex.Error.Key), ex);
+            SetFailure(runId, ex.Error);
         }
         catch (Exception ex)
         {
             PortalLog.Error("[gracenote] acquisition failed: " + ex.Message, ex);
-            SetFailure(runId, ex.Message);
+            SetFailure(runId, MapFailure(ex));
         }
         finally
         {
@@ -410,8 +451,7 @@ public sealed class GracenoteEpg
         var validator = Path.Combine(_scriptDirectory, "validate_xmltv.pl");
 
         if (!File.Exists(validator))
-            throw new InvalidOperationException(
-                "Validateur XMLTV Perl introuvable.");
+            throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.missingFile", "validate_xmltv.pl"));
 
         var startInfo = new ProcessStartInfo("perl")
         {
@@ -441,8 +481,7 @@ public sealed class GracenoteEpg
             startInfo.ArgumentList.Add(_target);
 
         using var process = Process.Start(startInfo)
-            ?? throw new InvalidOperationException(
-                "Impossible de lancer le validateur XMLTV Perl.");
+            ?? throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.launch"));
 
         using var registration = cancellationToken.Register(() =>
         {
@@ -465,11 +504,8 @@ public sealed class GracenoteEpg
         var stderr = await stderrTask.ConfigureAwait(false);
 
         if (process.ExitCode != 0)
-            throw new InvalidOperationException(
-                "Validation XMLTV Perl refusée : " +
-                (string.IsNullOrWhiteSpace(stderr)
-                    ? stdout.Trim()
-                    : stderr.Trim()));
+            throw new LocalizedFailureException(new LocalizedError("epg.error.gracenote.validation",
+                string.IsNullOrWhiteSpace(stderr) ? stdout.Trim() : stderr.Trim()));
 
         PortalLog.Info("[gracenote] validation Perl XMLTV réussie.");
     }
@@ -616,7 +652,7 @@ public sealed class GracenoteEpg
         return credentials;
     }
 
-    private bool IsConfigured(out string error)
+    private bool IsConfigured(out string missingFile)
     {
         string[] required =
         {
@@ -629,10 +665,10 @@ public sealed class GracenoteEpg
         foreach (var path in required)
         {
             if (File.Exists(path)) continue;
-            error = "Fichier requis pour l’acquisition Gracenote introuvable : " + Path.GetFileName(path) + ".";
+            missingFile = Path.GetFileName(path);
             return false;
         }
-        error = "";
+        missingFile = "";
         return true;
     }
 
@@ -702,13 +738,13 @@ public sealed class GracenoteEpg
         }
     }
 
-    private void SetFailure(long runId, string error)
+    private void SetFailure(long runId, LocalizedError error)
     {
         lock (_gate)
         {
             if (_runId != runId) return;
             _running = false;
-            _phase = "Échec de l’acquisition Gracenote";
+            _phaseKey = "epg.phase.gracenote.failed";
             _error = error;
         }
     }

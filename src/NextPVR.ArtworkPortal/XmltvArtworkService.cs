@@ -153,12 +153,18 @@ public sealed class XmltvArtworkService
                     if (XNode.ReadFrom(reader) is XElement programme)
                     {
                         var title = GridSuggestionsService.NormalizeTitle(programme.Element("title")?.Value);
-                        var rawUrl = programme.Element("icon")?.Attribute("src")?.Value ?? "";
                         var start = programme.Attribute("start")?.Value ?? "";
-                        if (title.Length > 0 && rows.Count < MaxGuideRows &&
-                            GridSuggestionsService.TryValidateAssetUrl(rawUrl, out _))
+                        if (title.Length > 0)
                         {
-                            rows.Add(new ArtworkRow(title, rawUrl, start));
+                            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                            foreach (var icon in programme.Elements("icon"))
+                            {
+                                if (rows.Count >= MaxGuideRows) break;
+                                var rawUrl = (icon.Attribute("src")?.Value ?? "").Trim();
+                                if (rawUrl.Length == 0 || !seen.Add(rawUrl)) continue;
+                                if (GridSuggestionsService.TryValidateAssetUrl(rawUrl, out _))
+                                    rows.Add(new ArtworkRow(title, rawUrl, start));
+                            }
                         }
                     }
                 }

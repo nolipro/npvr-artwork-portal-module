@@ -31,6 +31,10 @@ public sealed class GridSuggestionsService
         @"^https://zpmc\.tmsimg\.com/assets/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpg|jpeg|png|webp)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
+    private static readonly Regex TvtvWebsiteAssetUrlPattern = new(
+        @"^https://www\.tvtv\.ca/api/v2/gn/pi/assets/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpg|jpeg|png|webp)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
     private static readonly Regex BaseIdSuffix = new(@"_\d{5,}$", RegexOptions.Compiled);
     private static readonly Regex EpisodeSuffix = new(@"\s+[Ss]\d{1,2}[Ee]\d{1,3}\b", RegexOptions.Compiled);
     private static readonly Regex YearSuffix = new(@"\s+\(?(?:19|20)\d{2}\)?$", RegexOptions.Compiled);
@@ -109,6 +113,31 @@ public sealed class GridSuggestionsService
         uri = parsed;
         return true;
     }
+
+    internal static bool TryValidateTvtvWebsiteAssetUrl(string? raw, out Uri uri)
+    {
+        uri = null!;
+        var value = (raw ?? "").Trim();
+        if (value.Length == 0 || value.Length > 320) return false;
+        if (!TvtvWebsiteAssetUrlPattern.IsMatch(value)) return false;
+        if (value.Contains("..", StringComparison.Ordinal)) return false;
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var parsed)) return false;
+        if (!string.Equals(parsed.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            || !string.Equals(parsed.Host, "www.tvtv.ca", StringComparison.OrdinalIgnoreCase)
+            || parsed.Port != 443
+            || parsed.UserInfo.Length != 0
+            || parsed.Query.Length != 0
+            || parsed.Fragment.Length != 0
+            || !parsed.AbsolutePath.StartsWith("/api/v2/gn/pi/assets/", StringComparison.Ordinal))
+        {
+            return false;
+        }
+        uri = parsed;
+        return true;
+    }
+
+    internal static bool TryValidatePreviewUrl(string? raw, out Uri uri) =>
+        TryValidateAssetUrl(raw, out uri) || TryValidateTvtvWebsiteAssetUrl(raw, out uri);
 
     private CacheEntry Unavailable(long loadedAt, DateTime mtime, long length) => new()
     {
@@ -300,7 +329,7 @@ public sealed class GridSuggestionsService
     internal static async Task HandleAssetPreviewAsync(HttpContext ctx, IQueryCollection query, HttpClient http, string invalidUrlKey)
     {
         var raw = query.TryGetValue("url", out var value) ? value.ToString() : "";
-        if (!TryValidateAssetUrl(raw, out var uri))
+        if (!TryValidatePreviewUrl(raw, out var uri))
             throw new HttpError(400, PortalI18n.T(invalidUrlKey));
 
         HttpResponseMessage response;

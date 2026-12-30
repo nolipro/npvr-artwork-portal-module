@@ -301,6 +301,9 @@ public static class PortalMiddleware
                 case "epg/channels":
                     await EpgApi.ChannelsAsync(ctx, runtime.Epg).ConfigureAwait(false);
                     return;
+                case "epg/logo":
+                    await EpgApi.LogoAsync(ctx, query).ConfigureAwait(false);
+                    return;
                 case "epg/associations":
                     await WriteJsonAsync(ctx, 200, runtime.EpgAutoMapper.ListAssociations()).ConfigureAwait(false);
                     return;

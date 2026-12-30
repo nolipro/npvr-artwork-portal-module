@@ -1,6 +1,34 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.9
+
+### EPG channel tiles, localized progress and TVTV.ca artwork
+
+- Added the **Hide unselected** / **Show unselected** channel picker button (portal dialog and embedded NextPVR panel).
+- Redesigned channel tiles with guide logos, numeric channel IDs and clearer selected/unselected states; TVTV grid channel icons are now written to XMLTV and older guides reuse matching Gracenote logos.
+- Localized TVTV.ca and Gracenote download phases, details and main errors in French or English according to the portal language.
+- Added TVTV.ca website artwork URLs (`/api/v2/gn/pi/assets/...`) to TVTV.ca artwork search alongside downloaded guide artwork, and kept series key art as a secondary guide icon.
+- Open NextPVR button now targets `guide.html`.
+- Added a bilingual Buy Me a Coffee support prompt to `scripts/update-stack.sh`.
+- Added generic FR/EN installation and update guides under `docs/` and linked them from the READMEs and migration guide.
+- Updated module and asset cache versions to 2.5.9.
+- Validation: 95 automated .NET tests passed.
+
+## 2.5.9 (français)
+
+### Tuiles de chaînes EPG, progression localisée et artworks TVTV.ca
+
+- Ajout du bouton **Masquer les non sélectionnées** / **Afficher les non sélectionnées** dans le sélecteur de chaînes (fenêtre du portail et panneau intégré NextPVR).
+- Refonte des tuiles de chaînes avec logos du guide, identifiants numériques et distinction sélectionnée/non sélectionnée plus claire ; les icônes de chaînes de la grille TVTV sont désormais écrites dans le XMLTV et les anciens guides réutilisent les logos Gracenote correspondants.
+- Localisation des phases, détails et principales erreurs de téléchargement TVTV.ca et Gracenote en français ou en anglais selon la langue du portail.
+- Ajout des URLs d’artworks du site TVTV.ca (`/api/v2/gn/pi/assets/...`) à la recherche TVTV.ca en plus des artworks du guide téléchargé, et conservation de l’image de série comme icône secondaire du guide.
+- Le bouton Ouvrir NextPVR pointe désormais vers `guide.html`.
+- Ajout d’une invite de soutien bilingue Buy Me a Coffee dans `scripts/update-stack.sh`.
+- Ajout des guides génériques FR/EN d’installation et de mise à jour dans `docs/` avec liens depuis les README et le guide de mise à jour.
+- Mise à jour des versions du module et du cache des ressources vers 2.5.9.
+- Validation : 95 tests automatisés .NET réussis.
+
 ## 2.5.8
 
 ### TVTV.ca download time

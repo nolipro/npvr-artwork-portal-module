@@ -97,6 +97,8 @@ public static class GracenoteChannelCatalog
                     writer.WriteStartObject();
                     writer.WriteString("id", channel.Id);
                     writer.WriteString("name", channel.Name);
+                    if (!string.IsNullOrEmpty(channel.Logo))
+                        writer.WriteString("logo", channel.Logo);
                     writer.WriteEndObject();
                 }
                 writer.WriteEndArray();
@@ -138,6 +140,7 @@ public static class GracenoteChannelCatalog
                 var station = ReadString(item, "channelId");
                 var number = ReadString(item, "channelNo");
                 var callSign = ReadString(item, "callSign");
+                var logo = XmltvChannelTools.NormalizeLogoUrl(ReadString(item, "thumbnail"));
                 if (station == null || number == null || callSign == null) continue;
 
                 station = station.Trim();
@@ -154,8 +157,10 @@ public static class GracenoteChannelCatalog
                 var name = number + " " + callSign;
                 if (id.Length > 256 || name.Length > 256) continue;
 
-                if (!byId.ContainsKey(id))
-                    byId[id] = new XmltvChannelOption(id, name);
+                if (!byId.TryGetValue(id, out var known))
+                    byId[id] = new XmltvChannelOption(id, name, logo);
+                else if (known.Logo == null && logo != null)
+                    byId[id] = known with { Logo = logo };
                 if (byId.Count > MaxChannels) return null;
             }
 

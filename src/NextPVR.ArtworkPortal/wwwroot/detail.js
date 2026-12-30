@@ -386,7 +386,7 @@
 
   function guideSuggestionAllowed(url, kind) {
     const type = tmsArtworkType(url);
-    if (kind === 'poster') return type === 'p' || type === 'v';
+    if (kind === 'poster') return type === 'p' || type === 'v' || type === 'b';
     if (kind === 'fanart' || kind === 'landscape') return type === 'b' || type === 'e';
     return false;
   }

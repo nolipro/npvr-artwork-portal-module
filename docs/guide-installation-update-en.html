@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Artwork Portal — Installation and updates</title>
+<style>
+
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { color: #243247; background: #f3f6fa; font: 16px/1.66 system-ui, -apple-system, "Segoe UI", Arial, sans-serif; margin: 0; }
+main { max-width: 960px; background: #fff; margin: 32px auto; padding: 44px 55px; border-radius: 14px; box-shadow: 0 6px 28px #18283a12; }
+h1 { margin-top: 0; color: #10213a; font-size: 2.25rem; line-height: 1.25; }
+h2 { color: #10213a; border-bottom: 2px solid #dbe8f4; padding-bottom: 7px; margin-top: 2.2rem; }
+h3 { color: #163b64; }
+a { color: #1264a3; } a:hover { text-decoration: underline; }
+code, pre { font-family: ui-monospace, SFMono-Regular, Consolas, monospace; }
+code { background: #f0f4f8; padding: 2px 5px; border-radius: 4px; font-size: .9em; overflow-wrap: anywhere; }
+pre { background: #152235; border-radius: 8px; padding: 18px 20px; color: #e5effa; overflow: auto; white-space: pre; }
+pre code { color: inherit; background: none; padding: 0; overflow-wrap: normal; font-size: .88em; }
+blockquote { background: #edf5fd; border-left: 5px solid #2b8cce; margin: 1.4rem 0; padding: 12px 20px; border-radius: 5px; }
+blockquote p { margin: .5rem 0; }
+.table-wrap { max-width: 100%; overflow-x: auto; } table { width: 100%; border-collapse: collapse; margin: 1.2rem 0; }
+th, td { border: 1px solid #c9d6e3; text-align: left; vertical-align: top; padding: 9px 12px; }
+th { color: #10213a; background: #eaf1f8; }
+hr { border: none; border-top: 1px solid #d6e1eb; margin-top: 35px; }
+@media(max-width:720px) { body{background:white} main{margin:0; padding:25px 18px; border-radius:0; box-shadow:none} h1{font-size:1.8rem} }
+@media print { body{background:#fff;font-size:10pt} main{margin:0;padding:0;box-shadow:none;max-width:100%} pre{white-space:pre-wrap;overflow-wrap:anywhere} h2,pre,blockquote,tr{break-inside:avoid} a{color:#10213a} }
+
+</style>
+</head>
+<body>
+<main>
+<nav aria-label="Languages"><a href="guide-installation-mise-a-jour-fr.html">Français</a> · <a href="guide-installation-update-en.html">English</a> · <a href="guide-installation-update-en.md">Markdown</a></nav>
+<h1 id="artwork-portal-for-nextpvr--installation-and-updates">Artwork Portal for NextPVR — Installation and updates</h1>
+<blockquote>
+<p>Generic guide for Docker Compose installations using the <code>scripts/update-stack.sh</code> script. Paths, service names, versions, and Docker contexts shown below are examples and must be adjusted for your setup.</p>
+<p><a href="guide-installation-mise-a-jour-fr.md">Version française</a> · <a href="guide-installation-update-en.html">HTML version</a></p>
+</blockquote>
+<h2 id="prerequisites">Prerequisites</h2>
+<ul>
+<li>A working Docker installation with the Docker Compose plugin (<code>docker compose</code>) and permissions to manage containers.</li>
+<li>A copy of the Artwork Portal repository containing <code>scripts/update-stack.sh</code> (or a release archive that includes the script).</li>
+<li>A NextPVR environment compatible with your selected Artwork Portal release.</li>
+<li>Sufficient storage for rebuilding images and keeping backups. Review the configuration and make an independent backup before changing a running instance.</li>
+</ul>
+<p>The examples use the <strong>current Docker context</strong>. If you have multiple contexts (such as Docker Desktop, OrbStack, or Colima), check the active context with <code>docker context ls</code>, and append <code>--docker-context CONTEXT_NAME</code> to script commands when required. Docker inspection commands can use <code>docker --context CONTEXT_NAME ...</code>.</p>
+<h2 id="1-obtain-and-prepare-the-script">1. Obtain and prepare the script</h2>
+<p>Depending on the release, <code>update-stack.sh</code> may be available in the repository (<code>scripts/update-stack.sh</code>), in a release archive, or as a separate release attachment. Use documentation that matches the script version you are running.</p>
+<p>From your local repository copy (adjust the path):</p>
+<div class="sourceCode" id="cb1"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb1-1"><a href="#cb1-1" aria-hidden="true" tabindex="-1"></a><span class="va">REPO_DIR</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/projects/npvr-artwork-portal&quot;</span></span>
+<span id="cb1-2"><a href="#cb1-2" aria-hidden="true" tabindex="-1"></a><span class="bu">cd</span> <span class="st">&quot;</span><span class="va">$REPO_DIR</span><span class="st">&quot;</span></span>
+<span id="cb1-3"><a href="#cb1-3" aria-hidden="true" tabindex="-1"></a><span class="fu">chmod</span> +x scripts/update-stack.sh</span>
+<span id="cb1-4"><a href="#cb1-4" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> <span class="at">--help</span></span></code></pre></div>
+<h2 id="2-check-the-environment">2. Check the environment</h2>
+<p>The <code>check</code> subcommand inspects the environment before deployment:</p>
+<div class="sourceCode" id="cb2"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb2-1"><a href="#cb2-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> check</span></code></pre></div>
+<p>Depending on the script version and the setup detected, the output may show the Compose stack directory, the NextPVR service, the <code>/config</code> mount, the web port (typically <code>8866</code>), language and theme settings, whether credential files exist, and the <code>/dev/dri</code> device for hardware transcoding on Linux.</p>
+<p>The script may detect files such as <code>tmdb-token.txt</code> and <code>gracenote-credentials.json</code> under <code>/config/artwork-portal/</code>. <strong>Do not share their contents in GitHub issues, public logs, or source control.</strong></p>
+<p>If the stack is not detected automatically, consult the help output and supply the stack directory if needed:</p>
+<div class="sourceCode" id="cb3"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb3-1"><a href="#cb3-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> check <span class="at">--stack-dir</span> <span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack&quot;</span></span></code></pre></div>
+<h2 id="3-update-artwork-portal">3. Update Artwork Portal</h2>
+<div class="sourceCode" id="cb4"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb4-1"><a href="#cb4-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> update-portal</span></code></pre></div>
+<p>In the script version described by the source guide, this action checks Git working-tree status, fetches remote references, reads the module version, backs up the Compose configuration and <code>/config</code>, rebuilds the derived <code>nextpvr-artwork-portal:&lt;version&gt;</code> image, and recreates the service without intentionally removing volumes. It also checks the module's NextPVR integration (assembly, dependencies, and hosting startup).</p>
+<p>To select a specific tag, branch, or commit, replace <code>&lt;release-tag&gt;</code> with an existing reference, for example:</p>
+<div class="sourceCode" id="cb5"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb5-1"><a href="#cb5-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> update-portal <span class="at">--portal-ref</span> <span class="st">&quot;&lt;release-tag&gt;&quot;</span></span></code></pre></div>
+<p>The repository may need to have a clean working tree before the update: commit or stash tracked changes first.</p>
+<h2 id="4-update-the-nextpvr-base-image">4. Update the NextPVR base image</h2>
+<div class="sourceCode" id="cb6"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb6-1"><a href="#cb6-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> update-nextpvr</span></code></pre></div>
+<p>This action updates the base image and rebuilds the Artwork Portal image. The source guide uses <code>nextpvr/nextpvr_amd64:stable</code> as the default base image. Confirm that this repository, architecture, and tag fit your deployment before using them:</p>
+<div class="sourceCode" id="cb7"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb7-1"><a href="#cb7-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> update-nextpvr <span class="dt">\</span></span>
+<span id="cb7-2"><a href="#cb7-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--base-image</span> nextpvr/nextpvr_amd64:stable</span></code></pre></div>
+<p>For the derived stack described here, the Compose service uses <code>nextpvr-artwork-portal:&lt;version&gt;</code> instead of the unmodified NextPVR image. Preserve the mounts, ports, environment variables, and devices your instance needs.</p>
+<h2 id="5-update-both-artwork-portal-and-nextpvr">5. Update both Artwork Portal and NextPVR</h2>
+<p>Use the combined script action to update both components:</p>
+<div class="sourceCode" id="cb8"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb8-1"><a href="#cb8-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> update-all</span></code></pre></div>
+<p>This command rebuilds and redeploys the stack. Expect a temporary service interruption and verify your backups first.</p>
+<h2 id="6-perform-a-new-installation">6. Perform a new installation</h2>
+<p>These are <strong>example paths</strong>, not automatically detected paths. Start with a dry run:</p>
+<div class="sourceCode" id="cb9"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb9-1"><a href="#cb9-1" aria-hidden="true" tabindex="-1"></a><span class="co"># Preview without applying changes</span></span>
+<span id="cb9-2"><a href="#cb9-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> install <span class="dt">\</span></span>
+<span id="cb9-3"><a href="#cb9-3" aria-hidden="true" tabindex="-1"></a>  <span class="at">--stack-dir</span> <span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack&quot;</span> <span class="dt">\</span></span>
+<span id="cb9-4"><a href="#cb9-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--dry-run</span></span>
+<span id="cb9-5"><a href="#cb9-5" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb9-6"><a href="#cb9-6" aria-hidden="true" tabindex="-1"></a><span class="co"># Non-interactive installation (after reviewing the settings)</span></span>
+<span id="cb9-7"><a href="#cb9-7" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> install <span class="dt">\</span></span>
+<span id="cb9-8"><a href="#cb9-8" aria-hidden="true" tabindex="-1"></a>  <span class="at">--stack-dir</span> <span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack&quot;</span> <span class="dt">\</span></span>
+<span id="cb9-9"><a href="#cb9-9" aria-hidden="true" tabindex="-1"></a>  <span class="at">--config-dir</span> <span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack/nextpvr/config&quot;</span> <span class="dt">\</span></span>
+<span id="cb9-10"><a href="#cb9-10" aria-hidden="true" tabindex="-1"></a>  <span class="at">--yes</span></span></code></pre></div>
+<p>The script may suggest the following configuration:</p>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Item</th>
+<th>Setting or check</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Web port</td>
+<td>Read from <code>config.xml</code> if present; commonly <code>8866</code>.</td>
+</tr>
+<tr>
+<td>Language</td>
+<td><code>PORTAL_LANG</code>: generally <code>fr</code> if the host locale begins with <code>fr</code>, otherwise <code>en</code>; override with <code>--lang</code>.</td>
+</tr>
+<tr>
+<td>Theme</td>
+<td>Existing preference retained when available.</td>
+</tr>
+<tr>
+<td>Volumes</td>
+<td><code>/config</code>, recordings, and live-TV buffer as required.</td>
+</tr>
+<tr>
+<td>Network</td>
+<td><code>network_mode: host</code> may be suggested for tuner discovery; its behavior varies across Docker platforms.</td>
+</tr>
+<tr>
+<td>Environment</td>
+<td>Includes <code>ASPNETCORE_HOSTINGSTARTUPASSEMBLIES</code>, <code>NEXTPVR_DATADIR_USERDATA</code>, <code>NPVR_CONTAINER_SHOWS</code>, and <code>GRACENOTE_SCRIPT_DIR</code>; defaults such as <code>MAX_UPLOAD_MB=25</code> and <code>BACKUP_KEEP=80</code> may vary by version.</td>
+</tr>
+<tr>
+<td>Transcoding</td>
+<td>Optional <code>/dev/dri</code> device access on a compatible Linux host.</td>
+</tr>
+</tbody>
+</table></div>
+<p>Review generated paths and mounts carefully. Do not publish a customized Compose file without first removing private information.</p>
+<h2 id="7-backups-and-rollback">7. Backups and rollback</h2>
+<p>Before updates, the script described in the source guide normally creates a directory similar to:</p>
+<pre class="text"><code>&lt;stack-dir&gt;/backups/artwork-portal-update-&lt;YYYYMMDD-HHMMSS&gt;/
+├── docker-compose.yml
+├── config/                  # copy of /config
+└── container-inspect.json   # previous container metadata</code></pre>
+<p>Verify that the backup exists and is usable: depending on the deployment, data may be large and mounts may exist outside the backed-up directory. Backups may contain credentials and should remain private and access-restricted. The <code>--no-backup</code> option, if available, is not recommended.</p>
+<p>Example: restore the Compose file (adapt before running):</p>
+<div class="sourceCode" id="cb11"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb11-1"><a href="#cb11-1" aria-hidden="true" tabindex="-1"></a><span class="va">STACK_DIR</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack&quot;</span></span>
+<span id="cb11-2"><a href="#cb11-2" aria-hidden="true" tabindex="-1"></a><span class="va">BACKUP_DIR</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/backups/artwork-portal-update-YYYYMMDD-HHMMSS&quot;</span></span>
+<span id="cb11-3"><a href="#cb11-3" aria-hidden="true" tabindex="-1"></a><span class="va">SERVICE_NAME</span><span class="op">=</span><span class="st">&quot;nextpvr&quot;</span>  <span class="co"># replace with the Compose service name</span></span>
+<span id="cb11-4"><a href="#cb11-4" aria-hidden="true" tabindex="-1"></a></span>
+<span id="cb11-5"><a href="#cb11-5" aria-hidden="true" tabindex="-1"></a><span class="co"># Review differences before overwriting the current file</span></span>
+<span id="cb11-6"><a href="#cb11-6" aria-hidden="true" tabindex="-1"></a><span class="fu">diff</span> <span class="at">-u</span> <span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/docker-compose.yml&quot;</span> <span class="st">&quot;</span><span class="va">$BACKUP_DIR</span><span class="st">/docker-compose.yml&quot;</span></span>
+<span id="cb11-7"><a href="#cb11-7" aria-hidden="true" tabindex="-1"></a><span class="co"># After reviewing, restore the Compose file</span></span>
+<span id="cb11-8"><a href="#cb11-8" aria-hidden="true" tabindex="-1"></a><span class="fu">cp</span> <span class="st">&quot;</span><span class="va">$BACKUP_DIR</span><span class="st">/docker-compose.yml&quot;</span> <span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/docker-compose.yml&quot;</span></span>
+<span id="cb11-9"><a href="#cb11-9" aria-hidden="true" tabindex="-1"></a><span class="co"># Verify the previous image still exists, then recreate the service</span></span>
+<span id="cb11-10"><a href="#cb11-10" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> <span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/docker-compose.yml&quot;</span> up <span class="at">-d</span> <span class="at">--force-recreate</span> <span class="st">&quot;</span><span class="va">$SERVICE_NAME</span><span class="st">&quot;</span></span></code></pre></div>
+<p>To restore <code>config/</code>, <strong>stop the service first</strong>, keep a copy of the current state, and restore only the necessary data from a trusted backup. Restoring a backup can overwrite changes made since it was created.</p>
+<h2 id="8-verify-the-deployment">8. Verify the deployment</h2>
+<p>Adjust the stack path and service name to match your Compose file:</p>
+<div class="sourceCode" id="cb12"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb12-1"><a href="#cb12-1" aria-hidden="true" tabindex="-1"></a><span class="va">STACK_DIR</span><span class="op">=</span><span class="st">&quot;</span><span class="va">$HOME</span><span class="st">/npvr-stack&quot;</span></span>
+<span id="cb12-2"><a href="#cb12-2" aria-hidden="true" tabindex="-1"></a><span class="va">SERVICE_NAME</span><span class="op">=</span><span class="st">&quot;nextpvr&quot;</span></span>
+<span id="cb12-3"><a href="#cb12-3" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> <span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/docker-compose.yml&quot;</span> ps</span>
+<span id="cb12-4"><a href="#cb12-4" aria-hidden="true" tabindex="-1"></a><span class="ex">docker</span> compose <span class="at">-f</span> <span class="st">&quot;</span><span class="va">$STACK_DIR</span><span class="st">/docker-compose.yml&quot;</span> logs <span class="at">--tail</span><span class="op">=</span>80 <span class="st">&quot;</span><span class="va">$SERVICE_NAME</span><span class="st">&quot;</span> <span class="dt">\</span></span>
+<span id="cb12-5"><a href="#cb12-5" aria-hidden="true" tabindex="-1"></a>  <span class="kw">|</span> <span class="fu">grep</span> <span class="at">-i</span> <span class="st">&#39;artwork-portal&#39;</span></span></code></pre></div>
+<p>Look for a successful module load message and confirm the actual deployed version. Then check the web UI:</p>
+<pre class="text"><code>http://&lt;nextpvr-host&gt;:8866/artwork-portal/index.html</code></pre>
+<p>Replace <code>&lt;nextpvr-host&gt;</code> and <code>8866</code> if your configuration differs. In NextPVR, also check <strong>Settings → Guide</strong> for the electronic program guide (EPG) and <strong>Settings → Theme</strong> for the theme. Depending on the installed version, the TVTV.ca and Gracenote providers may offer the actions “Save and download”, “Refresh guide”, and “Download XMLTV”.</p>
+<h2 id="9-troubleshooting">9. Troubleshooting</h2>
+<div class="table-wrap"><table>
+<thead>
+<tr>
+<th>Symptom</th>
+<th>Check or solution</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>No deployed stack detected</code></td>
+<td>Supply the correct <code>--stack-dir</code> or <code>--docker-context</code>, and check your Compose file.</td>
+</tr>
+<tr>
+<td>The script uses the wrong Docker engine</td>
+<td>Inspect <code>docker context ls</code>, then select the intended context.</td>
+</tr>
+<tr>
+<td><code>update-portal</code> is rejected</td>
+<td>Check for uncommitted tracked Git changes, then commit or stash them.</td>
+</tr>
+<tr>
+<td>The service uses the unmodified NextPVR image</td>
+<td>Check the derived image in <code>docker-compose.yml</code>; do not blindly overwrite an existing deployment.</td>
+</tr>
+<tr>
+<td>Web port is not immediately reachable</td>
+<td>Allow startup time and inspect the service logs.</td>
+</tr>
+<tr>
+<td>Gracenote HTTP 429 error</td>
+<td>Observe provider rate limits, wait before retrying, and avoid concurrent requests.</td>
+</tr>
+</tbody>
+</table></div>
+<p>For the exact options in <strong>your script version</strong>:</p>
+<div class="sourceCode" id="cb14"><pre class="sourceCode bash"><code class="sourceCode bash"><span id="cb14-1"><a href="#cb14-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./scripts/update-stack.sh</span> <span class="at">--help</span></span></code></pre></div>
+<hr />
+<p><strong>Publication note:</strong> This document intentionally contains no personal paths, real hostnames, private container names, or claims about a particular deployment. Credential filenames appear only to identify files that must be protected. The behaviors described originate from the Artwork Portal 2.5.6 source tutorial; validate them against the actual script and distributed release before publishing or using in production.</p>
+
+</main>
+</body>
+</html>

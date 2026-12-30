@@ -4,9 +4,22 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.8**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.9**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.9
+
+- **Sélecteur de chaînes EPG** : ajout du bouton **Masquer les non sélectionnées** / **Afficher les non sélectionnées** à droite de **Tout désélectionner** ; les chaînes cochées restent visibles et conservées, les non sélectionnées peuvent être masquées puis réaffichées.
+- **Tuiles de chaînes** : cartes repensées avec cases à cocher agrandies, pastille de numéro de chaîne, logo de la chaîne issu du guide et identifiant numérique du guide sous le nom (par exemple `72750` pour CHLTDT), en conservant la distinction de couleur sélectionnée/non sélectionnée sans effet de zoom.
+- **Messages de progression localisés** : les phases et détails de téléchargement TVTV.ca et Gracenote suivent désormais la langue d’Artwork Portal (français en FR, anglais sinon).
+- **Artworks du site TVTV.ca** : la recherche TVTV.ca inclut maintenant les URLs d’affiches/arrière-plans plus récentes du site (`https://www.tvtv.ca/api/v2/gn/pi/assets/...`) en plus des artworks du guide téléchargé, et l’image de série est conservée comme icône supplémentaire du guide.
+- **Bouton Ouvrir NextPVR** : le bouton **Ouvrir NextPVR** du portail ouvre désormais la page `guide.html` de NextPVR au lieu de `index.html`.
+- **Invite de soutien du script de mise à jour** : `scripts/update-stack.sh` affiche un message bilingue de soutien avec lien cliquable vers `https://buymeacoffee.com/nolipro` (et une boîte de dialogue macOS facultative).
+- **Documentation** : ajout des guides génériques FR/EN d’installation et de mise à jour dans `docs/` et liens depuis les deux README et `MISE-A-JOUR-NEXTPVR.fr.md`.
+- **Validation** : 95 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.9.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.8
 
@@ -336,7 +349,11 @@ vérifications, retour arrière et installation native), voir
 ### Script de mise à jour en un clic et d'installation guidée
 
 `scripts/update-stack.sh` automatise la mise à jour Docker Compose et les nouvelles installations
-sans toucher au volume NextPVR `/config` ni aux réglages :
+sans toucher au volume NextPVR `/config` ni aux réglages. Guide générique pas à pas :
+[Installation et mise à jour (français)](docs/guide-installation-mise-a-jour-fr.md) ·
+[HTML](docs/guide-installation-mise-a-jour-fr.html) ·
+[Installation and updates (English)](docs/guide-installation-update-en.md) ·
+[HTML](docs/guide-installation-update-en.html).
 
 ```sh
 # Inspecter la pile détectée et les réglages suggérés (lecture seule)

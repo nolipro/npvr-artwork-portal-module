@@ -5,7 +5,7 @@ using System.Xml.Linq;
 
 namespace NextPVR.ArtworkPortal;
 
-public sealed record XmltvChannelOption(string Id, string Name);
+public sealed record XmltvChannelOption(string Id, string Name, string? Logo = null);
 
 /// <summary>
 /// Streaming helpers for XMLTV channel lists and optional channel filtering.
@@ -17,6 +17,9 @@ public static class XmltvChannelTools
     private const int MaxChannels = 2000;
     private static readonly Regex NumberedNamePattern = new(
         @"^\d+(?:\.\d+)?\s+\S", RegexOptions.CultureInvariant | RegexOptions.Compiled);
+    private static readonly Regex LogoUrlPattern = new(
+        @"^https://zpmc\.tmsimg\.com/(?:h3/NowShowing|assets)/[A-Za-z0-9][A-Za-z0-9._/-]*\.(?:jpg|jpeg|png|webp)$",
+        RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     public static IReadOnlyList<XmltvChannelOption> ReadChannels(string path)
     {
@@ -46,6 +49,7 @@ public static class XmltvChannelTools
             }
 
             var names = new List<string>();
+            string? logo = null;
             using (var subtree = reader.ReadSubtree())
             {
                 var advance = true;
@@ -53,14 +57,22 @@ public static class XmltvChannelTools
                 {
                     if (advance && !subtree.Read()) break;
                     advance = true;
-                    if (subtree.NodeType != XmlNodeType.Element || subtree.LocalName != "display-name") continue;
-                    var name = subtree.ReadElementContentAsString().Trim();
-                    if (name.Length > 0) names.Add(name);
-                    advance = false;
+                    if (subtree.NodeType != XmlNodeType.Element) continue;
+                    if (subtree.LocalName == "display-name")
+                    {
+                        var name = subtree.ReadElementContentAsString().Trim();
+                        if (name.Length > 0) names.Add(name);
+                        advance = false;
+                    }
+                    else if (subtree.LocalName == "icon" && logo == null)
+                    {
+                        var src = (subtree.GetAttribute("src") ?? "").Trim();
+                        logo = NormalizeLogoUrl(src);
+                    }
                 }
             }
             var channelName = names.FirstOrDefault(IsNumberedChannelName) ?? names.LastOrDefault() ?? id;
-            channels.Add(new XmltvChannelOption(id, channelName));
+            channels.Add(new XmltvChannelOption(id, channelName, logo));
             if (channels.Count > MaxChannels)
                 throw new InvalidOperationException("La liste dépasse 2 000 chaînes.");
         }
@@ -77,6 +89,70 @@ public static class XmltvChannelTools
     }
 
     private static bool IsNumberedChannelName(string name) => NumberedNamePattern.IsMatch(name);
+
+    /// <summary>Normalizes an allow-listed TMS station/channel logo URL (https, no query).</summary>
+    public static string? NormalizeLogoUrl(string? raw)
+    {
+        var value = (raw ?? "").Trim();
+        if (value.Length == 0 || value.Length > 400) return null;
+        if (value.StartsWith("//", StringComparison.Ordinal)) value = "https:" + value;
+        if (value.StartsWith("http://", StringComparison.OrdinalIgnoreCase))
+            value = "https://" + value["http://".Length..];
+        var query = value.IndexOfAny(new[] { '?', '#' });
+        if (query >= 0) value = value[..query];
+        if (value.Contains("..", StringComparison.Ordinal)) return null;
+        if (!LogoUrlPattern.IsMatch(value)) return null;
+        return Uri.TryCreate(value, UriKind.Absolute, out var uri) &&
+               string.Equals(uri.Host, "zpmc.tmsimg.com", StringComparison.OrdinalIgnoreCase) &&
+               uri.Port == 443 && uri.UserInfo.Length == 0
+            ? value
+            : null;
+    }
+
+    public static bool TryValidateLogoUrl(string? raw, out Uri uri)
+    {
+        uri = null!;
+        var normalized = NormalizeLogoUrl(raw);
+        if (normalized == null || !Uri.TryCreate(normalized, UriKind.Absolute, out var parsed)) return false;
+        uri = parsed;
+        return true;
+    }
+
+    /// <summary>Reads channel logos from an existing XMLTV guide, cached by file version.</summary>
+    public static IReadOnlyDictionary<string, string> ReadChannelLogos(string path)
+    {
+        try
+        {
+            if (!File.Exists(path) || new FileInfo(path).Length > MaxXmlBytes)
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        catch (IOException) { return new Dictionary<string, string>(StringComparer.Ordinal); }
+        catch (UnauthorizedAccessException) { return new Dictionary<string, string>(StringComparer.Ordinal); }
+
+        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            using var reader = XmlReader.Create(path, ReaderSettings());
+            while (reader.Read())
+            {
+                if (reader.NodeType != XmlNodeType.Element || reader.Depth != 1 || reader.LocalName != "channel") continue;
+                var id = reader.GetAttribute("id") ?? "";
+                if (id.Length == 0 || id.Length > 256) continue;
+                using var subtree = reader.ReadSubtree();
+                while (subtree.Read())
+                {
+                    if (subtree.NodeType != XmlNodeType.Element || subtree.LocalName != "icon") continue;
+                    var logo = NormalizeLogoUrl(subtree.GetAttribute("src"));
+                    if (logo != null) { map[id] = logo; break; }
+                }
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or XmlException or FormatException or InvalidOperationException)
+        {
+            return new Dictionary<string, string>(StringComparer.Ordinal);
+        }
+        return map;
+    }
 
     public static (int Channels, int Programmes) FilterFile(
         string sourcePath,

@@ -93,7 +93,8 @@ public static class NextPvrUi
         "epg.activeChannelsSelected", "epg.activeChannelsNoMatch", "epg.activeChannelsError",
         "epg.independentGuideHint", "epg.channelMappingHint", "epg.activeSources", "epg.active",
         "epg.inactive", "epg.autoMapping", "epg.autoMappingStatus", "epg.autoMappingUnavailable",
-        "epg.loadChannels", "epg.selectAllChannels", "epg.clearChannels", "epg.channelFilter",
+        "epg.loadChannels", "epg.selectAllChannels", "epg.clearChannels",
+        "epg.hideUnselected", "epg.showUnselected", "epg.invalidLogo", "epg.channelFilter",
         "epg.channelFilterPlaceholder", "epg.channelSummary", "epg.includedChannels", "epg.includedAvailable", "epg.includedActive", "epg.includedUnknown", "epg.channelsRemoteOnly",
         "epg.channelsLoading", "epg.channelsLoaded", "epg.channelsEmpty", "epg.channelsNeedGuide",
         "epg.needSelectedChannels", "epg.sessionRequired", "epg.sessionSignIn"
@@ -243,6 +244,21 @@ public static class NextPvrUi
                     .Insert(fieldsStart, BuildEpgGracenoteFields(lang));
             }
         }
+        if (!html.Contains("id=\"apEpgHideUnselected\"", StringComparison.Ordinal))
+        {
+            var clearIdx = html.IndexOf("id=\"apEpgClearChannels\"", StringComparison.Ordinal);
+            if (clearIdx >= 0)
+            {
+                var endTag = html.IndexOf("</button>", clearIdx, StringComparison.Ordinal);
+                if (endTag >= 0)
+                {
+                    var insertAt = endTag + "</button>".Length;
+                    var button = "\n        " +
+                        $"<button id=\"apEpgHideUnselected\" type=\"button\" class=\"btn btn-secondary btn-sm\" aria-pressed=\"false\" {A("epg.hideUnselected")}>{T("epg.hideUnselected")}</button>";
+                    html = html.Insert(insertAt, button);
+                }
+            }
+        }
         if (!html.Contains("id=\"apEpgShowSd\"", StringComparison.Ordinal))
         {
             var portalButton = html.IndexOf("id=\"nextpvr-epg-portal-button\"", StringComparison.Ordinal);
@@ -371,6 +387,7 @@ public static class NextPvrUi
             $"        <button id=\"apEpgLoadChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.loadChannels")}>{T("epg.loadChannels")}</button>\n" +
             $"        <button id=\"apEpgSelectAllChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.selectAllChannels")}>{T("epg.selectAllChannels")}</button>\n" +
             $"        <button id=\"apEpgClearChannels\" type=\"button\" class=\"btn btn-secondary btn-sm\" {A("epg.clearChannels")}>{T("epg.clearChannels")}</button>\n" +
+            $"        <button id=\"apEpgHideUnselected\" type=\"button\" class=\"btn btn-secondary btn-sm\" aria-pressed=\"false\" {A("epg.hideUnselected")}>{T("epg.hideUnselected")}</button>\n" +
             "    </div>\n" +
             "    <p id=\"apEpgChannelMessage\" class=\"ap-epg-hint ap-epg-span\" role=\"status\" aria-live=\"polite\"></p>\n" +
             "    <div class=\"ap-epg-channel-filter ap-epg-span\">\n" +
@@ -798,7 +815,7 @@ public static class NextPvrUi
             if (headEnd >= 0)
             {
                 updated = updated.Insert(headEnd,
-                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.8\">\n");
+                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.9\">\n");
                 changed = true;
             }
         }
@@ -809,7 +826,7 @@ public static class NextPvrUi
             if (bodyIdx >= 0)
             {
                 updated = updated.Insert(bodyIdx,
-                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.8\"></script>\n");
+                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.9\"></script>\n");
                 changed = true;
             }
         }

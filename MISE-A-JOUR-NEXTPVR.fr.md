@@ -9,7 +9,10 @@
 > ./scripts/update-stack.sh check --docker-context orbstack
 > ```
 >
-> Voir la section « One-click update » du README ou `./scripts/update-stack.sh --help`.
+> Voir aussi :
+> - [One-click update and guided installation script](README.md#one-click-update-and-guided-installation-script) (README anglais) et [Script de mise à jour en un clic et d'installation guidée](README.fr.md#script-de-mise-à-jour-en-un-clic-et-dinstallation-guidée) (README français) ;
+> - guide générique pas à pas : [Installation et mise à jour (français)](docs/guide-installation-mise-a-jour-fr.md) · [HTML](docs/guide-installation-mise-a-jour-fr.html) · [Installation and updates (English)](docs/guide-installation-update-en.md) · [HTML](docs/guide-installation-update-en.html) ;
+> - `./scripts/update-stack.sh --help`.
 
 Ce tutoriel explique comment mettre à jour NextPVR lorsque le module **Artwork Portal** est
 utilisé. La procédure dépend du mode d’installation :

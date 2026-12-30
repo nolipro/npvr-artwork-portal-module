@@ -40,6 +40,8 @@ public static class EpgTests
         tests.Add(("epg.gracenote-disabled-download", GracenoteDisabledDownload));
         tests.Add(("epg.gracenote-channel-catalog", GracenoteChannelCatalogPicker));
         tests.Add(("epg.gracenote-duration-split", GracenoteDurationSplit));
+        tests.Add(("epg.channel-logos", ChannelLogos));
+        tests.Add(("epg.progress-language", ProgressLanguage));
     }
 
     private static Task GracenoteDurationSplit()
@@ -256,6 +258,7 @@ public static class EpgTests
               "channels": [
                 {
                   "channelNo": "17.1", "callSign": "CIVMDT", "channelId": "63040",
+                  "thumbnail": "//zpmc.tmsimg.com/h3/NowShowing/63040/s17382_ll_h15_aa.png?w=55",
                   "events": [
                     { "startTime": "2026-12-25T19:00:00Z", "endTime": "2026-12-25T20:00:00Z",
                       "thumbnail": "p12345_b_v1_aa",
@@ -285,6 +288,8 @@ public static class EpgTests
         var channels = xml.Root.Elements("channel").ToArray();
         Check.Equal("tvtv.ca.63040", (string?)channels[0].Attribute("id"), "TVTV source id preserved");
         Check.Equal("17.1 CIVMDT", channels[0].Element("display-name")!.Value, "display name");
+        Check.Equal("https://zpmc.tmsimg.com/h3/NowShowing/63040/s17382_ll_h15_aa.png",
+            (string?)channels[0].Element("icon")?.Attribute("src"), "channel logo written to XMLTV");
         var programme = xml.Root.Elements("programme").First(p => (string?)p.Attribute("channel") == "tvtv.ca.63040");
         Check.Equal("20261225190000 +0000", (string?)programme.Attribute("start"), "UTC time");
         Check.Equal("Émission locale", programme.Element("title")!.Value, "title");
@@ -717,6 +722,84 @@ public static class EpgTests
             (await Send(runtime, "epg/channels?source=gracenote")).body);
         Check.Equal(3, persisted.GetProperty("channels").GetArrayLength(),
             "persisted catalog reused without cache");
+    }
+
+    private static async Task ChannelLogos()
+    {
+        var root = TestEnv.PathOf("epg-channel-logos");
+        var runtime = new PortalRuntime(TestConfig.Make(root));
+        var artworkDirectory = Path.GetDirectoryName(runtime.Epg.GracenoteXmltvPath)!;
+        var cacheDirectory = Path.Combine(artworkDirectory, "gracenote", "cache");
+        Directory.CreateDirectory(cacheDirectory);
+        const string grid = """
+            {
+              "channels": [
+                { "channelId": "45867", "channelNo": "2.1", "callSign": "CBFTDT",
+                  "thumbnail": "//zpmc.tmsimg.com/h3/NowShowing/45867/s16371_ll_h15_ae.png?w=55" },
+                { "channelId": "999", "channelNo": "10.1", "callSign": "CFHDDT" }
+              ]
+            }
+            """;
+        WriteGzip(Path.Combine(cacheDirectory, "1798329600000.js.gz"), grid);
+        const string gracenoteIcon = "https://zpmc.tmsimg.com/h3/NowShowing/45867/s16371_ll_h15_ae.png";
+        File.WriteAllText(runtime.Epg.GracenoteXmltvPath, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <tv>
+              <channel id="I2.1.45867.gracenote.com">
+                <display-name>2.1 CBFTDT</display-name>
+                <icon src="https://zpmc.tmsimg.com/h3/NowShowing/45867/s16371_ll_h15_ae.png" />
+              </channel>
+            </tv>
+            """, Encoding.UTF8);
+        var response = await Send(runtime, "epg/channels?source=gracenote");
+        Check.Equal(200, response.status, "channel list status");
+        var listed = TestJson.Parse(response.body).GetProperty("channels").EnumerateArray().ToArray();
+        Check.Equal(2, listed.Length, "catalog channels listed");
+        Check.Equal("45867", listed[0].GetProperty("channelId").GetString(), "numeric channel id");
+        Check.Equal("api/epg/logo?url=" + Uri.EscapeDataString(gracenoteIcon), listed[0].GetProperty("logo").GetString(), "logo proxy URL");
+        Check.Equal(JsonValueKind.Null, listed[1].GetProperty("logo").ValueKind, "channel without icon has no logo");
+
+        // Older TVTV guides without channel icons borrow matching Gracenote logos by TMS id.
+        File.WriteAllText(runtime.Epg.TvtvXmltvPath, """
+            <?xml version="1.0" encoding="utf-8"?>
+            <tv>
+              <channel id="tvtv.ca.45867"><display-name>2.1 CBFTDT</display-name></channel>
+              <channel id="tvtv.ca.999"><display-name>10.1 CFHDDT</display-name></channel>
+            </tv>
+            """, Encoding.UTF8);
+        var tvtv = TestJson.Parse((await Send(runtime, "epg/channels?source=tvtv")).body);
+        var tvtvChannels = tvtv.GetProperty("channels").EnumerateArray().ToArray();
+        Check.Equal("45867", tvtvChannels[0].GetProperty("channelId").GetString(), "TVTV numeric channel id");
+        Check.Equal("api/epg/logo?url=" + Uri.EscapeDataString(gracenoteIcon), tvtvChannels[0].GetProperty("logo").GetString(), "TVTV fallback logo");
+        Check.Equal(JsonValueKind.Null, tvtvChannels[1].GetProperty("logo").ValueKind, "TVTV unmatched channel has no logo");
+
+        var invalid = await Send(runtime, "epg/logo?url=" + Uri.EscapeDataString("https://evil.test/logo.png"));
+        Check.Equal(400, invalid.status, "invalid logo URL rejected");
+    }
+
+    private static Task ProgressLanguage()
+    {
+        var root = TestEnv.PathOf("epg-progress-language");
+        Directory.CreateDirectory(root);
+        var options = EpgSettings.Validate(new EpgOptions(true, "J0J 1R0", "antenna", "", "tvtv"));
+        var tvtv = new TvtvNativeEpg(root);
+        using (PortalI18n.UseLanguage("en"))
+        {
+            var state = (Dictionary<string, object?>)tvtv.Status(options);
+            Check.Equal("No guide downloaded", state["phase"] as string, "TVTV status phase in English");
+            var gracenote = new GracenoteEpg(root).Status(options);
+            Check.Equal("No guide generated", ((Dictionary<string, object?>)gracenote)["phase"] as string, "Gracenote status phase in English");
+            Check.Equal("Downloading the TVTV guide…", PortalI18n.T("epg.phase.tvtv.downloading"), "TVTV running detail in English");
+        }
+        using (PortalI18n.UseLanguage("fr"))
+        {
+            var state = (Dictionary<string, object?>)tvtv.Status(options);
+            Check.Equal("Aucun guide téléchargé", state["phase"] as string, "TVTV status phase in French");
+            var gracenote = new GracenoteEpg(root).Status(options);
+            Check.Equal("Aucun guide généré", ((Dictionary<string, object?>)gracenote)["phase"] as string, "Gracenote status phase in French");
+            Check.Equal("Téléchargement du guide TVTV…", PortalI18n.T("epg.phase.tvtv.downloading"), "TVTV running detail in French");
+        }
+        return Task.CompletedTask;
     }
 
     private static void WriteGzip(string path, string content)

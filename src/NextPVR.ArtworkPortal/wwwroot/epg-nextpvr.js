@@ -14,6 +14,7 @@
   let channels = [];
   let channelListSource = '';
   let channelSelectionBeforeAll = null;
+  let hideUnselected = false;
   const pendingChannelSelections = new Map();
   const pendingChannelModes = new Map();
   let pendingGracenoteDays = null;
@@ -367,6 +368,58 @@
     node.textContent = t(key, { count });
   }
 
+  function channelNumericId(channel) {
+    if (channel && channel.channelId != null && String(channel.channelId).trim())
+      return String(channel.channelId).trim();
+    const id = String(channel && channel.id || '').trim();
+    const gracenote = /\.(\d+)\.gracenote\.com$/i.exec(id);
+    if (gracenote) return gracenote[1];
+    const trailing = /(\d+)$/.exec(id);
+    return trailing ? trailing[1] : id;
+  }
+
+  function channelLogoUrl(channel) {
+    const logo = String(channel && channel.logo || '').trim();
+    if (!logo) return '';
+    return logo.startsWith('api/') ? 'artwork-portal/' + logo : logo;
+  }
+
+  function updateHideUnselectedButton() {
+    const button = el('apEpgHideUnselected');
+    if (!button) return;
+    const key = hideUnselected ? 'epg.showUnselected' : 'epg.hideUnselected';
+    button.setAttribute('data-ap-en', (dict.en && dict.en[key]) || key);
+    button.setAttribute('data-ap-fr', (dict.fr && dict.fr[key]) || key);
+    button.textContent = t(key);
+    button.setAttribute('aria-pressed', hideUnselected ? 'true' : 'false');
+  }
+
+  function bindHideUnselectedButton() {
+    ensureHideUnselectedButton();
+    const button = el('apEpgHideUnselected');
+    if (!button || button.dataset.wired === '1') return;
+    button.dataset.wired = '1';
+    button.addEventListener('click', () => {
+      hideUnselected = !hideUnselected;
+      updateChannelSummary();
+    });
+  }
+
+  function ensureHideUnselectedButton() {
+    if (el('apEpgHideUnselected')) return;
+    const clear = el('apEpgClearChannels');
+    if (!clear || !clear.parentNode) return;
+    const button = document.createElement('button');
+    button.id = 'apEpgHideUnselected';
+    button.type = 'button';
+    button.className = 'btn btn-secondary btn-sm';
+    button.setAttribute('aria-pressed', 'false');
+    button.setAttribute('data-ap-en', (dict.en && dict.en['epg.hideUnselected']) || 'Hide unselected');
+    button.setAttribute('data-ap-fr', (dict.fr && dict.fr['epg.hideUnselected']) || 'Masquer les non sélectionnées');
+    button.textContent = t('epg.hideUnselected');
+    clear.insertAdjacentElement('afterend', button);
+  }
+
   function updateChannelSummary() {
     const list = el('apEpgChannelList');
     if (!list || !el('apEpgChannelFilter') || !el('apEpgChannelSummary')) return;
@@ -375,15 +428,18 @@
     let visible = 0;
     for (const item of items) {
       const matches = !query || (item.dataset.search || '').includes(query);
-      item.hidden = !matches;
-      item.classList.toggle('is-selected', !!item.querySelector('input[type="checkbox"]')?.checked);
-      if (matches) visible++;
+      const isSelected = !!item.querySelector('input[type="checkbox"]')?.checked;
+      const shown = matches && (!hideUnselected || isSelected);
+      item.hidden = !shown;
+      item.classList.toggle('is-selected', isSelected);
+      if (shown) visible++;
     }
     el('apEpgChannelSummary').textContent = t('epg.channelSummary', {
       shown: formatNumber(visible),
       total: formatNumber(channels.length),
       selected: formatNumber(selectedChannelIds().length)
     });
+    updateHideUnselectedButton();
     updateIncludedStatus();
   }
 
@@ -396,6 +452,8 @@
     el('apEpgLoadChannels').disabled = locked;
     el('apEpgSelectAllChannels').disabled = locked || !channels.length;
     el('apEpgClearChannels').disabled = locked || !channels.length;
+    const hideButton = el('apEpgHideUnselected');
+    if (hideButton) hideButton.disabled = locked || !channels.length;
     el('apEpgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => {
       input.disabled = locked || !channels.length;
     });
@@ -427,7 +485,7 @@
       const name = String(channel.name || '').trim();
       const id = String(channel.id || '').trim();
       const numbered = /^(\d+(?:\.\d+)?)\s+(.+)$/.exec(name);
-      label.dataset.search = normalizeChannelSearch(name + ' ' + id);
+      label.dataset.search = normalizeChannelSearch(name + ' ' + id + ' ' + channelNumericId(channel));
       if (numbered) {
         const number = document.createElement('span');
         number.className = 'ap-epg-channel-number';
@@ -441,12 +499,24 @@
       copy.className = 'ap-epg-channel-copy';
       const title = document.createElement('span');
       title.className = 'ap-epg-channel-name';
-      title.textContent = numbered ? numbered[2] : name;
+      title.textContent = numbered ? numbered[1] + ' - ' + numbered[2] : name;
       const guideId = document.createElement('span');
       guideId.className = 'ap-epg-channel-id';
-      guideId.textContent = id;
+      guideId.textContent = channelNumericId(channel);
       copy.append(title, guideId);
       label.appendChild(copy);
+      const logoWrap = document.createElement('span');
+      logoWrap.className = 'ap-epg-channel-logo';
+      const logoUrl = channelLogoUrl(channel);
+      if (logoUrl) {
+        const logo = document.createElement('img');
+        logo.loading = 'lazy';
+        logo.alt = '';
+        logo.src = logoUrl;
+        logo.addEventListener('error', () => logo.remove());
+        logoWrap.appendChild(logo);
+      }
+      label.appendChild(logoWrap);
       list.appendChild(label);
     });
     updateChannelControls();
@@ -465,7 +535,10 @@
       message.textContent = t('epg.channelsRemoteOnly');
       return;
     }
-    if (channelListSource && channelListSource !== source) channelSelectionBeforeAll = null;
+    if (channelListSource && channelListSource !== source) {
+      channelSelectionBeforeAll = null;
+      hideUnselected = false;
+    }
     const preserve = channelListSource === source && channels.length && channelMode() === 'selected'
       ? selectedChannelIds()
       : null;
@@ -725,7 +798,8 @@
       for (const [id, key] of [
         ['apEpgLoadChannels', 'epg.loadChannels'],
         ['apEpgSelectAllChannels', 'epg.selectAllChannels'],
-        ['apEpgClearChannels', 'epg.clearChannels']
+        ['apEpgClearChannels', 'epg.clearChannels'],
+        ['apEpgHideUnselected', 'epg.hideUnselected']
       ]) {
         const button = localized(document.createElement('button'), key);
         button.id = id;
@@ -1447,8 +1521,10 @@
   function init() {
     if (window.__apNextpvrEpgWired) return;
     window.__apNextpvrEpgWired = true;
+    ensureHideUnselectedButton();
     applyLanguage();
     ensureGracenoteControls();
+    bindHideUnselectedButton();
     setupSchedulesDirectToggle();
     load();
   }

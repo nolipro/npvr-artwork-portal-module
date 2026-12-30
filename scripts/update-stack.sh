@@ -54,6 +54,9 @@ Options:
   --dry-run               Print actions without changing anything.
   -h, --help              Show this help.
 
+Environment:
+  SUPPORT_DIALOG=0        Skip the optional macOS support reminder dialog.
+
 Examples:
   ./scripts/update-stack.sh update-portal --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
   ./scripts/update-stack.sh update-nextpvr --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
@@ -69,6 +72,34 @@ EOF
 log()  { printf '[artwork-portal-update] %s\n' "$*"; }
 warn() { printf '[artwork-portal-update] WARNING: %s\n' "$*" >&2; }
 fail() { printf '[artwork-portal-update] ERROR: %s\n' "$*" >&2; exit 1; }
+
+show_support_prompt() {
+    local url="https://buymeacoffee.com/nolipro"
+    local link="$url"
+    if [ -t 1 ] && [ "${TERM:-}" != "dumb" ]; then
+        link="$(printf '\033]8;;%s\033\\%s\033]8;;\033\\' "$url" "$url")"
+    fi
+    printf '\n'
+    if [ -t 1 ] && [ "${TERM:-}" != "dumb" ]; then
+        printf '  \033[43m\033[30m\033[1m ☕ Buy Me a Coffee \033[0m  \033[1mSoutenir Artwork Portal / Support Artwork Portal\033[0m\n'
+    else
+        printf '  [☕ Buy Me a Coffee] Soutenir Artwork Portal / Support Artwork Portal\n'
+    fi
+    printf '  FR : Merci d’utiliser Artwork Portal ! Si le projet vous aide, vous pouvez soutenir son développement : %s\n' "$link"
+    printf '  EN : Thanks for using Artwork Portal! If it helps you, you can support its development: %s\n' "$link"
+    printf '  Lien / Link : %s\n' "$url"
+    if [ "${SUPPORT_DIALOG:-1}" = 1 ] && [ "$ASSUME_YES" != 1 ] && [ -t 0 ] && [ -t 1 ] && [ "$DRY_RUN" = 0 ] && command -v osascript >/dev/null 2>&1; then
+        local answer
+        answer="$(osascript <<'APPLESCRIPT' 2>/dev/null || true
+display dialog "☕ Buy Me a Coffee — Soutenir Artwork Portal / Support Artwork Portal\n\nMerci d’utiliser Artwork Portal ! Si le projet vous est utile, vous pouvez soutenir son développement.\nThanks for using Artwork Portal! If it helps you, you can support its development.\n\nhttps://buymeacoffee.com/nolipro" buttons {"Plus tard / Later", "☕ Buy Me a Coffee"} default button "☕ Buy Me a Coffee" with title "Artwork Portal" giving up response
+button returned of result
+APPLESCRIPT
+)"
+        case "$answer" in
+            *"Buy Me a Coffee"*) open "$url" >/dev/null 2>&1 || true ;;
+        esac
+    fi
+}
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -587,3 +618,4 @@ case "$COMMAND" in
         exit 1
         ;;
 esac
+show_support_prompt

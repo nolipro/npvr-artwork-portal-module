@@ -4,9 +4,22 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.8**.
+> The web interface is available in **French and English**. Module version: **2.5.9**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.9
+
+- **EPG channel picker**: added a **Hide unselected** / **Show unselected** button next to **Deselect all**; selected channels remain checked and visible while unselected channels can be hidden or shown again.
+- **Channel tiles**: redesigned channel cards with larger checkboxes, channel number pills, channel logos from the guide and the numeric guide channel ID under the name (for example `72750` for CHLTDT), preserving the selected/unselected colour distinction without zoom effects.
+- **Localized progress messages**: TVTV.ca and Gracenote download phases and status details now follow the Artwork Portal language (French for FR, English otherwise).
+- **TVTV.ca website artwork**: TVTV.ca artwork search now includes the newer website poster/background URLs (`https://www.tvtv.ca/api/v2/gn/pi/assets/...`) alongside the downloaded guide artwork, and series key art is kept as an additional guide icon.
+- **Open NextPVR button**: the portal's **Open NextPVR** button now opens NextPVR's `guide.html` page instead of `index.html`.
+- **Updater support prompt**: `scripts/update-stack.sh` now displays a bilingual support message with a clickable link to `https://buymeacoffee.com/nolipro` (and an optional macOS dialog).
+- **Documentation**: added generic FR/EN installation and update guides in `docs/` and linked them from both READMEs and `MISE-A-JOUR-NEXTPVR.fr.md`.
+- **Validation**: 95 automated .NET tests passed.
+
+See `RELEASE-NOTES-2.5.9.en.md` for details.
 
 ### What's new in 2.5.8
 
@@ -316,7 +329,11 @@ step-by-step procedure (backup, rebuild, checks, rollback and native install), s
 ### One-click update and guided installation script
 
 `scripts/update-stack.sh` automates Docker Compose updates and fresh installs while keeping the
-NextPVR `/config` volume and all settings intact:
+NextPVR `/config` volume and all settings intact. Step-by-step generic tutorial:
+[Installation and updates (English)](docs/guide-installation-update-en.md) ·
+[HTML](docs/guide-installation-update-en.html) ·
+[Installation et mise à jour (français)](docs/guide-installation-mise-a-jour-fr.md) ·
+[HTML](docs/guide-installation-mise-a-jour-fr.html).
 
 ```sh
 # Inspect the detected stack and suggested settings (read-only)
