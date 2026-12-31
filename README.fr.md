@@ -4,9 +4,18 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.13**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.14**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.14
+
+- **Correction de la détection de version** : `update-stack.sh` utilise maintenant MSBuild pour résoudre la version centralisée.
+- **Correction des tags Docker** : évite l'utilisation de la valeur littérale `$(ArtworkPortalVersion)` comme tag d'image.
+- **Compatibilité** : les fonctionnalités et paramètres d'Artwork Portal 2.5.13 sont conservés.
+- **Validation** : 102 tests automatisés .NET réussis et vérificateur de version validé.
+
+Voir `RELEASE-NOTES-2.5.14.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.13
 
@@ -50,20 +59,6 @@ Voir `RELEASE-NOTES-2.5.11.fr.md` pour les détails.
 - **Validation** : 96 tests automatisés .NET réussis.
 
 Voir `RELEASE-NOTES-2.5.10.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.9
-
-- **Sélecteur de chaînes EPG** : ajout du bouton **Masquer les non sélectionnées** / **Afficher les non sélectionnées** à droite de **Tout désélectionner** ; les chaînes cochées restent visibles et conservées, les non sélectionnées peuvent être masquées puis réaffichées.
-- **Tuiles de chaînes** : cartes compactes sur trois colonnes avec cases à cocher, pastille de numéro de chaîne, logo de la chaîne issu du guide et identifiant numérique du guide sous le nom (par exemple `72750` pour CHLTDT), en conservant la distinction de couleur sélectionnée/non sélectionnée sans effet de zoom et en corrigeant le débordement des modes de sélection sur iPad.
-- **Couverture du guide Gracenote** : lorsque 14 jours (ou toute autre durée) est sélectionné, le guide Gracenote démarre désormais au créneau courant au lieu de la veille et récupère un créneau supplémentaire de 3 h, afin de couvrir la durée réelle demandée à partir de maintenant.
-- **Messages de progression localisés** : les phases et détails de téléchargement TVTV.ca et Gracenote suivent désormais la langue d’Artwork Portal (français en FR, anglais sinon).
-- **Artworks du site TVTV.ca** : la recherche TVTV.ca inclut maintenant les URLs d’affiches/arrière-plans plus récentes du site (`https://www.tvtv.ca/api/v2/gn/pi/assets/...`) en plus des artworks du guide téléchargé, et l’image de série est conservée comme icône supplémentaire du guide.
-- **Bouton Ouvrir NextPVR** : le bouton **Ouvrir NextPVR** du portail ouvre désormais la page `guide.html` de NextPVR au lieu de `index.html`.
-- **Invite de soutien du script de mise à jour** : `scripts/update-stack.sh` affiche un message bilingue de soutien avec lien cliquable vers `https://buymeacoffee.com/nolipro` (et une boîte de dialogue macOS facultative).
-- **Documentation** : ajout des guides génériques FR/EN d’installation et de mise à jour dans `docs/` et liens depuis les deux README et `MISE-A-JOUR-NEXTPVR.fr.md`.
-- **Validation** : 95 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.9.fr.md` pour les détails.
 
 ## Démonstration
 

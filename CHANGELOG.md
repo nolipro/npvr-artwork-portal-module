@@ -1,5 +1,31 @@
 # Changelog / Journal des modifications
 
+## 2.5.14
+
+### Updater compatibility fix
+
+- Fixed `update-stack.sh` to resolve the module version through MSBuild.
+- Prevented literal `$(ArtworkPortalVersion)` values in Docker image tags.
+- Added validation of the resolved three-component version.
+- Preserved existing Docker Compose update workflows.
+- Kept Artwork Portal 2.5.13 features and settings unchanged.
+- Validation: 102 automated .NET tests passed.
+- Version verification and updater dry-run passed.
+
+## 2.5.14 (français)
+
+### Correction de compatibilité de l'outil de mise à jour
+
+- Correction de `update-stack.sh` pour résoudre la version avec MSBuild.
+- Suppression des valeurs littérales `$(ArtworkPortalVersion)` dans les tags Docker.
+- Validation de la version à trois composants.
+- Conservation des procédures Docker Compose existantes.
+- Fonctionnalités et paramètres 2.5.13 inchangés.
+- Validation : 102 tests automatisés .NET réussis.
+- Vérificateur de version et simulation de mise à jour réussis.
+
+
+
 ## 2.5.13
 
 ### Safe local EPG source removal
