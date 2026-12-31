@@ -442,7 +442,7 @@ public static class UiIntegrationTests
         Check.True(sdFormEnd > 0 && modalAt > sdFormEnd && sectionAt > modalAt && vueScriptAt > sectionAt,
             "EPG panel placed under Schedules Direct, outside Vue's #app mount and before its scripts");
         Check.Contains("<div class=\"container-fluid\" id=\"nextpvr-epg-container\">", text, "EPG panel keeps the page container width");
-        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.10\">",
+        Check.Contains("<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.12\">",
             text, "versioned EPG panel stylesheet in head");
         Check.True(text.IndexOf("id=\"nextpvr-epg-style\"", StringComparison.Ordinal) < text.IndexOf("</head>", StringComparison.Ordinal),
             "EPG stylesheet in head (inline styles inside #app are stripped by Vue)");
@@ -495,7 +495,7 @@ public static class UiIntegrationTests
         Check.Contains("\"epg.nextpvrSourceManual\":\"XMLTV source is not registered in NextPVR.", text, "English manual source fallback in bundle");
         Check.Contains("\"epg.nextpvrSourceAdded\":\"Source XMLTV ajoutée automatiquement à NextPVR", text, "French automatic source message in bundle");
         Check.Equal(1, CountOccurrences(text, "id=\"nextpvr-epg-script\""), "panel script injected once");
-        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.10\"", text, "versioned panel script");
+        Check.Contains("src=\"artwork-portal/epg-nextpvr.js?v=2.5.12\"", text, "versioned panel script");
         Check.False(text.Contains("nextpvr-epg-guide-script", StringComparison.Ordinal), "old guide script removed");
 
         var twice = NextPvrUi.TransformHtml(once, lang: "fr");
