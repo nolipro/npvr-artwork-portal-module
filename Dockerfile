@@ -17,6 +17,8 @@ FROM ${NEXTPVR_IMAGE} AS nextpvr
 FROM ${DOTNET_SDK_IMAGE} AS build
 WORKDIR /src
 
+COPY Directory.Build.props ./
+
 COPY src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj src/NextPVR.ArtworkPortal/
 COPY tools/PortalInstaller/PortalInstaller.csproj tools/PortalInstaller/
 RUN dotnet restore src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj \
@@ -31,8 +33,12 @@ RUN dotnet publish src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj \
       -c Release -o /out/installer --no-restore --nologo
 
 COPY --from=nextpvr /app/NextPVRServer.deps.json /out/deps/NextPVRServer.deps.json
-RUN dotnet /out/installer/PortalInstaller.dll patch-deps \
-      --deps /out/deps/NextPVRServer.deps.json --version 2.5.12
+RUN VERSION="$(dotnet msbuild \
+      src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj \
+      -getProperty:Version)" \
+    && test -n "$VERSION" \
+    && dotnet /out/installer/PortalInstaller.dll patch-deps \
+      --deps /out/deps/NextPVRServer.deps.json --version "$VERSION"
 
 FROM ${NEXTPVR_IMAGE}
 
