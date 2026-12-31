@@ -4,9 +4,27 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.11**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.13**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.13
+
+- **Retirer la source** : retrait sécurisé d'une source locale JSON/XML/XMLTV sans suppression des fichiers physiques.
+- **Confirmation bilingue** : fenêtres de confirmation dans Artwork Portal et dans l'interface intégrée à NextPVR.
+- **Sécurité des importations** : retrait refusé pendant une acquisition XMLTV active.
+- **Protection de la configuration** : effacement du chemin, du mode et de la planification locale tout en conservant les fichiers XMLTV, les associations de chaînes et les paramètres TVTV.ca et Gracenote.
+- **Validation** : 102 tests automatisés .NET réussis.
+
+Voir `RELEASE-NOTES-2.5.13.fr.md` pour les détails.
+
+### Nouveautés de la 2.5.12
+
+- **Cohérence des versions** : correction du patch de dépendances Docker et alignement des versions du module et de l'assembly .NET.
+- **Ressources Web** : correction des versions CSS et JavaScript.
+- **Validation** : 99 tests .NET réussis, tests JavaScript réussis et validation Docker linux/amd64 effectuée.
+
+Voir `RELEASE-NOTES-2.5.12.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.11
 
@@ -46,162 +64,6 @@ Voir `RELEASE-NOTES-2.5.10.fr.md` pour les détails.
 - **Validation** : 95 tests automatisés .NET réussis.
 
 Voir `RELEASE-NOTES-2.5.9.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.8
-
-- **Temps de téléchargement TVTV.ca** : l’acquisition TVTV.ca conserve désormais sa durée totale, l’affiche en direct pendant le téléchargement et l’ajoute à **Dernière mise à jour** à la fin, comme Gracenote.
-- **Validation** : 92 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.8.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.7
-
-- **Affiches du guide** : les variantes verticales TMS (`p<id>_v_...`) sont désormais acceptées comme affiches, corrigeant l’absence de résultat pour *Destin de femmes*.
-- **Ordre de la recherche automatique** : les sources du guide (Gracenote, TVTV.ca, Grille TV) passent avant les fournisseurs externes afin que les affiches localisées du guide (comme *Louis Cyr*) apparaissent en premier.
-- **Validation** : 92 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.7.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.6
-
-- **Mode 3 boutons TVTV.ca** : l’écran EPG TVTV.ca affiche **Enregistrer**, **Actualiser le guide** et **Télécharger XMLTV** ; l’action manuelle Actualiser fonctionne pour TVTV.ca comme pour Gracenote.
-- **Mise à jour en un clic** : `scripts/update-stack.sh` met à jour le commit du module et/ou l’image de base NextPVR en conservant `/config`, volumes, secrets et réglages, avec sauvegardes automatiques et suggestions de réglages selon l’environnement.
-- **Validation** : 92 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.6.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.5
-
-- **Sélecteur de chaînes Gracenote** : affiche toutes les chaînes du lineup et coche celles actives dans NextPVR en mode actif, dans le panneau intégré comme dans la fenêtre du portail.
-- **Durée du guide fractionnée** : durée totale du guide Gracenote (7, 10 ou 14 jours) et durée des détails enrichis (1, 7 ou 14 jours, plafonnée au total) réglées séparément.
-- **Acquisition Gracenote plus rapide** : les détails d’un même programme ne sont traités qu’une fois, les détails de série déjà en cache pour un autre épisode sont réutilisés avant tout nouveau téléchargement et le cache de détails n’est plus purgé par âge par défaut (`DETAILS_MAX_AGE_DAYS=0`), tout en conservant la gestion HTTP 429/Retry-After.
-- **Progression du téléchargement** : la fenêtre de progression affiche désormais les Mo téléchargés, la durée totale du guide et des détails ainsi que le temps écoulé en plus de la phase ; l’*État du guide* affiche aussi la durée du guide et le temps total de téléchargement.
-- **Schedules Direct désactivé par défaut** : la section native Schedules Direct est masquée par défaut sur la page Guide de NextPVR et peut être réaffichée depuis le panneau EPG ; les identifiants enregistrés sont conservés.
-- **Harmonisation avec le thème d’origine** : lorsque le thème original de NextPVR est sélectionné (ou forcé), le panneau EPG intégré adopte la palette neutre sombre/grise de NextPVR, avec accents bleus et champs blancs.
-- **Couleurs du guide corrigées** : les émissions dont l’enregistrement est terminé reprennent leur couleur normale/genre au lieu de rester vertes.
-- **Documentation** : suppression de l’image dupliquée des réglages de mise à jour automatique EPG de NextPVR dans le README.
-- **Validation** : 92 tests automatisés .NET réussis, ainsi que les tests de syntaxe EPG et Retry-After.
-
-Voir `RELEASE-NOTES-2.5.5.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.4
-
-- **Progression Gracenote** : le panneau EPG intégré à NextPVR affiche désormais la même barre de progression indéterminée que la fenêtre du portail pendant un téléchargement de guide Gracenote.
-- **TVTV.ca inchangé** : la progression chiffrée reste inchangée pour les acquisitions TVTV.ca.
-- **Validation** : 90 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.4.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.3
-
-- **Recherche automatique** : nouveau mode Automatique (toutes sources) agrégeant les plugins NextPVR, TMDB, TVmaze et les guides TV.
-- **Types d'artworks** : résultats regroupés par source et filtrés pour posters, fanarts, landscapes et bannières.
-- **Fini les photos de casting en poster** : les vignettes d'épisodes des guides TVTV.ca, Gracenote et Grille TV sont exclues des suggestions de posters.
-- **Images en pleine taille** : les miniatures TheTVDB et les portraits moyens TVmaze passent aux originaux.
-- **Aperçus isolés** : endpoint authentifié pour les options d'artwork NextPVR et proxy d'aperçu limité à une liste blanche.
-- **Validation** : 90 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.3.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.2
-
-- **Chaînes Gracenote** : filtrage amélioré selon les sélections configurées.
-- **Catalogue** : 64 chaînes avec tri numérique naturel.
-- **Sélection manuelle** : meilleure persistance des chaînes choisies.
-- **Guides indépendants** : réglages distincts pour Gracenote et TVTV.ca.
-- **Sécurité XMLTV** : validation renforcée avant publication.
-- **Erreurs bilingues** : messages français et anglais pour la sélection.
-- **Validation** : 87 tests automatisés .NET réussis.
-
-Voir `RELEASE-NOTES-2.5.2.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.1
-
-- **Fiabilité Gracenote** : amélioration des chemins d'exécution et
-  séparation des scripts et des données persistantes.
-- **Protection HTTP 429** : délai configurable et gestion de Retry-After.
-- **Intégrité du cache** : vérification GZIP CRC32/ISIZE et reconstruction
-  déterministe des détails par `seriesId`.
-- **Validation XMLTV** : contrôles renforcés avant publication afin
-  de réduire le risque de remplacer un guide complet par un guide incomplet.
-- **Interface EPG** : amélioration de l'affichage de progression.
-- **Validation** : 84 tests .NET réussis, ainsi que les tests ciblés
-  Retry-After, XMLTV et GZIP.
-
-Voir `RELEASE-NOTES-2.5.1.fr.md` pour les détails.
-
-### Nouveautés de la 2.5.0
-
-- **Guide TVTV.ca automatique** : **Settings → Guide** (`/epg.html`) intègre désormais un panneau
-  en deux colonnes sous **Schedules Direct** (code postal, réception, fournisseur/lineup,
-  **Enregistrer**, **Actualiser le guide**, **Télécharger XMLTV** et carte d’état). Une heure quotidienne
-  facultative télécharge TVTV.ca automatiquement à l’heure locale choisie, même sans page
-  ouverte. Le fichier `artwork-portal/tvtv.xml` est automatiquement inscrit comme source XMLTV
-  dans **Settings → Guide → EPG Sources** via l’API NextPVR, avec procédure manuelle de repli
-  documentée ; voir `EPG-LOCAL.fr.md`.
-- **Grille Channels lisible** : dans **Settings → Channels**, les lignes du tableau des chaînes
-  reprennent la palette de la liste **Settings → Devices** — cartes bleu nuit arrondies
-  (`--ap-panel`) sur le fond de page, noms de chaînes ambre (`--ap-accent-2`), détails discrets
-  (`--ap-muted`), source EPG verte (`--ap-ok`) et panneau plus clair (`--ap-panel-2`) au survol et
-  à la sélection — au lieu des bandes grises ou des surbrillances colorées qui juraient avec la
-  palette du portail.
-- **Source « Grille TV » pour les artworks** : en plus de TVmaze et TMDB, **Rechercher en ligne**
-  propose les images déjà référencées par le guide TV de NextPVR. Le module lit en lecture seule
-  `EPG_EVENT.title`, `md5` (URL `https://zpmc.tmsimg.com/assets/…`) et `start_time` dans
-  `npvr.db3`, regroupe les résultats par œuvre et par image (tri par fréquence, puis récence),
-  et affiche les aperçus via un proxy interne (`api/grid/preview`) limité à l’hôte d’images TMS et
-  à 5 Mo. Si la base est absente ou illisible, la source reste visible mais indique
-  « Grille TV indisponible » sans bloquer les autres sources.
-- **Source « TVTV.ca » pour les artworks** : **Rechercher en ligne** propose aussi une source
-  dédiée **TVTV.ca**. Le module repère dans `artwork-portal/tvtv.xml` les fenêtres de 6 h qui
-  contiennent le titre recherché, interroge la grille TVTV.ca correspondante, extrait les
-  vignettes TMS (`https://zpmc.tmsimg.com/assets/…`) et sert les aperçus via
-  `api/tvtv/preview`. Le XMLTV généré inclut désormais un élément `<icon>` lorsqu’une vignette est
-  disponible.
-- **Sauvegardes : restauration, annulation (undo) et suppression définitive** : la nouvelle
-  fenêtre **Sauvegardes** liste les dossiers de `artwork-portal-backups/` et permet de restaurer une
-  sauvegarde en un clic. Avant toute restauration, une sauvegarde `pre-restore` de l’état courant
-  est créée (avec la liste `addedFiles` des fichiers recréés), ce qui permet d’annuler la
-  restauration en restaurant cette sauvegarde. Les fichiers ajoutés par l’opération d’origine sont
-  supprimés, les copies sont atomiques et les noms/manifestes sont validés strictement. Chaque
-  sauvegarde dispose aussi d’un bouton **Supprimer** avec confirmation explicite :
-  `POST /api/backups/delete` efface uniquement ce dossier de sauvegarde (validation stricte du
-  nom/manifeste, liens symboliques refusés) sans toucher aux artworks ni au catalog courants.
-- **Diagnostic** : le bouton **Diagnostic** (ou `GET /api/diagnostics`) produit un rapport JSON
-  expurgé (version, runtime, configuration, chemins, statistiques, état TMDB en booléens, grille TV,
-  sauvegardes) copiable en un clic pour le support. Aucun jeton, mot de passe ou secret n’y figure.
-- **Mode lecture seule** : `PORTAL_READ_ONLY=1` (ou `true`, `yes`, `on`) désactive toutes les
-  écritures API (`403`, message localisé `http.readOnly`) tout en laissant la consultation
-  disponible ; l’interface affiche un badge et un bandeau « Lecture seule » et désactive les
-  actions de modification. `readOnly` est exposé par `api/me` et `api/status`.
-- **Version du module** : 2.5.0.
-
-### Nouveautés de la 2.4.1
-
-- **Smart Artwork Search** : dans la fiche d’une œuvre, **Rechercher en ligne** interroge TVmaze
-  (sans clé) ou TMDB en option, affiche un aperçu des affiches/fanarts/paysages/bannières et
-  ajoute ou remplace l’artwork après confirmation manuelle.
-- **Configuration TMDB depuis le navigateur uniquement** : ouvrez **Rechercher en ligne →
-  Configurer TMDB**, confirmez le mot de passe administrateur NextPVR et collez votre jeton
-  d’accès en lecture à l’API TMDB. Aucune modification de `.env` ni redémarrage du conteneur
-  n’est nécessaire. Le mot de passe est vérifié côté serveur et n’est jamais enregistré ni
-  journalisé ; la configuration n’est acceptée qu’en HTTPS ou depuis `localhost`, avec contrôle
-  CSRF/origine et limitation des tentatives échouées. Le jeton est validé auprès de TMDB,
-  enregistré avec permissions propriétaire uniquement dans
-  `<userData>/artwork-portal/tmdb-token.txt` et jamais renvoyé au navigateur.
-  `TMDB_READ_ACCESS_TOKEN` reste prioritaire ; `PORTAL_TMDB_BROWSER_SETUP=0` désactive la
-  configuration depuis le navigateur, et l’ancien mode explicite par variables reste pris en
-  charge.
-- **Crédits et typographie** : la fenêtre À propos / Crédits affiche l’attribution TMDB et le logo
-  embarqué ; Rechercher en ligne et le lien Crédits partagent la typographie du portail (lien
-  discret, police et taille identiques, sans soulignement).
-- **Version du module** : 2.4.1.
-
-### Documentation du guide TV (EPG)
-
-- [Guide TV / EPG (français)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/FR-Guide-TV-EPG)
-- [TV Guide / EPG (anglais)](https://github.com/nolipro/npvr-artwork-portal-module/wiki/EN-TV-Guide-EPG)
-
 
 ## Démonstration
 
