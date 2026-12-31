@@ -84,4 +84,23 @@ public static class TvtvSchedule
         if (lastAttemptUtc.HasValue && lastAttemptUtc.Value.ToUniversalTime() >= occurrence) return false;
         return true;
     }
+
+    /// <summary>Next daily wall-clock occurrence (including DST transitions), in UTC.</summary>
+    public static DateTimeOffset? NextOccurrence(DateTimeOffset nowUtc, string? timeText, string? zoneId,
+        DateTimeOffset? lastAttemptUtc = null, DateTimeOffset? lastSuccessUtc = null)
+    {
+        if (!TryParseTime(timeText, out var time)) return null;
+        var zone = ResolveTimeZone(zoneId);
+        var now = nowUtc.ToUniversalTime();
+        var day = TimeZoneInfo.ConvertTime(now, zone).Date;
+        for (var i = 0; i < 4; i++)
+        {
+            var local = DateTime.SpecifyKind(day.AddDays(i) + time, DateTimeKind.Unspecified);
+            if (zone.IsInvalidTime(local)) local = local.AddHours(1);
+            var utc = new DateTimeOffset(TimeZoneInfo.ConvertTimeToUtc(local, zone), TimeSpan.Zero);
+            if (utc > now && (!lastAttemptUtc.HasValue || lastAttemptUtc.Value < utc) &&
+                (!lastSuccessUtc.HasValue || lastSuccessUtc.Value < utc)) return utc;
+        }
+        return null;
+    }
 }

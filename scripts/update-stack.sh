@@ -58,11 +58,11 @@ Environment:
   SUPPORT_DIALOG=0        Skip the optional macOS support reminder dialog.
 
 Examples:
-  ./scripts/update-stack.sh update-portal --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
-  ./scripts/update-stack.sh update-nextpvr --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
-  ./scripts/update-stack.sh update-all --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
+  ./scripts/update-stack.sh update-portal --stack-dir /path/to/your/docker-stack --docker-context orbstack
+  ./scripts/update-stack.sh update-nextpvr --stack-dir /path/to/your/docker-stack --docker-context orbstack
+  ./scripts/update-stack.sh update-all --stack-dir /path/to/your/docker-stack --docker-context orbstack
   ./scripts/update-stack.sh install --stack-dir "$HOME/npvr-stack" --config-dir /path/to/nextpvr/config --yes
-  ./scripts/update-stack.sh check --stack-dir /Volumes/SN770_SSD/Docker_TV --docker-context orbstack
+  ./scripts/update-stack.sh check --stack-dir /path/to/your/docker-stack --docker-context orbstack
 
 The script never deletes or overwrites the NextPVR /config directory. Before an update it
 copies the Compose file and /config to <stack-dir>/backups/artwork-portal-update-<timestamp>/.

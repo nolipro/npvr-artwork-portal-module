@@ -79,6 +79,7 @@ public sealed class PortalRuntime
     public MutationsService Mutations { get; }
     public GridSuggestionsService Grid { get; }
     public EpgSettings Epg { get; }
+    public LocalXmltvSource LocalXmltv { get; }
     public TvtvNativeEpg Tvtv { get; }
     public GracenoteEpg Gracenote { get; }
     public NextPvrEpgAutoMapper EpgAutoMapper { get; }
@@ -105,6 +106,7 @@ public sealed class PortalRuntime
         Mutations = new MutationsService(config, Library);
         Grid = new GridSuggestionsService(config);
         Epg = new EpgSettings(config.UserDataDir);
+        LocalXmltv = new LocalXmltvSource(Epg);
         Tvtv = new TvtvNativeEpg(config.UserDataDir);
         Gracenote = new GracenoteEpg(config.UserDataDir);
         EpgAutoMapper = new NextPvrEpgAutoMapper(config.UserDataDir, config.ReadOnly);
@@ -308,7 +310,7 @@ public static class PortalMiddleware
                     await WriteJsonAsync(ctx, 200, runtime.EpgAutoMapper.ListAssociations()).ConfigureAwait(false);
                     return;
                 case "epg/config":
-                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper, query["source"].ToString())).ConfigureAwait(false);
+                    await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper, query["source"].ToString(), runtime.LocalXmltv)).ConfigureAwait(false);
                     return;
                 case "epg/providers":
                     await EpgApi.ProvidersAsync(ctx, runtime.Tvtv).ConfigureAwait(false);
@@ -397,10 +399,10 @@ public static class PortalMiddleware
             switch (endpoint)
             {
                 case "epg/config":
-                    await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper).ConfigureAwait(false);
+                    await EpgApi.SaveAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper, runtime.LocalXmltv).ConfigureAwait(false);
                     return;
                 case "epg/refresh":
-                    await EpgApi.RefreshAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote).ConfigureAwait(false);
+                    await EpgApi.RefreshAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.LocalXmltv).ConfigureAwait(false);
                     return;
                 case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);

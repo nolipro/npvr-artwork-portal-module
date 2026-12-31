@@ -42,6 +42,16 @@ public sealed class TvtvAutoUpdateService : BackgroundService
             }
             try
             {
+                var options = _runtime.Epg.Get(EpgSettings.LocalSource);
+                if (!_runtime.Config.ReadOnly)
+                    _runtime.LocalXmltv.RunScheduledIfDue(options, DateTimeOffset.UtcNow);
+            }
+            catch (Exception)
+            {
+                PortalLog.Warn("[local-xmltv] scheduler failure (details withheld)");
+            }
+            try
+            {
                 _runtime.EpgAutoMapper.RunIfDue(_runtime.Epg, DateTimeOffset.UtcNow);
             }
             catch (Exception e)

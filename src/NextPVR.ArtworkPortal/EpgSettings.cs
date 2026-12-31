@@ -25,7 +25,9 @@ public sealed record EpgOptions(
     string Country = "CA",
     string ChannelMode = "all",
     string[]? SelectedChannels = null,
-    int DetailDays = 0)
+    int DetailDays = 0,
+    string LocalImportMode = "",
+    string LocalImportLocation = "")
 {
     public static EpgOptions Default => new(false, "", "", "", ChannelMode: "all");
 }
@@ -105,6 +107,10 @@ public sealed class EpgSettings
     public string XmltvPath => Path.Combine(_directory, "epg.xml");
     public string TvtvXmltvPath => Path.Combine(_directory, "tvtv.xml");
     public string GracenoteXmltvPath => Path.Combine(_directory, "gracenote.xml");
+
+    // The location is deliberately never returned through epg/config. An empty
+    // location on save keeps the existing location for the same import mode.
+    public bool LocalImportConfigured => LocalXmltvSource.IsConfigured(Get(LocalSource));
 
     public EpgOptions Get(string source)
     {
@@ -240,6 +246,12 @@ public sealed class EpgSettings
             var zone = (proposed.AutoUpdateTimeZone ?? "").Trim();
             if (zone.Length > 64 || !AutoTimeZoneChars.IsMatch(zone))
                 throw new HttpError(400, "Fuseau horaire de mise à jour automatique invalide.");
+            if (source == LocalSource && zone.Length > 0)
+            {
+                try { _ = TimeZoneInfo.FindSystemTimeZoneById(zone); }
+                catch (Exception e) when (e is TimeZoneNotFoundException or InvalidTimeZoneException or ArgumentException)
+                { throw new HttpError(400, "Fuseau horaire XMLTV inconnu."); }
+            }
             autoZone = zone;
         }
         if (proposed.Enabled && tvtv)
@@ -265,17 +277,31 @@ public sealed class EpgSettings
         }
         if (proposed.Enabled && source == GracenoteSource && postal.Length == 0)
             throw new HttpError(400, "Saisissez un code postal ou ZIP pour Gracenote.");
+        var localMode = source == LocalSource ? (proposed.LocalImportMode ?? "").Trim().ToLowerInvariant() : "";
+        if (localMode is not ("" or "file" or "https"))
+            throw new HttpError(400, "Mode d’import XMLTV invalide.");
+        var localLocation = source == LocalSource ? (proposed.LocalImportLocation ?? "").Trim() : "";
+        if (localLocation.Length > 2048 || localLocation.Any(char.IsControl))
+            throw new HttpError(400, "Emplacement XMLTV invalide.");
+        if (localMode.Length == 0) localLocation = "";
+        else if (localLocation.Length > 0) LocalXmltvSource.ValidateLocation(localMode, localLocation);
+        if (localMode.Length > 0 && proposed.Enabled && localLocation.Length == 0)
+            throw new HttpError(400, "Un emplacement XMLTV autorisé est requis.");
         if (tvtv) country = "CA";
         return new EpgOptions(proposed.Enabled, postal, reception, provider, source,
             lineupId, headendId, device, lineupType, lineupName, days, autoTime, autoZone,
-            country, channelMode, selectedChannels.ToArray(), detailDays);
+            country, channelMode, selectedChannels.ToArray(), detailDays, localMode, localLocation);
     }
 
     public void Save(EpgOptions proposed)
     {
-        var validated = Validate(proposed);
         lock (_gate)
         {
+            if (NormalizeSource(proposed.Source) == LocalSource &&
+                proposed.LocalImportMode == _local.LocalImportMode &&
+                string.IsNullOrWhiteSpace(proposed.LocalImportLocation))
+                proposed = proposed with { LocalImportLocation = _local.LocalImportLocation };
+            var validated = Validate(proposed);
             var path = SettingsPath(validated.Source);
             Directory.CreateDirectory(_directory);
             var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -351,6 +377,16 @@ public sealed class EpgSettings
             if (!_local.Enabled)
                 throw new HttpError(409, "Activez le guide avant d’importer des données.");
             WriteFileAtomic(XmltvPath, tmp => File.WriteAllText(tmp, xml, PortalUtil.Utf8NoBom));
+        }
+    }
+
+    public void WriteLocalXmltvBytes(byte[] xml)
+    {
+        lock (_gate)
+        {
+            if (!_local.Enabled)
+                throw new HttpError(409, "Activez le guide local avant d’importer des données.");
+            WriteFileAtomic(XmltvPath, tmp => File.WriteAllBytes(tmp, xml));
         }
     }
 

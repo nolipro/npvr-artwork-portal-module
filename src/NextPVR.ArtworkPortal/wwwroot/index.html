@@ -147,7 +147,7 @@
                 <select id="epgSource">
                   <option value="tvtv" data-i18n="epg.sourceTvtv">TVTV.ca (automatique)</option>
                   <option value="gracenote" data-i18n="epg.sourceGracenote">Gracenote (automatique)</option>
-                  <option value="local" data-i18n="epg.sourceLocal">Fichier local (JSON)</option>
+                  <option value="local" data-i18n="epg.sourceLocal">XMLTV / JSON local</option>
                 </select>
               </label>
             </div>
@@ -206,7 +206,22 @@
             <div id="epgScheduleFields" class="epg-fields" hidden>
               <label for="epgAutoTime" data-i18n="epg.autoUpdateTitle">Mise à jour automatique du guide</label>
               <input id="epgAutoTime" type="time">
+              <label for="epgAutoZone" data-i18n="epg.localTimeZone">Fuseau horaire (IANA)</label>
+              <input id="epgAutoZone" type="text" maxlength="64" placeholder="America/Toronto" autocomplete="off">
               <p class="hint small" data-i18n="epg.autoUpdateHint">Chaque jour, à l’heure locale du navigateur (facultatif).</p>
+            </div>
+            <div id="epgLocalAutomatic" class="epg-fields" hidden>
+              <label for="epgLocalMode" data-i18n="epg.localMode">Import XMLTV automatique</label>
+              <select id="epgLocalMode">
+                <option value="" data-i18n="epg.localOff">Aucun (manuel uniquement)</option>
+                <option value="file" data-i18n="epg.localFile">Fichier accessible au serveur</option>
+                <option value="https" data-i18n="epg.localHttps">URL HTTPS autorisée</option>
+              </select>
+              <label for="epgLocalLocation" data-i18n="epg.localLocation">Chemin serveur ou URL HTTPS</label>
+              <input id="epgLocalLocation" type="text" maxlength="2048" autocomplete="off" spellcheck="false"
+                data-i18n-placeholder="epg.localLocationPlaceholder" placeholder="Saisir pour remplacer la source enregistrée">
+              <p id="epgLocalConfigured" class="hint small" role="status"></p>
+              <p class="hint small" data-i18n="epg.localAllowedHint">L’administrateur doit autoriser les répertoires et hôtes HTTPS. Les emplacements enregistrés restent masqués.</p>
             </div>
             <div id="epgChannelSelection" class="epg-fields" hidden>
               <span id="epgChannelModeLabel" class="epg-field-label" data-i18n="epg.channelMode">Chaînes à inclure</span>
@@ -238,7 +253,7 @@
             </div>
             <div class="epg-actions">
               <button id="epgSave" type="submit" class="btn btn-primary" data-i18n="epg.save">Enregistrer</button>
-        <button id="epgRefresh" type="button" class="btn btn-secondary" hidden disabled data-i18n="epg.refresh">Actualiser le guide</button>
+        <button id="epgRefresh" type="button" class="btn btn-secondary" hidden disabled data-i18n="epg.refresh">Actualiser maintenant</button>
               <a id="epgDownload" class="btn btn-ghost" href="api/epg/xmltv" download hidden data-i18n="epg.download">Télécharger XMLTV</a>
             </div>
             <p id="epgMessage" class="epg-message" role="status" aria-live="polite"></p>
@@ -253,12 +268,12 @@
         <details class="epg-panel" id="epgLocalPanel" hidden>
           <summary id="epgLocalTitle" data-i18n="epg.localImport">Importer un guide JSON local</summary>
           <div class="epg-panel-body">
-            <p id="epgImportHint" class="hint" data-i18n="epg.importHint">Importer un JSON local de chaînes et émissions pour générer un XMLTV. Aucun téléchargement depuis un fournisseur n’est effectué.</p>
+              <p id="epgImportHint" class="hint" data-i18n="epg.importHint">Importer manuellement un JSON (2 Mio) ou XMLTV (64 Mio).</p>
             <p id="epgGracenoteHint" class="hint" data-i18n="epg.gracenoteHint" hidden>Le portail génère automatiquement le XMLTV Gracenote et permet aussi d’importer un fichier manuellement.</p>
             <div class="epg-local-row">
-              <label id="epgFileLabel" for="epgFile" data-i18n="epg.file">Fichier JSON local</label>
+              <label id="epgFileLabel" for="epgFile" data-i18n="epg.file">Fichier JSON ou XMLTV</label>
               <input id="epgFile" type="file" accept=".json,application/json,.xml,.xmltv,application/xml,text/xml">
-              <button type="button" id="epgImport" class="btn btn-ghost btn-sm" data-i18n="epg.import">Convertir en XMLTV</button>
+              <button type="button" id="epgImport" class="btn btn-ghost btn-sm" data-i18n="epg.import">Importer le guide</button>
             </div>
           </div>
         </details>

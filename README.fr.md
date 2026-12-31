@@ -4,9 +4,24 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.10**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.11**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.11
+
+- **Import XMLTV automatique** : fichier accessible au serveur ou URL HTTPS autorisée.
+- **Planification quotidienne** : heure configurable et fuseau horaire IANA.
+- **Actualiser maintenant** : lancement manuel de l'import automatique configuré.
+- **Suivi des imports** : dernière tentative, dernier succès, prochaine exécution et état.
+- **Import manuel conservé** : compatibilité JSON et XMLTV.
+- **Métadonnées préservées** : conservation des informations et artworks XMLTV.
+- **Sources indépendantes** : TVTV.ca, Gracenote et source locale conservent leurs paramètres.
+- **Sécurité** : limites de 2 Mio pour JSON et 64 Mio pour XMLTV.
+- **Interface bilingue** : traductions FR/EN et affichage des tailles.
+- **Validation** : 99 tests .NET et 5 tests JavaScript réussis.
+
+Voir `RELEASE-NOTES-2.5.11.fr.md` pour les détails.
 
 ### Nouveautés de la 2.5.10
 

@@ -12,7 +12,8 @@ namespace NextPVR.ArtworkPortal;
 public static class EpgApi
 {
     private const int MaxBodyBytes = 2 * 1024 * 1024;
-    private const long MaxGracenoteImportChars = 2 * 1024 * 1024;
+    private const int MaxXmltvImportBytes = 64 * 1024 * 1024;
+    private const long MaxGracenoteImportChars = 64 * 1024 * 1024;
     private const long MaxLogoBytes = 2 * 1024 * 1024;
     private static readonly Regex NumericGracenoteId = new(
         @"\.(\d+)\.gracenote\.com$", RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -36,7 +37,7 @@ public static class EpgApi
         TvtvNativeEpg tvtv,
         GracenoteEpg gracenote,
         NextPvrEpgAutoMapper autoMapper,
-        string? requestedSource = null)
+        string? requestedSource = null, LocalXmltvSource? localXmltv = null)
     {
         var source = EpgSettings.NormalizeSource(
             string.IsNullOrWhiteSpace(requestedSource) ? settings.DefaultSource : requestedSource);
@@ -86,6 +87,9 @@ public static class EpgApi
             ["detailDays"] = EpgSettings.ResolveDetailDays(current.Days, current.DetailDays),
             ["autoUpdateTime"] = current.AutoUpdateTime,
             ["autoUpdateTimeZone"] = current.AutoUpdateTimeZone,
+            ["localImportMode"] = source == EpgSettings.LocalSource ? current.LocalImportMode : "",
+            ["localImportConfigured"] = source == EpgSettings.LocalSource && settings.LocalImportConfigured,
+            ["localImport"] = source == EpgSettings.LocalSource ? localXmltv?.Status(current) : null,
             ["channelMode"] = current.ChannelMode,
             ["selectedChannels"] = current.SelectedChannels ?? Array.Empty<string>(),
             ["guideFile"] = Path.GetFileName(guidePath),
@@ -106,7 +110,7 @@ public static class EpgApi
             ["note"] = source switch
             {
                 EpgSettings.GracenoteSource => "Le guide Gracenote est généré par le pipeline zap2xml, immédiatement à l’activation puis selon l’horaire quotidien configuré.",
-                EpgSettings.LocalSource => "Importez un fichier JSON local pour générer un XMLTV.",
+                EpgSettings.LocalSource => "Importez manuellement un JSON/XMLTV ou configurez un fichier serveur/HTTPS autorisé et un horaire quotidien.",
                 _ => "Guide TVTV.ca téléchargé automatiquement selon le code postal, le type de réception et le lineup choisi."
             }
         };
@@ -445,7 +449,7 @@ public static class EpgApi
         EpgSettings settings,
         TvtvNativeEpg tvtv,
         GracenoteEpg gracenote,
-        NextPvrEpgAutoMapper autoMapper)
+        NextPvrEpgAutoMapper autoMapper, LocalXmltvSource? localXmltv = null)
     {
         using var doc = await ReadJsonAsync(ctx).ConfigureAwait(false);
         var obj = doc.RootElement;
@@ -488,7 +492,13 @@ public static class EpgApi
             country,
             channelMode,
             selectedChannels,
-            detailDays);
+            detailDays, OptionalString(obj, "localImportMode"), OptionalString(obj, "localImportLocation"));
+        // Empty location with unchanged mode means keep secret configuration;
+        // validate using the persisted location, never disclose it to clients.
+        if (source == EpgSettings.LocalSource &&
+            proposed.LocalImportMode == settings.Get(source).LocalImportMode &&
+            proposed.LocalImportLocation.Length == 0)
+            proposed = proposed with { LocalImportLocation = settings.Get(source).LocalImportLocation };
         var validated = EpgSettings.Validate(proposed);
         var gracenoteUsername = OptionalString(obj, "gracenoteUsername");
         var gracenotePassword = OptionalString(obj, "gracenotePassword");
@@ -502,14 +512,14 @@ public static class EpgApi
         // launches acquisition explicitly for both TVTV.ca and Gracenote.
         if (validated.Source == EpgSettings.TvtvSource) tvtv.Cancel();
         if (validated.Source == EpgSettings.GracenoteSource && !validated.Enabled) gracenote.Cancel();
-        await JsonAsync(ctx, Status(settings, tvtv, gracenote, autoMapper, validated.Source)).ConfigureAwait(false);
+        await JsonAsync(ctx, Status(settings, tvtv, gracenote, autoMapper, validated.Source, localXmltv)).ConfigureAwait(false);
     }
 
     public static async Task RefreshAsync(
         HttpContext ctx,
         EpgSettings settings,
         TvtvNativeEpg tvtv,
-        GracenoteEpg gracenote)
+        GracenoteEpg gracenote, LocalXmltvSource? localXmltv = null)
     {
         var requested = ctx.Request.Query["source"];
         var source = requested.Count > 0
@@ -533,7 +543,8 @@ public static class EpgApi
         }
         else
         {
-            throw new HttpError(409, PortalI18n.T("epg.error.refreshSource"));
+            if (localXmltv == null || !localXmltv.StartRefresh(settings.Get(EpgSettings.LocalSource)))
+                throw new HttpError(409, "Configurez une source XMLTV autorisée ou attendez la fin de l’import.");
         }
 
         ctx.Response.StatusCode = StatusCodes.Status202Accepted;
@@ -554,7 +565,9 @@ public static class EpgApi
         {
             throw new HttpError(409, "Activez la source d’importation avant d’importer un guide.");
         }
-        var content = await LimitedReadAsync(ctx).ConfigureAwait(false);
+        // Content-Type is supplied by the caller. Detect the format from its bytes,
+        // then enforce 2 MiB for JSON, 64 MiB for XMLTV regardless of that header.
+        var content = await LimitedReadAsync(ctx, MaxXmltvImportBytes).ConfigureAwait(false);
         if (source == EpgSettings.GracenoteSource)
         {
             ValidateGracenoteXmltv(content);
@@ -562,8 +575,30 @@ public static class EpgApi
         }
         else
         {
-            var xml = XmltvConverter.Convert(content);
-            settings.WriteXmltv(xml);
+            // Local EPG: accept JSON or complete XMLTV.
+            var first = content
+                .SkipWhile(b => b == 0x20 || b == 0x09 ||
+                                b == 0x0A || b == 0x0D || b == 0xEF || b == 0xBB || b == 0xBF)
+                .FirstOrDefault();
+
+            if (first == (byte)'<')
+            {
+                ValidateGracenoteXmltv(content);
+
+                // Preserve original XMLTV bytes (encoding, logos, descriptions,
+                // category, episode numbers and other provider extensions).
+                settings.WriteLocalXmltvBytes(content);
+            }
+            else
+            {
+                // Enforce the JSON limit independently of Content-Type.
+                if (content.Length > MaxBodyBytes)
+                    throw new HttpError(
+                        413, "Guide JSON trop volumineux (maximum 2 Mio).");
+
+                var xml = XmltvConverter.Convert(content);
+                settings.WriteXmltv(xml);
+            }
         }
         await JsonAsync(ctx, new { imported = true, xmltvAvailable = true }).ConfigureAwait(false);
     }
@@ -632,23 +667,23 @@ public static class EpgApi
         catch (JsonException) { throw new HttpError(400, "JSON invalide."); }
     }
 
-    private static async Task<byte[]> LimitedReadAsync(HttpContext ctx)
+    private static async Task<byte[]> LimitedReadAsync(HttpContext ctx, int maxBytes = MaxBodyBytes)
     {
-        if (ctx.Request.ContentLength is > MaxBodyBytes)
+        if (ctx.Request.ContentLength > maxBytes)
             throw new HttpError(413, "Requête trop volumineuse.");
         using var stream = new MemoryStream();
         var buffer = new byte[8192];
         int count;
         while ((count = await ctx.Request.Body.ReadAsync(buffer, ctx.RequestAborted).ConfigureAwait(false)) != 0)
         {
-            if (stream.Length + count > MaxBodyBytes)
+            if (stream.Length + count > maxBytes)
                 throw new HttpError(413, "Requête trop volumineuse.");
             stream.Write(buffer, 0, count);
         }
         return stream.ToArray();
     }
 
-    private static void ValidateGracenoteXmltv(byte[] content)
+    internal static void ValidateGracenoteXmltv(byte[] content)
     {
         try
         {

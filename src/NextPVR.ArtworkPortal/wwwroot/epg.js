@@ -457,14 +457,17 @@
     if (mappingHint) mappingHint.hidden = source === 'local';
     const independentHint = el('epgIndependentGuideHint');
     if (independentHint) independentHint.hidden = source === 'local';
-    el('epgScheduleFields').hidden = source === 'local';
+    el('epgScheduleFields').hidden = false;
+    el('epgLocalAutomatic').hidden = source !== 'local';
     el('epgTvtvHint').hidden = !tvtv;
     el('epgLocalPanel').hidden = tvtv;
     el('epgImportHint').hidden = gracenote;
     el('epgGracenoteHint').hidden = !gracenote;
     el('epgLocalTitle').textContent = t(gracenote ? 'epg.gracenoteImportTitle' : 'epg.localImport');
     el('epgFileLabel').textContent = t(gracenote ? 'epg.gracenoteFile' : 'epg.file');
-    el('epgFile').accept = gracenote ? '.xml,.xmltv,application/xml,text/xml' : '.json,application/json';
+    el('epgFile').accept = gracenote
+      ? '.xml,.xmltv,application/xml,text/xml'
+      : '.json,.xml,.xmltv,application/json,application/xml,text/xml';
     el('epgImport').textContent = t(gracenote ? 'epg.gracenoteImport' : 'epg.import');
     if (!tvtv) {
       lookupSeq++;
@@ -473,14 +476,15 @@
     }
     if (!tvtv) setSourceStatus('');
     el('epgSave').textContent = t(tvtv ? 'epg.save' : (gracenote ? 'epg.saveGracenote' : 'epg.saveLocal'));
-    el('epgRefresh').hidden = source === 'local';
+    el('epgRefresh').hidden = source === 'local' &&
+      !(config && config.localImportConfigured && config.source === 'local');
     updateControls();
   }
 
   function updateControls() {
     const ro = readonly() || sourceLoading;
     const source = el('epgSource').value || 'tvtv';
-    for (const id of ['epgEnabled', 'epgSource', 'epgPostal', 'epgReception', 'epgAutoTime', 'epgFile'])
+    for (const id of ['epgEnabled', 'epgSource', 'epgPostal', 'epgReception', 'epgAutoTime', 'epgAutoZone', 'epgFile', 'epgLocalMode', 'epgLocalLocation'])
       el(id).disabled = ro;
     for (const id of ['epgGracenoteCountry', 'epgGracenotePostal', 'epgGracenoteUsername', 'epgGracenotePassword'])
       el(id).disabled = ro || saving || source !== 'gracenote';
@@ -497,8 +501,10 @@
     updateChannelSummary();
     el('epgSave').disabled = ro || saving;
     el('epgRefresh').disabled = ro || saving ||
-      (source !== 'gracenote' && source !== 'tvtv') || !el('epgEnabled').checked ||
-      !!(config && config.guide && config.guide.running);
+      (source === 'local' && !(config && config.localImportConfigured)) ||
+      !el('epgEnabled').checked ||
+      !!(config && ((config.guide && config.guide.running) ||
+        (config.localImport && config.localImport.running)));
     el('epgImport').disabled = ro || saving || (source !== 'local' && source !== 'gracenote') || !el('epgEnabled').checked;
   }
 
@@ -739,6 +745,14 @@
       }
     }
     row(list, t('epg.statusUpdated'), updatedText);
+    if (data.source === 'local' && data.localImport) {
+      const run = data.localImport;
+      row(list, t('epg.localLastAttempt'), run.lastAttemptUtc ? formatDateTime(run.lastAttemptUtc) : t('epg.statusNever'));
+      row(list, t('epg.localLastSuccess'), run.lastSuccessUtc ? formatDateTime(run.lastSuccessUtc) : t('epg.statusNever'));
+      row(list, t('epg.localNextRun'), run.nextRunUtc ? formatDateTime(run.nextRunUtc) : t('epg.localNoSchedule'));
+      row(list, t('epg.localRunState'), run.running ? t('epg.localRunning') : (run.error ? t('epg.localFailed') : t('epg.localIdle')));
+      if (run.error) row(list, t('epg.localError'), t('epg.localFailed'));
+    }
     if (guide.available && guide.bytes) row(list, t('epg.statusSize'), P.fmtBytes(guide.bytes));
 
     const download = el('epgDownload');
@@ -773,12 +787,14 @@
     try {
       const data = await P.api('api/epg/config?source=' + encodeURIComponent(source));
       if (seq !== sourceLoadSeq) return;
-      const wasRunning = !!(config && config.guide && config.guide.running);
+      const wasRunning = !!(config && ((config.guide && config.guide.running) ||
+        (config.localImport && config.localImport.running)));
       renderStatus(data);
-      if (data.guide && data.guide.running) {
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) {
         schedulePoll();
       } else if (wasRunning) {
-        if (data.guide && data.guide.error) setMessage(data.guide.error, true);
+        if (data.localImport && data.localImport.error) setMessage(t('epg.localFailed'), true);
+        else if (data.guide && data.guide.error) setMessage(data.guide.error, true);
         else if (data.guide && data.guide.available) setMessage(t('epg.statusDownloaded'));
         window.dispatchEvent(new Event('epg:changed'));
       }
@@ -816,6 +832,10 @@
     channelSelectionBeforeAll = null;
     el('epgReception').value = data.reception || '';
     el('epgAutoTime').value = data.autoUpdateTime || '';
+    el('epgAutoZone').value = data.autoUpdateTimeZone || browserTimeZone();
+    el('epgLocalMode').value = data.localImportMode || '';
+    el('epgLocalLocation').value = '';
+    el('epgLocalConfigured').textContent = data.localImportConfigured ? t('epg.localStored') : t('epg.localNotStored');
     syncSource();
   }
 
@@ -829,7 +849,7 @@
       await loadChannelAssociations();
       await loadChannels();
       await lookupLineups();
-      if (data.guide && data.guide.running) schedulePoll();
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) schedulePoll();
       setMessage('');
     } catch (err) {
       setMessage(err.message, true);
@@ -881,7 +901,7 @@
       await loadChannelAssociations();
       await loadChannels();
       if (source === 'tvtv') await lookupLineups();
-      if (data.guide && data.guide.running) schedulePoll();
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) schedulePoll();
     } catch (err) {
       if (seq === sourceLoadSeq) setMessage(err.message, true);
     } finally {
@@ -994,8 +1014,10 @@
       detailDays: source === 'gracenote'
         ? Number(el('epgGracenoteDetailDays').value)
         : 0,
-      autoUpdateTime: source !== 'local' ? autoUpdateTime : '',
-      autoUpdateTimeZone: source !== 'local' && autoUpdateTime ? browserTimeZone() : '',
+      autoUpdateTime,
+      autoUpdateTimeZone: autoUpdateTime ? (el('epgAutoZone').value.trim() || browserTimeZone()) : '',
+      localImportMode: source === 'local' ? el('epgLocalMode').value : '',
+      localImportLocation: source === 'local' ? el('epgLocalLocation').value.trim() : '',
       gracenoteUsername: source === 'gracenote' ? gracenoteUsername : '',
       gracenotePassword: source === 'gracenote' ? gracenotePassword : '',
       channelMode: mode,
@@ -1028,9 +1050,10 @@
 
   el('epgRefresh').addEventListener('click', async () => {
     const source = el('epgSource').value || 'tvtv';
-    if (readonly() || saving || (source !== 'gracenote' && source !== 'tvtv') ||
+    if (readonly() || saving || (source === 'local' && !(config && config.localImportConfigured)) ||
         !el('epgEnabled').checked ||
-        (config && config.guide && config.guide.running)) return;
+        (config && ((config.guide && config.guide.running) ||
+          (config.localImport && config.localImport.running)))) return;
 
     saving = true;
     updateControls();
@@ -1060,13 +1083,20 @@
     const file = el('epgFile').files[0];
     const gracenote = el('epgSource').value === 'gracenote';
     if (!file || readonly() || !el('epgEnabled').checked || (!gracenote && el('epgSource').value !== 'local')) return;
-    if (file.size > 2 * 1024 * 1024) { setMessage(t('epg.tooLarge'), true); return; }
+    const isXmltv = gracenote || /\.(xml|xmltv)$/i.test(file.name);
+ const maxBytes = isXmltv ? 64 * 1024 * 1024 : 2 * 1024 * 1024;
+ if (file.size > maxBytes) {
+   setMessage(t('epg.tooLarge'), true);
+   return;
+ }
     setMessage(t(gracenote ? 'epg.gracenoteImporting' : 'epg.importing'));
     try {
       const response = await fetch('api/epg/import?source=' + encodeURIComponent(el('epgSource').value), {
         method: 'POST', credentials: 'same-origin',
         headers: {
-          'Content-Type': gracenote ? 'application/xml' : 'application/json',
+          'Content-Type': (
+          gracenote || /\.(xml|xmltv)$/i.test(file.name)
+        ) ? 'application/xml' : 'application/json',
           'X-Portal-Action': '1',
           'X-Portal-Lang': P.lang()
         },

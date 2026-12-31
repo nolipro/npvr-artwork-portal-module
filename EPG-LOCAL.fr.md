@@ -1,5 +1,56 @@
 # Artwork Portal 2.5.0 — guide TVTV.ca automatique
 
+## Import XMLTV automatique (2.5.11)
+
+Artwork Portal 2.5.11 ajoute l'import automatique XMLTV tout en conservant les imports manuels JSON/XMLTV.
+
+### Sources disponibles
+
+- **Fichier serveur** : fichier XMLTV accessible au processus NextPVR dans un répertoire autorisé.
+- **URL HTTPS** : téléchargement depuis un hôte explicitement autorisé.
+- **Import manuel** : sélection d'un fichier JSON ou XMLTV depuis le navigateur.
+
+Les chemins et hôtes autorisés sont configurés sur le serveur. Aucun chemin personnel n'est nécessaire dans la documentation.
+
+### Configuration
+
+1. Ouvrir NextPVR → Settings → Guide.
+2. Sélectionner **Fichier local (JSON)** comme source du guide.
+3. Activer la source.
+4. Dans **Import XMLTV automatique**, choisir **Fichier accessible au serveur** ou **URL HTTPS autorisée**.
+5. Saisir un emplacement autorisé.
+6. Configurer une heure quotidienne au format `HH:mm`.
+7. Définir le fuseau horaire IANA, par exemple `America/Toronto`.
+8. Cliquer sur **Enregistrer le guide local**.
+
+Le planificateur fonctionne en arrière-plan, même lorsque le navigateur est fermé.
+
+### Actualisation et suivi
+
+Le bouton **Actualiser maintenant** permet de lancer l'import sans attendre l'horaire prévu.
+
+Le panneau affiche :
+- Dernière tentative.
+- Dernier succès.
+- Prochaine exécution.
+- État de l'import.
+- Taille du guide XMLTV.
+
+### Sécurité et compatibilité
+
+- Fichiers locaux et hôtes HTTPS soumis à une liste d'autorisation.
+- Taille maximale : **2 Mio pour JSON**, **64 Mio pour XMLTV**.
+- Conservation des métadonnées et artworks XMLTV.
+- Configurations TVTV.ca, Gracenote et source locale indépendantes.
+- Aucun accès direct aux bases NextPVR ni modification des associations existantes.
+
+### Validation
+
+La version 2.5.11 a été validée avec 99 tests .NET et 5 tests JavaScript. Une exécution automatique a été confirmée à l'heure programmée dans un conteneur de test isolé.
+
+---
+
+
 Cette version ajoute un guide TV **facultatif, désactivé par défaut**, alimenté automatiquement par **TVTV.ca** (API JSON Gracenote/TVTV) selon le code postal canadien, le type de réception et le lineup choisi. Un import JSON local reste disponible comme source secondaire. Les vignettes de l’écran **Sauvegardes** restent inchangées.
 
 ## Configuration (source TVTV.ca)

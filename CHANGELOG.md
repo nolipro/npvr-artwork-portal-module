@@ -1,6 +1,32 @@
 # Changelog / Journal des modifications
 
 
+## 2.5.11
+
+### Automatic XMLTV import
+
+- Added automatic XMLTV import from server-accessible files and allowlisted HTTPS URLs.
+- Added daily scheduling with IANA timezone support.
+- Added Refresh now and import status indicators.
+- Preserved manual JSON/XMLTV imports and XMLTV metadata/artwork.
+- Kept TVTV.ca, Gracenote and local source settings independent.
+- Enforced 2 MiB JSON and 64 MiB XMLTV limits.
+- Added bilingual UI labels and localized file-size formatting.
+- Validation: 99 .NET tests and 5 JavaScript tests passed.
+
+## 2.5.11 (français)
+
+### Import XMLTV automatique
+
+- Ajout de l'import XMLTV automatique depuis un fichier serveur ou une URL HTTPS autorisée.
+- Ajout de la planification quotidienne avec fuseau horaire IANA.
+- Ajout du bouton Actualiser maintenant et des indicateurs de suivi.
+- Conservation des imports manuels JSON/XMLTV et des métadonnées/artworks.
+- Paramètres indépendants pour TVTV.ca, Gracenote et la source locale.
+- Limites de 2 Mio pour JSON et 64 Mio pour XMLTV.
+- Interface bilingue et affichage localisé des tailles.
+- Validation : 99 tests .NET et 5 tests JavaScript réussis.
+
 ## 2.5.10
 
 ### EPG button, language and artwork search fixes

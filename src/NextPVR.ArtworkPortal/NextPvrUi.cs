@@ -79,7 +79,27 @@ public static class NextPvrUi
         "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading", "epg.statusDownloaded",
         "epg.importHint", "epg.gracenoteHint", "epg.file", "epg.gracenoteFile", "epg.chooseFile",
         "epg.noFile", "epg.import", "epg.gracenoteImport", "epg.importing", "epg.imported",
-        "epg.gracenoteImporting", "epg.gracenoteImported", "epg.tooLarge", "epg.autoUpdateTitle",
+        "epg.gracenoteImporting", "epg.gracenoteImported",
+    "epg.localMode",
+    "epg.localOff",
+    "epg.localFile",
+    "epg.localHttps",
+    "epg.localLocation",
+    "epg.localLocationPlaceholder",
+    "epg.localStored",
+    "epg.localNotStored",
+    "epg.localAllowedHint",
+    "epg.localTimeZone",
+    "epg.localLastAttempt",
+    "epg.localLastSuccess",
+    "epg.localNextRun",
+    "epg.localNoSchedule",
+    "epg.localRunState",
+    "epg.localRunning",
+    "epg.localFailed",
+    "epg.localIdle",
+    "epg.localError",
+    "epg.tooLarge", "epg.autoUpdateTitle",
         "epg.autoUpdateTime", "epg.autoUpdateHint", "epg.nextpvrSourceChecking",
         "epg.nextpvrSourcePresent", "epg.nextpvrSourceAdded", "epg.nextpvrSourceManual",
         "epg.antenna", "epg.cable", "epg.satellite", "unit.b", "unit.kb", "unit.mb", "unit.gb",
@@ -171,7 +191,31 @@ public static class NextPvrUi
                         <button type="button" id="apEpgImport" class="btn btn-secondary btn-sm" {{A("epg.import")}}>{{T("epg.import")}}</button>
                     </div>
                 </div>
-                <div class="ap-epg-actions">
+                <div id="apEpgLocalAutomatic" class="ap-epg-local" hidden>
+<label for="apEpgLocalMode" {{A("epg.localMode")}}>{{T("epg.localMode")}}</label>
+<select id="apEpgLocalMode" class="form-control form-control-sm">
+<option value="" {{A("epg.localOff")}}>{{T("epg.localOff")}}</option>
+<option value="file" {{A("epg.localFile")}}>{{T("epg.localFile")}}</option>
+<option value="https" {{A("epg.localHttps")}}>{{T("epg.localHttps")}}</option>
+</select>
+
+<label for="apEpgLocalLocation" {{A("epg.localLocation")}}>{{T("epg.localLocation")}}</label>
+<input id="apEpgLocalLocation"
+       type="text"
+       class="form-control form-control-sm"
+       maxlength="2048"
+       autocomplete="off"
+       spellcheck="false">
+
+<p id="apEpgLocalConfigured"
+   class="ap-epg-hint"
+   role="status"></p>
+
+<p class="ap-epg-hint"
+   {{A("epg.localAllowedHint")}}>{{T("epg.localAllowedHint")}}</p>
+</div>
+
+<div class="ap-epg-actions">
                     <button id="apEpgSave" type="submit" class="btn btn-primary btn-sm" {{A("epg.save")}}>{{T("epg.save")}}</button>
 <button id="apEpgRefresh" type="button" class="btn btn-secondary btn-sm" hidden disabled {{A("epg.refresh")}}>{{T("epg.refresh")}}</button>
                     <a id="apEpgDownload" class="btn btn-secondary btn-sm" href="artwork-portal/api/epg/xmltv" download hidden {{A("epg.download")}}>{{T("epg.download")}}</a>
@@ -185,7 +229,16 @@ public static class NextPvrUi
                         <span {{A("epg.autoUpdateTime")}}>{{T("epg.autoUpdateTime")}}</span>
                         <input id="apEpgAutoTime" type="time" class="form-control form-control-sm">
                     </label>
-                    <p class="ap-epg-hint ap-epg-time-hint" {{A("epg.autoUpdateHint")}}>{{T("epg.autoUpdateHint")}}</p>
+                    <label class="ap-epg-time-row" for="apEpgAutoZone">
+<span {{A("epg.localTimeZone")}}>{{T("epg.localTimeZone")}}</span>
+<input id="apEpgAutoZone"
+       type="text"
+       class="form-control form-control-sm"
+       maxlength="64"
+       placeholder="America/Toronto"
+       autocomplete="off">
+</label>
+<p class="ap-epg-hint ap-epg-time-hint" {{A("epg.autoUpdateHint")}}>{{T("epg.autoUpdateHint")}}</p>
                 </div>
                 <section class="ap-epg-status-card" aria-labelledby="apEpgStatusTitle">
                     <h4 id="apEpgStatusTitle" {{A("epg.statusTitle")}}>{{T("epg.statusTitle")}}</h4>
