@@ -287,7 +287,10 @@ read_module_version() {
     local csproj="$REPO_DIR/src/NextPVR.ArtworkPortal/NextPVR.ArtworkPortal.csproj"
     [ -f "$csproj" ] || fail "Module project not found: $csproj"
     local version
-    version="$(sed -n 's:.*<Version>\([^<]*\)</Version>.*:\1:p' "$csproj" | head -1)"
+    local dotnet_bin="${DOTNET_BIN:-${DOTNET:-dotnet}}"
+    command -v "$dotnet_bin" >/dev/null 2>&1 || fail "dotnet CLI not found: $dotnet_bin"
+    version="$("$dotnet_bin" msbuild "$csproj" -getProperty:Version)" || fail "Unable to evaluate module version"
+    [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || fail "Invalid module version: $version"
     [ -n "$version" ] || fail "Unable to read module version from $csproj"
     printf '%s\n' "$version"
 }
