@@ -500,6 +500,12 @@
     el('epgChannelFilter').disabled = channelSelectionDisabled;
     updateChannelSummary();
     el('epgSave').disabled = ro || saving;
+    const removeLocal = el('epgRemoveLocal');
+    removeLocal.hidden = source !== 'local';
+    removeLocal.disabled = ro || saving ||
+      source !== 'local' ||
+      !(config && config.localImportConfigured) ||
+      !!(config && config.localImport && config.localImport.running);
     el('epgRefresh').disabled = ro || saving ||
       (source === 'local' && !(config && config.localImportConfigured)) ||
       !el('epgEnabled').checked ||
@@ -957,6 +963,39 @@
   function browserTimeZone() {
     try { return Intl.DateTimeFormat().resolvedOptions().timeZone || ''; } catch (_) { return ''; }
   }
+
+  el('epgRemoveLocal').addEventListener('click', async () => {
+    if (readonly() || saving || sourceLoading) return;
+    if (el('epgSource').value !== 'local') return;
+    if (!config || !config.localImportConfigured) return;
+
+    if (config.localImport && config.localImport.running) {
+      setMessage(t('epg.removeLocalRunning'), true);
+      return;
+    }
+
+    if (!await P.confirmDialog(t('epg.removeLocalConfirm'))) return;
+
+    saving = true;
+    updateControls();
+
+    try {
+      const result = await P.api('api/epg/local/remove', {
+        method: 'POST'
+      });
+
+      config = result;
+      fillForm(result);
+      renderStatus(result);
+      setMessage(t('epg.removeLocalSuccess'));
+      window.dispatchEvent(new Event('epg:changed'));
+    } catch (err) {
+      setMessage(err.message, true);
+    } finally {
+      saving = false;
+      updateControls();
+    }
+  });
 
   el('epgForm').addEventListener('submit', async (event) => {
     event.preventDefault();

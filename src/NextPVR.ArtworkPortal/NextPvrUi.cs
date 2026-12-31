@@ -217,6 +217,17 @@ public static class NextPvrUi
 
 <div class="ap-epg-actions">
                     <button id="apEpgSave" type="submit" class="btn btn-primary btn-sm" {{A("epg.save")}}>{{T("epg.save")}}</button>
+<button id="apEpgRemoveLocal" type="button" class="btn btn-secondary btn-sm" hidden disabled {{A("epg.removeLocal")}}>{{T("epg.removeLocal")}}</button>
+<dialog id="apEpgRemoveLocalDialog" aria-labelledby="apEpgRemoveLocalTitle">
+  <div class="ap-epg-confirm">
+    <p id="apEpgRemoveLocalTitle" {{A("epg.removeLocalConfirm")}}>{{T("epg.removeLocalConfirm")}}</p>
+    <div class="ap-epg-actions">
+      <button id="apEpgRemoveLocalCancel" type="button" class="btn btn-secondary btn-sm" {{A("epg.removeLocalCancel")}}>{{T("epg.removeLocalCancel")}}</button>
+      <button id="apEpgRemoveLocalConfirm" type="button" class="btn btn-primary btn-sm" {{A("epg.removeLocal")}}>{{T("epg.removeLocal")}}</button>
+    </div>
+  </div>
+</dialog>
+
 <button id="apEpgRefresh" type="button" class="btn btn-secondary btn-sm" hidden disabled {{A("epg.refresh")}}>{{T("epg.refresh")}}</button>
                     <a id="apEpgDownload" class="btn btn-secondary btn-sm" href="artwork-portal/api/epg/xmltv" download hidden {{A("epg.download")}}>{{T("epg.download")}}</a>
                 </div>

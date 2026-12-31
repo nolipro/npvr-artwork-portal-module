@@ -930,6 +930,14 @@ public static class EpgTests
         var runtime = new PortalRuntime(TestConfig.Make(TestEnv.PathOf("epg-api")));
         var config = "{\"enabled\":true,\"source\":\"local\",\"postalCode\":\"J2G1A1\",\"reception\":\"iptv\",\"provider\":\"Fictif\"}";
         Check.Equal(401, (await Send(runtime, "epg/config", authenticated: false)).status, "auth required");
+        Check.Equal(401,
+            (await Send(runtime, "epg/local/remove", "POST", authenticated: false)).status,
+            "local remove requires authentication");
+
+        Check.Equal(403,
+            (await Send(runtime, "epg/local/remove", "POST", csrf: false)).status,
+            "local remove requires CSRF");
+
         Check.Equal(401, (await Send(runtime, "epg/providers?postalCode=J0J1R0&reception=antenna", authenticated: false)).status, "provider lookup auth required");
         var otaLookup = await Send(runtime, "epg/providers?postalCode=J0J1R0&reception=antenna");
         Check.Equal(200, otaLookup.status, "OTA provider lookup works offline");
@@ -942,8 +950,34 @@ public static class EpgTests
         var xml = await Send(runtime, "epg/xmltv");
         Check.Equal(200, xml.status, "feed available");
         Check.Equal("tv", XDocument.Parse(xml.body).Root!.Name.LocalName, "download XMLTV");
+        var removeResponse = await Send(runtime, "epg/local/remove", "POST");
+        Check.Equal(200, removeResponse.status, "local source removal succeeds");
+
+        var afterRemoval = TestJson.Parse(
+            (await Send(runtime, "epg/config?source=local")).body);
+
+        Check.False(afterRemoval.GetProperty("enabled").GetBoolean(),
+            "local source disabled after removal");
+
+        Check.True(
+            File.Exists(runtime.Epg.XmltvPath),
+            "existing local XMLTV file preserved after removal");
+
+        Check.Equal(
+            xml.body,
+            File.ReadAllText(runtime.Epg.XmltvPath),
+            "existing local XMLTV content preserved after removal");
+
+        Check.Equal(404,
+            (await Send(runtime, "epg/xmltv?source=local")).status,
+            "disabled local source is not downloadable");
+
         var readonlyRuntime = new PortalRuntime(TestConfig.Make(TestEnv.PathOf("epg-readonly"), new() { ["PORTAL_READ_ONLY"] = "1" }));
         Check.Equal(403, (await Send(readonlyRuntime, "epg/config", "POST", config)).status, "read-only prevents settings write");
+        Check.Equal(403,
+            (await Send(readonlyRuntime, "epg/local/remove", "POST")).status,
+            "read-only prevents local source removal");
+
         Check.Equal(403, (await Send(readonlyRuntime, "epg/import", "POST", Fixture)).status, "read-only prevents import");
     }
 }

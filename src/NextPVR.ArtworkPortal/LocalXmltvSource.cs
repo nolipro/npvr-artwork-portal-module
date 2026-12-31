@@ -13,6 +13,9 @@ public sealed class LocalXmltvSource
     private readonly object _gate = new();
     private LocalImportState _state;
     private bool _running;
+    // Optional synchronization hook used by the test assembly only.
+    internal Func<CancellationToken, Task>? BeforeReadForTests { get; set; }
+
 
     private sealed record LocalImportState(DateTimeOffset? LastAttemptUtc = null,
         DateTimeOffset? LastSuccessUtc = null, string? LastError = null);
@@ -106,6 +109,25 @@ public sealed class LocalXmltvSource
         }
     }
 
+    public bool IsRunning
+    {
+        get
+        {
+            lock (_gate) return _running;
+        }
+    }
+
+    public bool TryRemoveSource()
+    {
+        lock (_gate)
+        {
+            if (_running) return false;
+
+            _settings.RemoveLocalSource();
+            return true;
+        }
+    }
+
     public bool StartRefresh(EpgOptions options, CancellationToken token = default)
     {
         if (!IsConfigured(options)) return false;
@@ -114,6 +136,14 @@ public sealed class LocalXmltvSource
         lock (_gate)
         {
             if (_running) return false;
+
+            // Reject stale options after a local source has been removed or changed.
+            var current = _settings.Get(EpgSettings.LocalSource);
+            if (!IsConfigured(current) ||
+                current.LocalImportMode != options.LocalImportMode ||
+                current.LocalImportLocation != options.LocalImportLocation)
+                return false;
+
             _running = true;
             _state = _state with { LastAttemptUtc = DateTimeOffset.UtcNow, LastError = null };
             SaveState();
@@ -122,6 +152,9 @@ public sealed class LocalXmltvSource
         {
             try
             {
+                if (BeforeReadForTests is { } beforeRead)
+                    await beforeRead(token).ConfigureAwait(false);
+
                 var bytes = options.LocalImportMode == "file"
                     ? await ReadLocalAsync(options.LocalImportLocation, token).ConfigureAwait(false)
                     : await ReadHttpsAsync(options.LocalImportLocation, token).ConfigureAwait(false);
