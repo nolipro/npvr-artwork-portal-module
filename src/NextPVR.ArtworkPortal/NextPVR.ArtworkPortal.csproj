@@ -7,10 +7,10 @@
     <LangVersion>latest</LangVersion>
     <AssemblyName>NextPVR.ArtworkPortal</AssemblyName>
     <RootNamespace>NextPVR.ArtworkPortal</RootNamespace>
-    <Version>2.5.12</Version>
-    <AssemblyVersion>2.5.12.0</AssemblyVersion>
-    <FileVersion>2.5.12.0</FileVersion>
-    <InformationalVersion>2.5.12</InformationalVersion>
+    <Version>$(ArtworkPortalVersion)</Version>
+    <AssemblyVersion>$(ArtworkPortalVersion).0</AssemblyVersion>
+    <FileVersion>$(ArtworkPortalVersion).0</FileVersion>
+    <InformationalVersion>$(ArtworkPortalVersion)</InformationalVersion>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultContentItems>false</EnableDefaultContentItems>
   </PropertyGroup>
@@ -31,7 +31,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="wwwroot/index.html" LogicalName="NextPVR.ArtworkPortal.wwwroot.index.html" />
+    <EmbeddedResource Include="$(IntermediateOutputPath)PortalIndex.g.html"
+                      LogicalName="NextPVR.ArtworkPortal.wwwroot.index.html" />
     <EmbeddedResource Include="wwwroot/style.css" LogicalName="NextPVR.ArtworkPortal.wwwroot.style.css" />
     <EmbeddedResource Include="wwwroot/theme-nextpvr.css" LogicalName="NextPVR.ArtworkPortal.wwwroot.theme-nextpvr.css" />
     <EmbeddedResource Include="wwwroot/favicon.svg" LogicalName="NextPVR.ArtworkPortal.wwwroot.favicon.svg" />
@@ -48,5 +49,46 @@
   <ItemGroup>
     <InternalsVisibleTo Include="NextPVR.ArtworkPortal.Tests" />
   </ItemGroup>
+
+
+  <Target Name="GeneratePortalVersion" BeforeTargets="CoreCompile">
+    <PropertyGroup>
+      <PortalVersionFile>$(IntermediateOutputPath)PortalVersion.g.cs</PortalVersionFile>
+    </PropertyGroup>
+
+    <ItemGroup>
+      <PortalVersionLines Include="namespace NextPVR.ArtworkPortal%3B" />
+      <PortalVersionLines Include="public static partial class PortalInfo" />
+      <PortalVersionLines Include="{" />
+      <PortalVersionLines Include="    public const string Version = &quot;$(ArtworkPortalVersion)&quot;%3B" />
+      <PortalVersionLines Include="    public const string ModuleDependencyVersion = &quot;$(ArtworkPortalVersion)&quot;%3B" />
+      <PortalVersionLines Include="}" />
+    </ItemGroup>
+
+    <WriteLinesToFile
+      File="$(PortalVersionFile)"
+      Lines="@(PortalVersionLines)"
+      Overwrite="true" />
+
+    <ItemGroup>
+      <Compile Include="$(PortalVersionFile)" />
+    </ItemGroup>
+  </Target>
+
+
+  <Target Name="GeneratePortalHtml" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <PortalHtmlFile>$(IntermediateOutputPath)PortalIndex.g.html</PortalHtmlFile>
+    </PropertyGroup>
+
+    <ReadLinesFromFile File="wwwroot/index.html">
+      <Output TaskParameter="Lines" ItemName="_PortalHtmlSourceLines" />
+    </ReadLinesFromFile>
+
+    <WriteLinesToFile
+      File="$(PortalHtmlFile)"
+      Lines="@(_PortalHtmlSourceLines->Replace('__ARTWORK_PORTAL_VERSION__', '$(ArtworkPortalVersion)'))"
+      Overwrite="true" />
+  </Target>
 
 </Project>

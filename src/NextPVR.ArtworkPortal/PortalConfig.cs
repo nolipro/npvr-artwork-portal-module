@@ -3,11 +3,9 @@ using System.Reflection;
 
 namespace NextPVR.ArtworkPortal;
 
-public static class PortalInfo
+public static partial class PortalInfo
 {
-    public const string Version = "2.5.12";
     public const string ModuleAssemblyName = "NextPVR.ArtworkPortal";
-    public const string ModuleDependencyVersion = "2.5.12";
     public const string BasePath = "/artwork-portal";
 }
 

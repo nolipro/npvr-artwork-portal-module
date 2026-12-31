@@ -321,15 +321,15 @@ public static class MiddlewareTests
         var indexBytes = BodyBytes(index);
         Check.Equal(indexBytes.Length, (int)(index.Response.ContentLength ?? -1), "index content-length");
         var indexText = Encoding.UTF8.GetString(indexBytes);
-        Check.Contains("href=\"./style.css?v=2.5.12\"", indexText, "versioned relative css");
+        Check.Contains($"href=\"./style.css?v={PortalInfo.Version}\"", indexText, "versioned relative css");
         Check.Contains("src=\"./app.js?v=2.5.0-tvtv-auto\"", indexText, "versioned relative app.js");
         Check.Contains("data-i18n=\"session.required\"", indexText, "session notice");
         Check.Contains("href=\"./index.html?v=2.5.0\"", indexText, "reconnect link retriggers NextPVR login");
         Check.Contains("www.tvmaze.com", indexText, "TVmaze external link");
         Check.Contains("www.themoviedb.org", indexText, "TMDB external link");
-        Check.Contains("src=\"./i18n.js?v=2.5.12\"", indexText, "versioned relative i18n.js");
+        Check.Contains($"src=\"./i18n.js?v={PortalInfo.Version}\"", indexText, "versioned relative i18n.js");
         Check.Contains("src=\"./common.js?v=2.5.0\"", indexText, "versioned relative common.js");
-        Check.Contains("src=\"./detail.js?v=2.5.12\"", indexText, "versioned relative detail.js");
+        Check.Contains($"src=\"./detail.js?v={PortalInfo.Version}\"", indexText, "versioned relative detail.js");
         Check.Contains("id=\"readOnlyBadge\"", indexText, "read-only badge");
         Check.Contains("id=\"readOnlyNotice\"", indexText, "read-only notice");
         Check.Contains("id=\"btnBackups\"", indexText, "backups button");
@@ -775,7 +775,7 @@ public static class MiddlewareTests
         Check.Equal("application/json; charset=utf-8", status.Response.ContentType, "status content-type");
         Check.Equal("no-store", status.Response.Headers.CacheControl.ToString(), "status cache-control");
         var sj = BodyJson(status);
-        Check.Equal("2.5.12", sj.GetProperty("version").GetString(), "status version");
+        Check.Equal(PortalInfo.Version, sj.GetProperty("version").GetString(), "status version");
         Check.Equal("../index.html", sj.GetProperty("nextpvrUrl").GetString(), "status nextpvrUrl");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "media", "shows"), sj.GetProperty("showsDir").GetString(), "status showsDir");
         Check.Equal(Path.Combine(f.Config.UserDataDir, "thumbs"), sj.GetProperty("thumbsDir").GetString(), "status thumbsDir");
@@ -1528,8 +1528,8 @@ public static class MiddlewareTests
             Check.Equal("no-store", diag.Response.Headers.CacheControl.ToString(), "diagnostics no-store");
             var raw = BodyText(diag);
             var dj = TestJson.Parse(raw);
-            Check.Equal("2.5.12", dj.GetProperty("version").GetString(), "diagnostics version");
-            Check.Equal("2.5.12", dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
+            Check.Equal(PortalInfo.Version, dj.GetProperty("version").GetString(), "diagnostics version");
+            Check.Equal(PortalInfo.Version, dj.GetProperty("moduleDependencyVersion").GetString(), "diagnostics moduleDependencyVersion");
             var rtInfo = dj.GetProperty("runtime");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("framework").GetString()), "diagnostics framework");
             Check.False(string.IsNullOrEmpty(rtInfo.GetProperty("dotnetVersion").GetString()), "diagnostics dotnetVersion");
