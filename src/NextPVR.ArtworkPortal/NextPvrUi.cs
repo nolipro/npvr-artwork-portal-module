@@ -869,7 +869,7 @@ public static class NextPvrUi
             if (headEnd >= 0)
             {
                 updated = updated.Insert(headEnd,
-                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.10\">\n");
+                    "<link id=\"nextpvr-epg-style\" rel=\"stylesheet\" href=\"artwork-portal/epg-nextpvr.css?v=2.5.12\">\n");
                 changed = true;
             }
         }
@@ -880,7 +880,7 @@ public static class NextPvrUi
             if (bodyIdx >= 0)
             {
                 updated = updated.Insert(bodyIdx,
-                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.10\"></script>\n");
+                    "<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v=2.5.12\"></script>\n");
                 changed = true;
             }
         }
