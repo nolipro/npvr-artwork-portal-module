@@ -961,6 +961,12 @@
     }
     el('apEpgLineup').disabled = locked || source !== 'tvtv' || lineups.length === 0;
     el('apEpgSave').disabled = locked || saving;
+    const removeLocal = el('apEpgRemoveLocal');
+    removeLocal.hidden = source !== 'local';
+    removeLocal.disabled = locked || saving ||
+      source !== 'local' ||
+      !(config && config.localImportConfigured) ||
+      !!(config && config.localImport && config.localImport.running);
     el('apEpgRefresh').disabled = locked || saving ||
       (source !== 'gracenote' && source !== 'tvtv' &&
        !(source === 'local' && el('apEpgLocalMode').value)) ||
@@ -1495,6 +1501,75 @@
         setMessage(t('epg.saved'));
       }
       if (result.source === 'tvtv') lookupLineups();
+    } catch (err) {
+      if (err.authRequired) showSessionNotice(el('apEpgMessage'));
+      else setMessage(err.message, true);
+    } finally {
+      saving = false;
+      updateControls();
+    }
+  });
+
+  el('apEpgRemoveLocal').addEventListener('click', async () => {
+    if (readOnly || saving || sourceLoading) return;
+    if (el('apEpgSource').value !== 'local') return;
+    if (!config || !config.localImportConfigured) return;
+
+    if (config.localImport && config.localImport.running) {
+      setMessage(t('epg.removeLocalRunning'), true);
+      return;
+    }
+
+    const dialog = el('apEpgRemoveLocalDialog');
+    if (!dialog || typeof dialog.showModal !== 'function') {
+      setMessage(t('epg.removeLocalRunning'), true);
+      return;
+    }
+
+    const confirmed = await new Promise((resolve) => {
+      const cancel = el('apEpgRemoveLocalCancel');
+      const accept = el('apEpgRemoveLocalConfirm');
+
+      const cleanup = () => {
+        cancel.removeEventListener('click', onCancel);
+        accept.removeEventListener('click', onAccept);
+        dialog.removeEventListener('cancel', onCancel);
+      };
+
+      const finish = (value) => {
+        cleanup();
+        dialog.close();
+        resolve(value);
+      };
+
+      const onCancel = (event) => {
+        event.preventDefault();
+        finish(false);
+      };
+
+      const onAccept = () => finish(true);
+
+      cancel.addEventListener('click', onCancel);
+      accept.addEventListener('click', onAccept);
+      dialog.addEventListener('cancel', onCancel);
+
+      dialog.showModal();
+    });
+
+    if (!confirmed) return;
+
+    saving = true;
+    updateControls();
+
+    try {
+      const result = await api('epg/local/remove', {
+        method: 'POST'
+      });
+
+      config = result;
+      fillForm(result);
+      renderStatus(result);
+      setMessage(t('epg.removeLocalSuccess'));
     } catch (err) {
       if (err.authRequired) showSessionNotice(el('apEpgMessage'));
       else setMessage(err.message, true);

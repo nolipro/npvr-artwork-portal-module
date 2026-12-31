@@ -404,6 +404,11 @@ public static class PortalMiddleware
                 case "epg/refresh":
                     await EpgApi.RefreshAsync(ctx, runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.LocalXmltv).ConfigureAwait(false);
                     return;
+                case "epg/local/remove":
+                    await EpgApi.RemoveLocalAsync(ctx, runtime.Epg, runtime.Tvtv,
+                        runtime.Gracenote, runtime.EpgAutoMapper,
+                        runtime.LocalXmltv).ConfigureAwait(false);
+                    return;
                 case "epg/import":
                     await EpgApi.ImportAsync(ctx, runtime.Epg).ConfigureAwait(false);
                     return;

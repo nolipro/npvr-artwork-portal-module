@@ -293,6 +293,40 @@ public sealed class EpgSettings
             country, channelMode, selectedChannels.ToArray(), detailDays, localMode, localLocation);
     }
 
+    public void RemoveLocalSource()
+    {
+        lock (_gate)
+        {
+            var removed = _local with
+            {
+                Enabled = false,
+                LocalImportMode = "",
+                LocalImportLocation = "",
+                AutoUpdateTime = "",
+                AutoUpdateTimeZone = ""
+            };
+
+            var path = SettingsPath(LocalSource);
+            Directory.CreateDirectory(_directory);
+            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+
+            try
+            {
+                File.WriteAllText(
+                    tmp,
+                    JsonSerializer.Serialize(removed),
+                    PortalUtil.Utf8NoBom);
+
+                File.Move(tmp, path, overwrite: true);
+                _local = removed;
+            }
+            finally
+            {
+                if (File.Exists(tmp)) File.Delete(tmp);
+            }
+        }
+    }
+
     public void Save(EpgOptions proposed)
     {
         lock (_gate)

@@ -18,6 +18,9 @@ public static class LocalXmltvImportTests
         tests.Add(("epg.local-xmltv-allowlist-and-config", ConfigAndSecurity));
         tests.Add(("epg.local-xmltv-scheduled-import", ScheduledImport));
         tests.Add(("epg.local-xmltv-atomic-and-metadata", AtomicAndMetadata));
+        tests.Add(("epg.local-source-remove-preserves-data", RemovePreservesData));
+        tests.Add(("epg.local-source-rejects-stale-refresh", RejectStaleRefresh));
+        tests.Add(("epg.local-source-remove-during-import", RemoveDuringImport));
     }
 
     private static async Task ConfigAndSecurity()
@@ -118,4 +121,161 @@ public static class LocalXmltvImportTests
         }
         finally { Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previous); }
     }
+
+    private static Task RemovePreservesData()
+    {
+        var directory = TestEnv.PathOf("remove-local");
+        var settings = new EpgSettings(directory);
+
+        var sourceRoot = TestEnv.PathOf("remove-source");
+        Directory.CreateDirectory(sourceRoot);
+        var sourceFile = Path.Combine(sourceRoot, "feed.xml");
+        File.WriteAllText(sourceFile, Feed);
+
+        var previousAllowed = Environment.GetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS");
+        Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", sourceRoot);
+
+        try
+        {
+        settings.Save(new EpgOptions(
+            true, "", "", "", "local",
+            AutoUpdateTime: "02:30",
+            AutoUpdateTimeZone: "America/Toronto",
+            LocalImportMode: "file",
+            LocalImportLocation: sourceFile));
+
+        settings.WriteXmltv(Feed);
+
+        var originalTvtv = settings.Get("tvtv");
+        var originalGracenote = settings.Get("gracenote");
+
+        settings.RemoveLocalSource();
+
+        var reloaded = new EpgSettings(directory);
+        var local = reloaded.Get("local");
+
+        Check.False(local.Enabled, "local source disabled");
+        Check.Equal("", local.LocalImportMode, "local import mode cleared");
+        Check.Equal("", local.LocalImportLocation, "local import location cleared");
+        Check.Equal("", local.AutoUpdateTime, "local schedule cleared");
+        Check.Equal("", local.AutoUpdateTimeZone, "local timezone cleared");
+
+        Check.True(File.Exists(sourceFile), "original XMLTV source preserved");
+        Check.True(File.Exists(reloaded.XmltvPath), "generated XMLTV preserved");
+        Check.Equal(Feed, File.ReadAllText(reloaded.XmltvPath), "XMLTV content preserved");
+
+        Check.Equal(originalTvtv, reloaded.Get("tvtv"), "TVTV settings unchanged");
+        Check.Equal(originalGracenote, reloaded.Get("gracenote"), "Gracenote settings unchanged");
+
+        return Task.CompletedTask;
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previousAllowed);
+        }
+    }
+
+
+    private static Task RejectStaleRefresh()
+    {
+        var root = TestEnv.PathOf("stale-source");
+        Directory.CreateDirectory(root);
+
+        var sourceFile = Path.Combine(root, "feed.xml");
+        File.WriteAllText(sourceFile, Feed);
+
+        var previousAllowed = Environment.GetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", root);
+
+            var settings = new EpgSettings(TestEnv.PathOf("stale-config"));
+            settings.Save(new EpgOptions(
+                true, "", "", "", "local",
+                LocalImportMode: "file",
+                LocalImportLocation: sourceFile));
+
+            var service = new LocalXmltvSource(settings);
+            var staleOptions = settings.Get("local");
+
+            Check.True(service.TryRemoveSource(), "source removed");
+
+            Check.False(
+                service.StartRefresh(staleOptions),
+                "stale configuration cannot restart import");
+
+            Check.False(service.IsRunning, "import remains stopped");
+            Check.False(settings.Get("local").Enabled, "local source remains disabled");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previousAllowed);
+        }
+
+        return Task.CompletedTask;
+    }
+
+
+    private static async Task RemoveDuringImport()
+    {
+        var root = TestEnv.PathOf("concurrent-source");
+        Directory.CreateDirectory(root);
+
+        var sourceFile = Path.Combine(root, "feed.xml");
+        File.WriteAllText(sourceFile, Feed);
+
+        var previousAllowed = Environment.GetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS");
+
+        try
+        {
+            Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", root);
+
+            var settings = new EpgSettings(TestEnv.PathOf("concurrent-config"));
+            settings.Save(new EpgOptions(
+                true, "", "", "", "local",
+                LocalImportMode: "file",
+                LocalImportLocation: sourceFile));
+
+            var service = new LocalXmltvSource(settings);
+
+            var entered = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<bool>(
+                TaskCreationOptions.RunContinuationsAsynchronously);
+
+            service.BeforeReadForTests = async _ =>
+            {
+                entered.TrySetResult(true);
+                await release.Task.ConfigureAwait(false);
+            };
+
+            Check.True(service.StartRefresh(settings.Get("local")), "import started");
+
+            try
+            {
+                await entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+
+                Check.True(service.IsRunning, "import active");
+                Check.False(service.TryRemoveSource(), "removal refused during import");
+                Check.True(settings.Get("local").Enabled, "configuration preserved");
+            }
+            finally
+            {
+                release.TrySetResult(true);
+            }
+
+            for (var i = 0; i < 100 && service.IsRunning; i++)
+                await Task.Delay(20);
+
+            Check.False(service.IsRunning, "import completed");
+            Check.True(service.TryRemoveSource(), "removal allowed after import");
+            Check.False(settings.Get("local").Enabled, "source disabled");
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previousAllowed);
+        }
+    }
+
 }

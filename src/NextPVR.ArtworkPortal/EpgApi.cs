@@ -515,6 +515,24 @@ public static class EpgApi
         await JsonAsync(ctx, Status(settings, tvtv, gracenote, autoMapper, validated.Source, localXmltv)).ConfigureAwait(false);
     }
 
+    public static async Task RemoveLocalAsync(
+        HttpContext ctx,
+        EpgSettings settings,
+        TvtvNativeEpg tvtv,
+        GracenoteEpg gracenote,
+        NextPvrEpgAutoMapper autoMapper,
+        LocalXmltvSource localXmltv)
+    {
+        if (!localXmltv.TryRemoveSource())
+            throw new HttpError(409, "Une importation XMLTV est en cours.");
+
+        await JsonAsync(
+            ctx,
+            Status(settings, tvtv, gracenote, autoMapper,
+                EpgSettings.LocalSource, localXmltv)
+        ).ConfigureAwait(false);
+    }
+
     public static async Task RefreshAsync(
         HttpContext ctx,
         EpgSettings settings,
