@@ -1,5 +1,31 @@
 # Changelog / Journal des modifications
 
+## 2.5.12
+
+### Module and dependency version corrections
+
+- Fixed the Docker dependency patch version to 2.5.12.
+- Aligned module, assembly and dependency versions.
+- Updated CSS and JavaScript cache-busting versions.
+- Updated automated test version assertions.
+- Preserved existing 2.5.11 features and settings.
+- Validation: 99 .NET tests passed, JavaScript tests passed,
+  Docker linux/amd64 validated, HTTP 302 confirmed.
+
+## 2.5.12 (français)
+
+### Correction des versions du module et des dépendances
+
+- Correction du patch de dépendances Docker vers 2.5.12.
+- Alignement des versions du module et de l'assembly.
+- Actualisation des versions des ressources CSS et JavaScript.
+- Mise à jour des assertions de version des tests.
+- Conservation des fonctionnalités et paramètres 2.5.11.
+- Validation : 99 tests .NET réussis, tests JavaScript réussis,
+  Docker linux/amd64 validé, réponse HTTP 302 confirmée.
+
+
+
 
 ## 2.5.11
 
