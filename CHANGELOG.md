@@ -1,5 +1,33 @@
 # Changelog / Journal des modifications
 
+## 2.5.13
+
+### Safe local EPG source removal
+
+- Added **Remove source** for configured local JSON/XML/XMLTV imports.
+- Added bilingual confirmation dialogs in both EPG interfaces.
+- Added protected `epg/local/remove` API endpoint.
+- Clears local import mode, location and automatic schedule.
+- Preserves XMLTV files, channel associations and other EPG source settings.
+- Blocks removal during active XMLTV imports.
+- Prevents stale configurations from restarting imports.
+- Validation: 102 automated .NET tests passed.
+
+## 2.5.13 (français)
+
+### Retrait sécurisé des sources EPG locales
+
+- Ajout du bouton **Retirer la source** pour les imports locaux JSON/XML/XMLTV.
+- Ajout de confirmations bilingues dans les deux interfaces EPG.
+- Ajout de la route API protégée `epg/local/remove`.
+- Effacement du mode, du chemin et de la planification automatique.
+- Conservation des fichiers XMLTV, des associations et des autres sources EPG.
+- Retrait refusé pendant une importation XMLTV active.
+- Protection contre les anciennes configurations.
+- Validation : 102 tests automatisés .NET réussis.
+
+
+
 ## 2.5.12
 
 ### Module and dependency version corrections
