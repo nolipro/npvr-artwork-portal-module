@@ -1601,8 +1601,10 @@ sub handleLogo {
 
 sub setOriginalAirDate {
   if (substr($cp,10,4) ne '0000') {
-    if (!defined($programs{$cp}{originalAirDate})
-        || ($schedule{$cs}{$sch}{time} < $programs{$cp}{originalAirDate})) {
+    # Ne jamais inventer une date originale lorsqu'elle est absente.
+    # Conserver uniquement la correction des dates futures aberrantes.
+    if (defined($programs{$cp}{originalAirDate})
+        && $schedule{$cs}{$sch}{time} < $programs{$cp}{originalAirDate}) {
       $programs{$cp}{originalAirDate} = $schedule{$cs}{$sch}{time};
     }
   }
