@@ -249,6 +249,27 @@ public static class UiIntegrationTests
         Check.Contains(ThemeLink, guideText, "theme link injected into guide page");
         Check.Contains("no-store", guideCtx.Response.Headers.CacheControl.ToString(), "guide page cache-control set");
 
+        // Guide badges are injected only into the native TV guide.
+        Check.Contains("id=\"ap-guide-badges-style\"", guideText,
+            "guide badges stylesheet injected");
+        Check.Contains("id=\"ap-guide-badges-script\"", guideText,
+            "guide badges script injected");
+        Check.Contains("guide-badges.css?v=" + PortalInfo.Version, guideText,
+            "versioned guide badges CSS");
+        Check.Contains("guide-badges.js?v=" + PortalInfo.Version, guideText,
+            "versioned guide badges JavaScript");
+
+        Check.Equal(1, CountOccurrences(guideText, "id=\"ap-guide-badges-style\""),
+            "guide badges stylesheet injected once");
+        Check.Equal(1, CountOccurrences(guideText, "id=\"ap-guide-badges-script\""),
+            "guide badges script injected once");
+
+        Check.False(text.Contains("ap-guide-badges-style", StringComparison.Ordinal),
+            "badges CSS absent from index page");
+        Check.False(text.Contains("ap-guide-badges-script", StringComparison.Ordinal),
+            "badges JavaScript absent from index page");
+
+
         // Non-target paths pass through untouched: portal pages, nested pages, non-HTML, non-GET.
         foreach (var (path, method) in new[]
                  {
