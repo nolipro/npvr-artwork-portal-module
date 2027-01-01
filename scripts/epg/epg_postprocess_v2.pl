@@ -297,7 +297,13 @@ while (my $line = <$fh>) {
         # NextPVR déduit la significance de <xmltv_ns> uniquement. Pour les
         # anciens épisodes 1, on le remplace par <onscreen>SxxEyy</onscreen> :
         # NextPVR y lit season/episode sans en déduire de significance.
-        if (!$keep_new && $episode_one) {
+        # Un premier episode xmltv_ns ne prouve pas une premiere.
+        # Sans <premiere> explicite, convertir en onscreen pour eviter
+        # que NextPVR affiche PREM uniquement a partir du numero.
+        my $has_explicit_premiere =
+            scalar grep { index($_, '<premiere') >= 0 } @buffer;
+
+        if ($episode_one && (!$keep_new || !$has_explicit_premiere)) {
             my $target = '';
             if ($common_value =~ /^(S\d{1,3}E\d{1,4})/i) {
                 $target = uc($1);
