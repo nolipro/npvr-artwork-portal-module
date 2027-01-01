@@ -1,5 +1,29 @@
 # Changelog / Journal des modifications
 
+## 2.5.15
+
+### EPG badges and automatic artwork search
+
+- Added complementary LIVE badges using XMLTV Live categories.
+- Added Season/Episode badges to the native NextPVR guide.
+- Preserved native LIVE and PREM indicators.
+- Added automatic badge refresh during navigation.
+- Integrated automatic multi-source artwork search history.
+- Preserved bilingual translations and TMS artwork classification.
+- Validation: 103 automated .NET tests passed.
+
+## 2.5.15 (français)
+
+### Badges EPG et recherche automatique d'images
+
+- Ajout des badges LIVE complémentaires selon les catégories XMLTV.
+- Ajout des badges Saison/Épisode dans le guide NextPVR.
+- Conservation des indicateurs natifs LIVE et PREM.
+- Actualisation automatique des badges.
+- Intégration de l'historique de recherche Artwork multisources.
+- Conservation des traductions bilingues et de la classification TMS.
+- Validation : 103 tests automatisés .NET réussis.
+
 ## 2.5.14
 
 ### Updater compatibility fix
