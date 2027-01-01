@@ -22,7 +22,7 @@
 
   function rememberCurrentProvider() {
     const source = config && config.source;
-    if (source !== 'gracenote' && source !== 'tvtv') return;
+    if (source !== 'gracenote' && source !== 'tvtv' && source !== 'local') return;
 
     const mode = channelMode();
     pendingChannelModes.set(source, mode);
@@ -457,8 +457,7 @@
   }
 
   function updateChannelControls() {
-    const source = el('apEpgSource').value || 'tvtv';
-    const locked = readOnly || sourceLoading || saving || source === 'local';
+    const locked = readOnly || sourceLoading || saving;
     el('apEpgChannelModeActive').disabled = locked || !channels.length;
     el('apEpgChannelModeAll').disabled = locked || !channels.length;
     el('apEpgChannelModeSelected').disabled = locked || !channels.length;
@@ -540,14 +539,6 @@
     const seq = ++channelLoadSeq;
     const message = el('apEpgChannelMessage');
     message.classList.remove('is-error');
-    if (source === 'local') {
-      channels = [];
-      channelListSource = '';
-      channelSelectionBeforeAll = null;
-      renderChannelList();
-      message.textContent = t('epg.channelsRemoteOnly');
-      return;
-    }
     if (channelListSource && channelListSource !== source) {
       channelSelectionBeforeAll = null;
       hideUnselected = false;
@@ -627,10 +618,12 @@
   }
 
   async function ensureNextPvrSource(data) {
-    const sourcePath = data && data.source === 'gracenote' ? data.gracenoteXmltvPath : data && data.tvtvXmltvPath;
-    const sourceAvailable = data && (data.source === 'gracenote' ? data.gracenoteXmltvAvailable : data.tvtvXmltvAvailable);
+    const sourcePath = data && data.source === 'gracenote' ? data.gracenoteXmltvPath
+      : (data && data.source === 'local' ? data.localXmltvPath : data && data.tvtvXmltvPath);
+    const sourceAvailable = data && (data.source === 'gracenote' ? data.gracenoteXmltvAvailable
+      : (data.source === 'local' ? data.localXmltvAvailable : data.tvtvXmltvAvailable));
     const path = sourcePath ? String(sourcePath) : '';
-    if (!data || (data.source !== 'tvtv' && data.source !== 'gracenote') || !sourceAvailable || !path) {
+    if (!data || (data.source !== 'tvtv' && data.source !== 'gracenote' && data.source !== 'local') || !sourceAvailable || !path) {
       resetNextPvrSourceCheck();
       setSourceStatus('');
       return;
@@ -914,11 +907,11 @@
     el('apEpgGracenoteFields').hidden = !gracenote;
     const daysGroup = el('apEpgGracenoteDaysGroup');
     if (daysGroup) daysGroup.hidden = !gracenote;
-    el('apEpgChannelSelection').hidden = source === 'local';
+    el('apEpgChannelSelection').hidden = false;
     const mappingHint = el('apEpgChannelMappingHint');
-    if (mappingHint) mappingHint.hidden = source === 'local';
+    if (mappingHint) mappingHint.hidden = false;
     const independentHint = el('apEpgIndependentGuideHint');
-    if (independentHint) independentHint.hidden = source === 'local';
+    if (independentHint) independentHint.hidden = false;
     el('apEpgTvtvHint').hidden = !tvtv;
     el('apEpgSchedule').hidden = source === 'local'
       && !el('apEpgLocalMode').value;
@@ -1219,6 +1212,9 @@
       }
     }
     row(list, t('epg.statusUpdated'), updatedText);
+    if (data.source === 'local' && data.guideFile && data.localXmltvAvailable) {
+      row(list, t('epg.importedFile'), data.guideFile);
+    }
 
     if (data.source === 'local' && data.localImport) {
       const run = data.localImport;
@@ -1263,7 +1259,7 @@
     }
     renderProgress(guide, canDownload, data.source);
     updateIncludedStatus();
-    if (data.source === 'tvtv' || data.source === 'gracenote') ensureNextPvrSource(data);
+    if (data.source === 'tvtv' || data.source === 'gracenote' || data.source === 'local') ensureNextPvrSource(data);
     else setSourceStatus('');
   }
 
@@ -1283,12 +1279,14 @@
     try {
       const data = await api('epg/config?source=' + encodeURIComponent(source));
       if (seq !== sourceLoadSeq) return;
-      const wasRunning = !!(config && config.guide && config.guide.running);
+      const wasRunning = !!(config && ((config.guide && config.guide.running) ||
+        (config.localImport && config.localImport.running)));
       renderStatus(data);
-      if (data.guide && data.guide.running) {
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) {
         schedulePoll();
       } else if (wasRunning) {
-        if (data.guide && data.guide.error) setMessage(data.guide.error, true);
+        if (data.localImport && data.localImport.error) setMessage(t('epg.localFailed'), true);
+        else if (data.guide && data.guide.error) setMessage(data.guide.error, true);
         else if (data.guide && data.guide.available) setMessage(t('epg.statusDownloaded'));
       }
     } catch (err) {
@@ -1350,10 +1348,10 @@
       const data = await api('epg/config');
       config = data;
       fillForm(data);
-      if (data.source !== 'local') await loadChannels();
+      await loadChannels();
       renderStatus(data);
       await lookupLineups();
-      if (data.guide && data.guide.running) schedulePoll();
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) schedulePoll();
       setMessage('');
     } catch (err) {
       if (err.authRequired) showSessionNotice(el('apEpgMessage'));
@@ -1380,10 +1378,10 @@
       config = data;
       fillForm(data);
       restoreProviderState(source);
-      if (data.source !== 'local') await loadChannels();
+      await loadChannels();
       renderStatus(data);
       if (source === 'tvtv') await lookupLineups();
-      if (data.guide && data.guide.running) schedulePoll();
+      if ((data.guide && data.guide.running) || (data.localImport && data.localImport.running)) schedulePoll();
     } catch (err) {
       if (err.authRequired) showSessionNotice(el('apEpgMessage'));
       else if (seq === sourceLoadSeq) setMessage(err.message, true);
@@ -1394,6 +1392,7 @@
       }
     }
   });
+  el('apEpgLocalMode').addEventListener('change', () => { syncSource(); updateControls(); });
   el('apEpgChannelModeAll').addEventListener('change', handleChannelModeChange);
   el('apEpgChannelModeActive').addEventListener('change', handleChannelModeChange);
   el('apEpgChannelModeSelected').addEventListener('change', handleChannelModeChange);
@@ -1629,7 +1628,8 @@
     setMessage(t(gracenote ? 'epg.gracenoteImporting' : 'epg.importing'));
     try {
       const bytes = await file.arrayBuffer();
-      await api('epg/import?source=' + encodeURIComponent(el('apEpgSource').value), { method: 'POST', rawBody: bytes, headers: { 'Content-Type': isXmltv ? 'application/xml' : 'application/json' } });
+      await api('epg/import?source=' + encodeURIComponent(el('apEpgSource').value) +
+        '&filename=' + encodeURIComponent(file.name), { method: 'POST', rawBody: bytes, headers: { 'Content-Type': isXmltv ? 'application/xml' : 'application/json' } });
       await load();
       setMessage(t(gracenote ? 'epg.gracenoteImported' : 'epg.imported'));
     } catch (err) {

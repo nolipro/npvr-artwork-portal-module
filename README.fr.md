@@ -4,9 +4,20 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.14**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.15**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.15
+
+- **Badges du guide** : badge **LIVE** complémentaire basé sur les catégories XMLTV `Live`, badges **Saison/Épisode** et actualisation automatique, en conservant les indicateurs natifs LIVE et PREM.
+- **Recherche automatique d’artworks** : historique multisources regroupant métadonnées NextPVR, TMDB, TVmaze et vignettes du guide TV.
+- **Améliorations du guide local** : le nom du fichier importé est conservé et assaini, affiché dans l’état et utilisé pour le téléchargement XMLTV ; les sources automatiques dérivent un nom sûr sans exposer le chemin enregistré ni les jetons d’URL.
+- **Chaînes du guide local** : les chaînes du guide local sont listées, sélectionnables et associables comme pour TVTV.ca et Gracenote, avec inscription de la source XMLTV dans NextPVR.
+- **Orientation des artworks du guide** : les dimensions réelles classent les vignettes verticales uniquement en **Affiche** et les horizontales uniquement en **Paysage/Fanart** ; les affiches verticales du guide restent prioritaires dans les résultats automatiques tout en conservant toutes les autres sources.
+- **Validation** : 105 tests automatisés .NET et 7 tests JavaScript réussis.
+
+Voir les [notes de version 2.5.15](docs/release-notes/RELEASE-NOTES-2.5.15.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.14
 
@@ -49,16 +60,6 @@ Voir les [notes de version 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.fr.md
 - **Validation** : 99 tests .NET et 5 tests JavaScript réussis.
 
 Voir les [notes de version 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.fr.md) pour les détails.
-
-### Nouveautés de la 2.5.10
-
-- **Boutons EPG corrigés** : **Enregistrer** sauvegarde désormais uniquement les réglages pour TVTV.ca et Gracenote ; **Actualiser le guide** lance le téléchargement et fonctionne dans la fenêtre du portail comme dans le panneau intégré NextPVR (sans confirmation navigateur bloquante).
-- **Langue du portail dans le panneau EPG intégré** : le panneau Guide de NextPVR suit désormais le choix FR/EN d’Artwork Portal et la langue du navigateur au lieu de la langue propre à NextPVR.
-- **Filtrage de la recherche d’artworks** : les affiches/visuels verticaux TMS (`p`, `v`, `b_v`) ne sont proposés que pour **Affiche** ; les arrière-plans horizontaux (`b_h`) et photos d’épisodes (`e`) ne sont proposés que pour **Fanart** et **Paysage**.
-- **Priorité à l’affiche du guide** : les artworks du guide téléchargé passent avant les extras du site TVTV.ca, afin que l’affiche présente dans le guide soit le premier choix par défaut ; la logique des autres formats est conservée.
-- **Validation** : 96 tests automatisés .NET réussis.
-
-Voir les [notes de version 2.5.10](docs/release-notes/RELEASE-NOTES-2.5.10.fr.md) pour les détails.
 
 ## Démonstration
 
@@ -153,11 +154,17 @@ d’autre.
   localisés eux aussi.
 - **Smart Artwork Search (TVmaze / TMDB facultatif / Grille TV)** : recherche en ligne depuis la
   fiche d’une œuvre, aperçu des artworks candidats puis ajout ou remplacement après confirmation.
-  La source **Grille TV** s’appuie sur les images référencées par le guide TV de NextPVR
-  (`npvr.db3`, lu en lecture seule) et affiche ses aperçus via le proxy interne du module. TMDB
-  peut être configuré depuis le navigateur avec le mot de passe administrateur NextPVR (voir
-  `TMDB-SETUP.fr.md`) ; aucune modification de `.env` ni redémarrage n’est nécessaire.
-  `TMDB_READ_ACCESS_TOKEN` reste pris en charge et prioritaire.
+  Les vignettes du guide sont classées selon leur orientation réelle (verticales pour **Affiche**,
+  horizontales pour **Paysage/Fanart**) et les résultats du guide restent prioritaires tout en
+  conservant toutes les autres sources. La source **Grille TV** s’appuie sur les images référencées
+  par le guide TV de NextPVR (`npvr.db3`, lu en lecture seule) et affiche ses aperçus via le proxy
+  interne du module. TMDB peut être configuré depuis le navigateur avec le mot de passe
+  administrateur NextPVR (voir `TMDB-SETUP.fr.md`) ; aucune modification de `.env` ni redémarrage
+  n’est nécessaire. `TMDB_READ_ACCESS_TOKEN` reste pris en charge et prioritaire.
+- **Guide TV local** : les imports manuels JSON/XMLTV conservent un nom de fichier importé assaini
+  (affiché dans l’état et utilisé pour le téléchargement XMLTV), les sources automatiques
+  fichier/HTTPS dérivent un nom sûr sans divulguer le chemin ni les jetons d’URL, et les chaînes du
+  guide local sont listées, sélectionnables et associables comme celles de TVTV.ca et Gracenote.
 - **Zéro dépendance d’exécution supplémentaire** : utilise le runtime ASP.NET Core et SkiaSharp
   4.153.1 fournis avec NextPVR pour les images ; l’interface est en HTML/CSS/JS embarqué, sans
   étape de build.
@@ -532,10 +539,10 @@ programmes du guide TV de NextPVR :
 - seules les valeurs `md5` contenant une URL valide
   `https://zpmc.tmsimg.com/assets/<nom>.(jpg|jpeg|png|webp)` (hôte, port 443, chemin `/assets/`,
   sans paramètre ni fragment, sans `..`) sont retenues ;
-- les titres sont normalisés (suffixes d’identifiant/épisode/année, `_`, accents, casse) puis
-  comparés exactement, par préfixe, puis par sous-chaîne à partir de 3 caractères ; les résultats
-  sont regroupés par URL et triés par fréquence décroissante, puis par dernière diffusion, puis par
-  URL, avec au plus 12 suggestions ;
+- les titres sont normalisés (suffixes de film/identifiant/épisode/année TMS comme
+  `_MV01249005`, `_`, accents, casse) puis comparés exactement, par préfixe, puis par sous-chaîne à
+  partir de 3 caractères ; les résultats sont regroupés par URL et triés par fréquence
+  décroissante, puis par dernière diffusion, puis par URL, avec au plus 12 suggestions ;
 - les aperçus passent par `GET /api/grid/preview?url=…` (proxy interne : redirections désactivées,
   types JPEG/PNG/WebP uniquement, 5 Mo maximum, délais courts, statuts `400`/`413`/`415`/`502`/`504`) ;
 - si `npvr.db3` (ou la table `EPG_EVENT`) est absent ou illisible, la réponse reste `200` avec
@@ -561,7 +568,11 @@ La source **TVTV.ca** de **Rechercher en ligne** complète **Grille TV** sans d�
   configurée ou si toutes les fenêtres échouent ;
 - les aperçus passent par `GET /api/tvtv/preview?url=…`, avec les mêmes restrictions que
   `api/grid/preview` (hôte TMS uniquement, JPEG/PNG/WebP, 5 Mo maximum) ;
-- le XMLTV TVTV.ca généré ajoute un élément `<icon src="…">` aux émissions qui ont une vignette.
+- le XMLTV TVTV.ca généré ajoute un élément `<icon src="…">` aux émissions qui ont une vignette ;
+- le navigateur vérifie les dimensions réelles de l’aperçu avant de classer une vignette du guide :
+  les images verticales ne sont proposées que pour **Affiche** et les horizontales uniquement pour
+  **Paysage/Fanart** ; les résultats du guide restent prioritaires dans la recherche automatique
+  tout en conservant toutes les autres sources.
 
 ### Intégration EPG Gracenote
 

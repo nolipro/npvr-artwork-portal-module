@@ -86,7 +86,7 @@ public sealed class NextPvrEpgAutoMapper
     }
 
 
-    public object ListAssociations()
+    public object ListAssociations(EpgSettings? settings = null)
     {
         if (!File.Exists(_databasePath))
             return new { available = false, channels = Array.Empty<object>() };
@@ -124,7 +124,16 @@ public sealed class NextPvrEpgAutoMapper
                     mappingId = xml.Element("mapping_id")?.Value ?? "";
                     guideFile = xml.Element("file")?.Value ?? "";
 
-                    if (mappingId.EndsWith(".gracenote.com", StringComparison.OrdinalIgnoreCase))
+                    if (settings != null && guideFile.Length > 0 &&
+                        SamePath(guideFile, settings.XmltvPath))
+                        source = "local";
+                    else if (settings != null && guideFile.Length > 0 &&
+                        SamePath(guideFile, settings.TvtvXmltvPath))
+                        source = "tvtv";
+                    else if (settings != null && guideFile.Length > 0 &&
+                        SamePath(guideFile, settings.GracenoteXmltvPath))
+                        source = "gracenote";
+                    else if (mappingId.EndsWith(".gracenote.com", StringComparison.OrdinalIgnoreCase))
                         source = "gracenote";
                     else if (mappingId.StartsWith("tvtv.ca.", StringComparison.OrdinalIgnoreCase))
                         source = "tvtv";
@@ -153,6 +162,19 @@ public sealed class NextPvrEpgAutoMapper
         return new { available = true, channels };
     }
 
+    private static bool SamePath(string left, string right)
+    {
+        try
+        {
+            return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right),
+                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
+
     private SqliteConnection OpenDatabase(SqliteOpenMode mode)
     {
         var builder = new SqliteConnectionStringBuilder
@@ -173,6 +195,7 @@ public sealed class NextPvrEpgAutoMapper
         var guides = new List<(string Path, IReadOnlyList<GuideChannel> Channels)>();
         AddGuide(guides, settings.Get(EpgSettings.TvtvSource), settings.TvtvXmltvPath);
         AddGuide(guides, settings.Get(EpgSettings.GracenoteSource), settings.GracenoteXmltvPath);
+        AddGuide(guides, settings.Get(EpgSettings.LocalSource), settings.XmltvPath);
         if (guides.Count == 0) return 0;
 
         using var connection = OpenDatabase(SqliteOpenMode.ReadWrite);

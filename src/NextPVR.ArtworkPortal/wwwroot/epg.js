@@ -320,14 +320,6 @@
     const seq = ++channelLoadSeq;
     const message = el('epgChannelMessage');
     message.classList.remove('is-error');
-    if (source === 'local') {
-      channels = [];
-      channelListSource = '';
-      channelSelectionBeforeAll = null;
-      renderChannelList();
-      message.textContent = t('epg.channelsRemoteOnly');
-      return;
-    }
     if (channelListSource && channelListSource !== source) {
       channelSelectionBeforeAll = null;
       hideUnselected = false;
@@ -403,10 +395,12 @@
   }
 
   async function ensureNextPvrSource(data) {
-    const sourcePath = data && data.source === 'gracenote' ? data.gracenoteXmltvPath : data && data.tvtvXmltvPath;
-    const sourceAvailable = data && (data.source === 'gracenote' ? data.gracenoteXmltvAvailable : data.tvtvXmltvAvailable);
+    const sourcePath = data && data.source === 'gracenote' ? data.gracenoteXmltvPath
+      : (data && data.source === 'local' ? data.localXmltvPath : data && data.tvtvXmltvPath);
+    const sourceAvailable = data && (data.source === 'gracenote' ? data.gracenoteXmltvAvailable
+      : (data.source === 'local' ? data.localXmltvAvailable : data.tvtvXmltvAvailable));
     const path = sourcePath ? String(sourcePath) : '';
-    if (!data || (data.source !== 'tvtv' && data.source !== 'gracenote') || !sourceAvailable || !path) {
+    if (!data || (data.source !== 'tvtv' && data.source !== 'gracenote' && data.source !== 'local') || !sourceAvailable || !path) {
       resetNextPvrSourceCheck();
       setSourceStatus('');
       return;
@@ -451,12 +445,12 @@
     const gracenote = source === 'gracenote';
     el('epgTvtvFields').hidden = !tvtv;
     el('epgGracenoteFields').hidden = !gracenote;
-    el('epgChannelSelection').hidden = source === 'local';
-    el('epgAssociationTools').hidden = source === 'local';
+    el('epgChannelSelection').hidden = false;
+    el('epgAssociationTools').hidden = false;
     const mappingHint = el('epgChannelMappingHint');
-    if (mappingHint) mappingHint.hidden = source === 'local';
+    if (mappingHint) mappingHint.hidden = false;
     const independentHint = el('epgIndependentGuideHint');
-    if (independentHint) independentHint.hidden = source === 'local';
+    if (independentHint) independentHint.hidden = false;
     el('epgScheduleFields').hidden = false;
     el('epgLocalAutomatic').hidden = source !== 'local';
     el('epgTvtvHint').hidden = !tvtv;
@@ -491,7 +485,7 @@
     el('epgLineup').disabled = ro || source !== 'tvtv' || lineups.length === 0;
     for (const id of ['epgGracenoteDays', 'epgGracenoteDetailDays'])
       el(id).disabled = ro || saving || source !== 'gracenote';
-    const channelSelectionDisabled = ro || saving || source === 'local' || !channels.length;
+    const channelSelectionDisabled = ro || saving || !channels.length;
     for (const id of ['epgChannelModeActive', 'epgChannelModeAll', 'epgChannelModeSelected', 'epgLoadChannels', 'epgSelectAllChannels', 'epgClearChannels', 'epgHideUnselected'])
       el(id).disabled = channelSelectionDisabled;
     el('epgChannelList').querySelectorAll('input[type="checkbox"]').forEach((input) => {
@@ -751,6 +745,9 @@
       }
     }
     row(list, t('epg.statusUpdated'), updatedText);
+    if (data.source === 'local' && data.guideFile && data.localXmltvAvailable) {
+      row(list, t('epg.importedFile'), data.guideFile);
+    }
     if (data.source === 'local' && data.localImport) {
       const run = data.localImport;
       row(list, t('epg.localLastAttempt'), run.lastAttemptUtc ? formatDateTime(run.lastAttemptUtc) : t('epg.statusNever'));
@@ -772,7 +769,7 @@
       download.download = data.guideFile || 'guide.xml';
     }
     renderProgress(guide, !!(data.enabled && data.xmltvAvailable), data.source);
-    if (data.source === 'tvtv' || data.source === 'gracenote') ensureNextPvrSource(data);
+    if (data.source === 'tvtv' || data.source === 'gracenote' || data.source === 'local') ensureNextPvrSource(data);
     else setSourceStatus('');
   }
 
@@ -917,6 +914,7 @@
       }
     }
   });
+  el('epgLocalMode').addEventListener('change', () => { syncSource(); updateControls(); });
   el('epgChannelModeAll').addEventListener('change', handleChannelModeChange);
   el('epgChannelModeActive').addEventListener('change', handleChannelModeChange);
   el('epgChannelModeSelected').addEventListener('change', handleChannelModeChange);
@@ -1130,7 +1128,8 @@
  }
     setMessage(t(gracenote ? 'epg.gracenoteImporting' : 'epg.importing'));
     try {
-      const response = await fetch('api/epg/import?source=' + encodeURIComponent(el('epgSource').value), {
+      const response = await fetch('api/epg/import?source=' + encodeURIComponent(el('epgSource').value) +
+        '&filename=' + encodeURIComponent(file.name), {
         method: 'POST', credentials: 'same-origin',
         headers: {
           'Content-Type': (

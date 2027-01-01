@@ -1,5 +1,31 @@
 # Changelog / Journal des modifications
 
+## Unreleased
+
+### Local guide and guide artwork improvements
+
+- Preserved and sanitized imported local guide filenames instead of always writing `epg.xml`.
+- Derived safe guide filenames for automatic file/HTTPS sources without exposing stored paths or URL tokens.
+- Displayed the imported filename in guide status and used it for XMLTV downloads.
+- Enabled local guide channel listing, selection and NextPVR channel association like TVTV.ca and Gracenote.
+- Detected real image orientation for guide thumbnails: vertical images are offered only as Poster and horizontal images only as Landscape/Fanart.
+- Prioritized vertical guide posters in automatic artwork search while keeping every other source listed.
+- Normalized TMS movie suffixes such as `_MV01249005` when matching guide artwork.
+- Validation: 105 automated .NET tests and 7 JavaScript tests passed.
+
+## Non publié (français)
+
+### Améliorations du guide local et des artworks du guide
+
+- Conservation et assainissement du nom de fichier importé au lieu d’écrire systématiquement `epg.xml`.
+- Nom de guide sûr dérivé du fichier ou de l’URL pour les sources automatiques, sans exposer le chemin enregistré ni les jetons d’URL.
+- Affichage du fichier importé dans l’état du guide et utilisation de ce nom pour le téléchargement XMLTV.
+- Activation de la liste, de la sélection et de l’association des chaînes du guide local comme pour TVTV.ca et Gracenote.
+- Détection de l’orientation réelle des vignettes du guide : les images verticales sont proposées uniquement pour Affiche, les horizontales uniquement pour Paysage/Fanart.
+- Priorité aux affiches verticales du guide dans la recherche automatique d’artworks, tout en conservant toutes les autres sources.
+- Normalisation des suffixes de films TMS comme `_MV01249005` pour la correspondance des artworks du guide.
+- Validation : 105 tests automatisés .NET et 7 tests JavaScript réussis.
+
 ## 2.5.15
 
 ### EPG badges and automatic artwork search

@@ -207,7 +207,7 @@ public static class TvtvArtworkTests
         }
 
         // Normalized queries hit the same programmes.
-        foreach (var q in new[] { "Bluey_99999", "BLUEY S01E02", "Blue" })
+        foreach (var q in new[] { "Bluey_99999", "Bluey_MV01249005", "BLUEY S01E02", "Blue" })
         {
             var same = await service.GetSuggestionsAsync(q);
             Check.Equal(4, ((IEnumerable<Dictionary<string, object?>>)same["suggestions"]!).Count(), $"normalized tvtv query {q}");

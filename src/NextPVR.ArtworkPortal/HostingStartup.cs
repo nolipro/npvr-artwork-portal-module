@@ -309,7 +309,7 @@ public static class PortalMiddleware
                     await EpgApi.LogoAsync(ctx, query).ConfigureAwait(false);
                     return;
                 case "epg/associations":
-                    await WriteJsonAsync(ctx, 200, runtime.EpgAutoMapper.ListAssociations()).ConfigureAwait(false);
+                    await WriteJsonAsync(ctx, 200, runtime.EpgAutoMapper.ListAssociations(runtime.Epg)).ConfigureAwait(false);
                     return;
                 case "epg/config":
                     await WriteJsonAsync(ctx, 200, EpgApi.Status(runtime.Epg, runtime.Tvtv, runtime.Gracenote, runtime.EpgAutoMapper, query["source"].ToString(), runtime.LocalXmltv)).ConfigureAwait(false);

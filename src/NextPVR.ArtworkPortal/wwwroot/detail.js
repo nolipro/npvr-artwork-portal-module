@@ -368,7 +368,7 @@
   // Normalize NextPVR titles without destroying meaningful punctuation (e.g. 9-1-1).
   function normalizeArtworkTitle(value) {
     return String(value || '')
-      .replace(/_\d{5,}$/, '')
+      .replace(/_[A-Za-z]{0,5}\d{5,}$/, '')
       .replace(/_/g, ' ')
       .replace(/\s+[Ss]\d{1,2}[Ee]\d{1,3}(?:\b|$)/g, '')
       .replace(/\s+\(?(?:19|20)\d{2}\)?$/, '')
@@ -392,11 +392,45 @@
     return 'other';
   }
 
-  function guideSuggestionAllowed(url, kind) {
+  function guideSuggestionAllowed(url, kind, orientation) {
+    // Actual preview dimensions take priority over the TMS filename hint: guide
+    // thumbnails mix vertical posters and horizontal stills without reliable tags.
+    // Poster only accepts vertical images; landscape/fanart only horizontal ones.
+    if (orientation === 'poster') return kind === 'poster';
+    if (orientation === 'landscape') return kind === 'fanart' || kind === 'landscape';
     const cls = tmsArtworkKind(url);
     if (kind === 'poster') return cls === 'poster';
     if (kind === 'fanart' || kind === 'landscape') return cls === 'landscape';
     return false;
+  }
+
+  function tmsArtworkFallbackOrientation(url) {
+    return tmsArtworkKind(url) === 'poster' ? 'poster' : 'landscape';
+  }
+
+  function previewOrientation(item) {
+    const fallback = tmsArtworkFallbackOrientation(item && item.url);
+    const src = item && item.preview;
+    if (!src || typeof Image === 'undefined') return Promise.resolve(fallback);
+    return new Promise((resolve) => {
+      const probe = new Image();
+      let settled = false;
+      const finish = (value) => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        resolve(value);
+      };
+      const timer = setTimeout(() => finish(fallback), 6000);
+      probe.onload = () => {
+        const width = Number(probe.naturalWidth) || 0;
+        const height = Number(probe.naturalHeight) || 0;
+        if (width > 0 && height > 0) finish(height > width ? 'poster' : 'landscape');
+        else finish(fallback);
+      };
+      probe.onerror = () => finish(fallback);
+      probe.src = src;
+    });
   }
 
   async function searchOnline(kind) {
@@ -629,7 +663,14 @@
         }
         const allItems = Array.isArray(data.suggestions) ? data.suggestions : [];
         if (!allItems.length) { results.textContent = t(tvtv ? 'detail.tvtvNoResults' : guideSource === 'gracenote' ? 'detail.gracenoteNoResults' : 'detail.gridNoResults'); return; }
-        const items = allItems.filter(item => guideSuggestionAllowed(item.url, kind));
+        const oriented = await Promise.all(allItems.map(async item => ({
+          item,
+          orientation: await previewOrientation(item)
+        })));
+        if (!panel.isConnected || base !== currentBase || token !== onlineRequest || provider !== source.value || source.value !== provider) return;
+        const items = oriented
+          .filter(entry => entry.item && guideSuggestionAllowed(entry.item.url, kind, entry.orientation))
+          .map(entry => entry.item);
         if (!items.length) { results.textContent = t('detail.guideNoKindResults'); return; }
         const gallery = document.createElement('div'); gallery.className = 'online-gallery';
         for (const item of items) {
@@ -718,14 +759,22 @@
       const groups = await Promise.all(sources.map(async ([g, key]) => {
         const data = await safeJson('api/' + g + '/suggestions?q=' + encodeURIComponent(title));
         if (!data || !data.available || !Array.isArray(data.suggestions)) return null;
-        const items = data.suggestions.filter(x => x && guideSuggestionAllowed(x.url, kind)).map(x => {
-          const when = String(x.lastSeen || '').replace('T', ' ');
-          return {
-            url: x.url,
-            preview: x.preview,
-            meta: t('detail.gridCount', { count: x.count || 0, s: (x.count || 0) > 1 ? 's' : '', last: when || '—' }),
-          };
-        });
+        const candidates = data.suggestions.filter(x => x && x.url && x.preview);
+        const oriented = await Promise.all(candidates.map(async x => ({
+          x,
+          orientation: await previewOrientation(x)
+        })));
+        const items = oriented
+          .filter(entry => guideSuggestionAllowed(entry.x.url, kind, entry.orientation))
+          .map(entry => {
+            const x = entry.x;
+            const when = String(x.lastSeen || '').replace('T', ' ');
+            return {
+              url: x.url,
+              preview: x.preview,
+              meta: t('detail.gridCount', { count: x.count || 0, s: (x.count || 0) > 1 ? 's' : '', last: when || '—' }),
+            };
+          });
         return items.length ? { label: t(key) + ' · ' + t('detail.autoGuideGroup'), items } : null;
       }));
       return groups.filter(Boolean);

@@ -78,7 +78,7 @@ public static class NextPvrUi
         "epg.statusPeriod", "epg.statusUpdated", "epg.statusNever", "epg.statusSize",
         "epg.statusEmpty", "epg.statusReady", "epg.statusDownloading", "epg.statusDownloaded",
         "epg.importHint", "epg.gracenoteHint", "epg.file", "epg.gracenoteFile", "epg.chooseFile",
-        "epg.noFile", "epg.import", "epg.gracenoteImport", "epg.importing", "epg.imported",
+        "epg.noFile", "epg.import", "epg.gracenoteImport", "epg.importing", "epg.imported", "epg.importedFile",
         "epg.gracenoteImporting", "epg.gracenoteImported",
     "epg.localMode",
     "epg.localOff",

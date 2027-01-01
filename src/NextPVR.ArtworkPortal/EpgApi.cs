@@ -97,6 +97,7 @@ public static class EpgApi
                 (source == EpgSettings.GracenoteSource || current.Enabled) &&
                 File.Exists(guidePath),
             ["localXmltvAvailable"] = File.Exists(settings.XmltvPath),
+            ["localXmltvPath"] = settings.XmltvPath,
             ["tvtvEnabled"] = settings.Get(EpgSettings.TvtvSource).Enabled,
             ["tvtvXmltvAvailable"] = File.Exists(settings.TvtvXmltvPath),
             ["tvtvXmltvPath"] = settings.TvtvXmltvPath,
@@ -492,13 +493,18 @@ public static class EpgApi
             country,
             channelMode,
             selectedChannels,
-            detailDays, OptionalString(obj, "localImportMode"), OptionalString(obj, "localImportLocation"));
+            detailDays, OptionalString(obj, "localImportMode"), OptionalString(obj, "localImportLocation"),
+            OptionalString(obj, "localGuideFileName"));
         // Empty location with unchanged mode means keep secret configuration;
         // validate using the persisted location, never disclose it to clients.
-        if (source == EpgSettings.LocalSource &&
-            proposed.LocalImportMode == settings.Get(source).LocalImportMode &&
-            proposed.LocalImportLocation.Length == 0)
-            proposed = proposed with { LocalImportLocation = settings.Get(source).LocalImportLocation };
+        if (source == EpgSettings.LocalSource)
+        {
+            if (proposed.LocalImportMode == settings.Get(source).LocalImportMode &&
+                proposed.LocalImportLocation.Length == 0)
+                proposed = proposed with { LocalImportLocation = settings.Get(source).LocalImportLocation };
+            if (proposed.LocalGuideFileName.Length == 0)
+                proposed = proposed with { LocalGuideFileName = settings.Get(source).LocalGuideFileName };
+        }
         var validated = EpgSettings.Validate(proposed);
         var gracenoteUsername = OptionalString(obj, "gracenoteUsername");
         var gracenotePassword = OptionalString(obj, "gracenotePassword");
@@ -586,6 +592,7 @@ public static class EpgApi
         // Content-Type is supplied by the caller. Detect the format from its bytes,
         // then enforce 2 MiB for JSON, 64 MiB for XMLTV regardless of that header.
         var content = await LimitedReadAsync(ctx, MaxXmltvImportBytes).ConfigureAwait(false);
+        var uploadName = ctx.Request.Query["filename"].ToString();
         if (source == EpgSettings.GracenoteSource)
         {
             ValidateGracenoteXmltv(content);
@@ -605,7 +612,7 @@ public static class EpgApi
 
                 // Preserve original XMLTV bytes (encoding, logos, descriptions,
                 // category, episode numbers and other provider extensions).
-                settings.WriteLocalXmltvBytes(content);
+                settings.WriteLocalXmltvBytes(content, uploadName);
             }
             else
             {
@@ -615,10 +622,15 @@ public static class EpgApi
                         413, "Guide JSON trop volumineux (maximum 2 Mio).");
 
                 var xml = XmltvConverter.Convert(content);
-                settings.WriteXmltv(xml);
+                settings.WriteXmltv(xml, uploadName);
             }
         }
-        await JsonAsync(ctx, new { imported = true, xmltvAvailable = true }).ConfigureAwait(false);
+        await JsonAsync(ctx, new
+        {
+            imported = true,
+            xmltvAvailable = true,
+            guideFile = Path.GetFileName(settings.GuidePathFor(source))
+        }).ConfigureAwait(false);
     }
 
     public static async Task DownloadAsync(HttpContext ctx, EpgSettings settings)
@@ -643,7 +655,7 @@ public static class EpgApi
         {
             EpgSettings.TvtvSource => "attachment; filename=tvtv.xml",
             EpgSettings.GracenoteSource => "attachment; filename=gracenote.xml",
-            _ => "attachment; filename=artwork-portal-epg.xml"
+            _ => "attachment; filename=\"" + Path.GetFileName(path).Replace("\"", "", StringComparison.Ordinal) + "\""
         };
         if (HttpMethods.IsHead(ctx.Request.Method)) return;
         await using var file = File.OpenRead(path);

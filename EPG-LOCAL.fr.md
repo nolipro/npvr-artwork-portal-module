@@ -10,6 +10,8 @@ Artwork Portal 2.5.11 ajoute l'import automatique XMLTV tout en conservant les i
 - **URL HTTPS** : téléchargement depuis un hôte explicitement autorisé.
 - **Import manuel** : sélection d'un fichier JSON ou XMLTV depuis le navigateur.
 
+Le nom du fichier importé est conservé et assaini (nom de base uniquement, extension `.xml` ou `.xmltv`) au lieu d’être remplacé systématiquement par `epg.xml`. Les noms réservés `tvtv.xml` et `gracenote.xml` sont neutralisés (`local-tvtv.xml`, `local-gracenote.xml`) pour ne jamais écraser les autres sources. Le fichier importé est affiché dans l’état du guide et utilisé pour le nom du téléchargement XMLTV. Pour une source automatique (fichier serveur ou URL HTTPS), un nom de base sûr est dérivé de l’emplacement sans exposer le chemin complet ni les paramètres d’URL. Les chaînes du guide local sont listées, sélectionnables et associables dans le panneau EPG comme celles de TVTV.ca et Gracenote.
+
 Les chemins et hôtes autorisés sont configurés sur le serveur. Aucun chemin personnel n'est nécessaire dans la documentation.
 
 ### Configuration
@@ -95,13 +97,13 @@ Paramétrage persisté dans le dossier de données NextPVR sous `artwork-portal/
 | `POST` | `artwork-portal/api/epg/config` | Enregistre la configuration et lance l’acquisition TVTV (en-têtes `X-Portal-Action: 1` et `Origin` requis) |
 | `GET` | `artwork-portal/api/epg/providers?postalCode=…&reception=…` | Liste des lineups TVTV pour le code postal et le type de réception |
 | `GET` | `artwork-portal/api/epg/xmltv?source=tvtv` | Téléchargement de `tvtv.xml` |
-| `POST` | `artwork-portal/api/epg/import` | Conversion d’un JSON local vers `epg.xml` (source `local` active uniquement) |
+| `POST` | `artwork-portal/api/epg/import?source=local&filename=…` | Import manuel JSON/XMLTV avec conservation du nom de fichier assaini (source `local` active uniquement) |
 
 Les écritures sont refusées en lecture seule (`PORTAL_READ_ONLY`) et sans les contrôles CSRF/origine.
 
 ## Source secondaire : import JSON local
 
-La source **Fichier local (JSON)** reste disponible dans la fenêtre (panneau repliable) : activer le guide, choisir cette source, enregistrer, puis importer un fichier JSON. Le guide généré est `artwork-portal/epg.xml`, téléchargeable via `api/epg/xmltv?source=local`.
+La source **Fichier local (JSON)** reste disponible dans la fenêtre (panneau repliable) : activer le guide, choisir cette source, enregistrer, puis importer un fichier JSON ou XMLTV. Le guide généré porte le nom importé assaini (par défaut `artwork-portal/epg.xml` si aucun nom n’est fourni), est téléchargeable via `api/epg/xmltv?source=local`, et ses chaînes sont configurables dans le panneau EPG.
 
 Le fichier `tests/fixtures/epg-fictif.json` est entièrement fictif ; c’est une donnée de test, pas une grille de TVTV.ca. Format attendu :
 

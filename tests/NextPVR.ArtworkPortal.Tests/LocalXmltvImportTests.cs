@@ -18,6 +18,7 @@ public static class LocalXmltvImportTests
         tests.Add(("epg.local-xmltv-allowlist-and-config", ConfigAndSecurity));
         tests.Add(("epg.local-xmltv-scheduled-import", ScheduledImport));
         tests.Add(("epg.local-xmltv-atomic-and-metadata", AtomicAndMetadata));
+        tests.Add(("epg.local-guide-file-names", GuideFileNames));
         tests.Add(("epg.local-source-remove-preserves-data", RemovePreservesData));
         tests.Add(("epg.local-source-rejects-stale-refresh", RejectStaleRefresh));
         tests.Add(("epg.local-source-remove-during-import", RemoveDuringImport));
@@ -92,6 +93,56 @@ public static class LocalXmltvImportTests
             Check.False(serialized.Contains("\"lastSuccessUtc\":null", StringComparison.Ordinal), "success timestamp set");
         }
         finally { Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previous); }
+    }
+
+
+    private static Task GuideFileNames()
+    {
+        Check.Equal("epg.xml", EpgSettings.NormalizeLocalGuideFileName(""), "default local guide name");
+        Check.Equal("guide.xml", EpgSettings.NormalizeLocalGuideFileName("guide.xml"), "safe name kept");
+        Check.Equal("mon guide été.xml", EpgSettings.NormalizeLocalGuideFileName("mon guide été.xml"), "accented name kept");
+        Check.Equal("guide.xml", EpgSettings.NormalizeLocalGuideFileName("../../guide.xml"), "directories stripped");
+        Check.Equal("epg.xml", EpgSettings.NormalizeLocalGuideFileName("evil.aspx"), "unsupported extension rejected");
+        Check.Equal("epg.xml", EpgSettings.NormalizeLocalGuideFileName("a\r\nb.xml"), "control characters rejected");
+        Check.Equal("local-tvtv.xml", EpgSettings.NormalizeLocalGuideFileName("TVTV.xml"), "TVTV output name reserved");
+        Check.Equal("local-gracenote.xml", EpgSettings.NormalizeLocalGuideFileName("gracenote.xml"), "Gracenote output name reserved");
+        Check.Equal("guide.xml", EpgSettings.ImportedLocalGuideFileName("C:\\fakepath\\guide.json"), "JSON upload gets XML extension");
+        Check.Equal("guide.xmltv", EpgSettings.ImportedLocalGuideFileName("guide.xmltv"), "XMLTV extension kept");
+        Check.Equal("feed.xml", EpgSettings.DeriveLocalGuideFileName("file", "/allowed/feed.xml"), "file basename derived");
+        Check.Equal("feed.xml", EpgSettings.DeriveLocalGuideFileName("https",
+            "https://epg.example.org/private/feed.xml?token=secret#fragment"), "HTTPS basename derived without query");
+
+        var root = TestEnv.PathOf("guide-name-source");
+        Directory.CreateDirectory(root);
+        var sourceFile = Path.Combine(root, "source-feed.xml");
+        File.WriteAllText(sourceFile, Feed);
+        var previousAllowed = Environment.GetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS");
+        Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", root);
+        try
+        {
+            var settings = new EpgSettings(TestEnv.PathOf("guide-name-state"));
+            settings.Save(new EpgOptions(true, "", "", "", "local",
+                LocalImportMode: "file", LocalImportLocation: sourceFile));
+            Check.Equal("source-feed.xml", new EpgSettings(TestEnv.PathOf("guide-name-state")).Get("local").LocalGuideFileName,
+                "automatic source derives safe guide filename");
+            Check.True(settings.XmltvPath.EndsWith(Path.Combine("artwork-portal", "source-feed.xml"), StringComparison.Ordinal),
+                "generated path uses derived filename");
+
+            settings.Save(settings.Get("local") with { LocalImportMode = "", LocalImportLocation = "" });
+            settings.WriteLocalXmltvBytes(Encoding.UTF8.GetBytes(Feed), "mon guide.xml");
+            var reloaded = new EpgSettings(TestEnv.PathOf("guide-name-state"));
+            Check.Equal("mon guide.xml", reloaded.Get("local").LocalGuideFileName, "imported filename persisted");
+            Check.True(reloaded.XmltvPath.EndsWith(Path.Combine("artwork-portal", "mon guide.xml"), StringComparison.Ordinal),
+                "generated path uses imported filename");
+            Check.Equal(Feed, File.ReadAllText(reloaded.XmltvPath), "imported content written to imported filename");
+
+            reloaded.WriteLocalXmltvBytes(Encoding.UTF8.GetBytes(Feed), "../tvtv.xml");
+            Check.Equal("local-tvtv.xml", reloaded.Get("local").LocalGuideFileName, "reserved colliding filename neutralized");
+            Check.False(string.Equals(reloaded.XmltvPath, reloaded.TvtvXmltvPath, StringComparison.Ordinal),
+                "local guide never overwrites TVTV output");
+        }
+        finally { Environment.SetEnvironmentVariable("PORTAL_XMLTV_ALLOWED_DIRS", previousAllowed); }
+        return Task.CompletedTask;
     }
 
     private static async Task AtomicAndMetadata()

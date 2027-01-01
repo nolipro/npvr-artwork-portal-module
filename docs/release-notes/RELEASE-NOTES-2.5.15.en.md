@@ -29,6 +29,20 @@ and consolidates automatic multi-source artwork search.
 - Visual validation in an isolated Docker environment.
 - Verified badge display and guide navigation.
 
+### Local guide and guide artwork updates
+
+- Imported local guide filenames are preserved and sanitized, displayed in status and used for XMLTV downloads.
+- Automatic local file/HTTPS sources derive a safe guide filename without exposing stored paths or URL tokens.
+- Local guide channels can be listed, selected and associated like TVTV.ca and Gracenote, including automatic NextPVR XMLTV source registration.
+- Guide thumbnails are classified by their real orientation: vertical images only for Poster, horizontal images only for Landscape/Fanart.
+- Vertical guide posters remain first in automatic artwork search while every other source remains listed.
+- TMS movie suffixes such as `_MV01249005` are normalized for guide artwork matching.
+
+### Validation update
+
+- 105 automated .NET tests passed.
+- 7 JavaScript tests passed.
+
 ### Compatibility
 
 Existing NextPVR functionality is preserved.

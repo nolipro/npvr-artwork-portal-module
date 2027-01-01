@@ -35,7 +35,7 @@ public sealed class GridSuggestionsService
         @"^https://www\.tvtv\.ca/api/v2/gn/pi/assets/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:jpg|jpeg|png|webp)$",
         RegexOptions.Compiled | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    private static readonly Regex BaseIdSuffix = new(@"_\d{5,}$", RegexOptions.Compiled);
+    private static readonly Regex BaseIdSuffix = new(@"_[A-Za-z]{0,5}\d{5,}$", RegexOptions.Compiled);
     private static readonly Regex EpisodeSuffix = new(@"\s+[Ss]\d{1,2}[Ee]\d{1,3}\b", RegexOptions.Compiled);
     private static readonly Regex YearSuffix = new(@"\s+\(?(?:19|20)\d{2}\)?$", RegexOptions.Compiled);
     private static readonly Regex Spaces = new(@"\s+", RegexOptions.Compiled);

@@ -162,6 +162,7 @@ public static class GridTests
         }
 
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey_12345"), "strip nextpvr id");
+        Check.Equal("la course des tuques", GridSuggestionsService.NormalizeTitle("La course des tuques_MV01249005"), "strip TMS movie id suffix");
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey S01E02"), "strip episode suffix");
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("Bluey (2020)"), "strip year suffix");
         Check.Equal("bluey", GridSuggestionsService.NormalizeTitle("  Bluey__12345  "), "trim and normalize");

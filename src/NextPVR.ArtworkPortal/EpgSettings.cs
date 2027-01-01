@@ -27,7 +27,8 @@ public sealed record EpgOptions(
     string[]? SelectedChannels = null,
     int DetailDays = 0,
     string LocalImportMode = "",
-    string LocalImportLocation = "")
+    string LocalImportLocation = "",
+    string LocalGuideFileName = "")
 {
     public static EpgOptions Default => new(false, "", "", "", ChannelMode: "all");
 }
@@ -50,6 +51,10 @@ public sealed class EpgSettings
     public const int MaxDays = 15;
     public const int DefaultDetailDays = 7;
     public const int MaxDetailDays = 14;
+    public const string DefaultLocalGuideFileName = "epg.xml";
+    private const int MaxLocalGuideFileNameLength = 100;
+    private static readonly HashSet<string> ReservedLocalGuideFileNames = new(StringComparer.OrdinalIgnoreCase)
+    { "tvtv.xml", "gracenote.xml" };
 
     private static readonly Regex AutoTimeZoneChars = new(
         @"^[A-Za-z0-9_+./ -]*$", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -104,7 +109,8 @@ public sealed class EpgSettings
         }
     }
 
-    public string XmltvPath => Path.Combine(_directory, "epg.xml");
+    public string XmltvPath => Path.Combine(_directory, NormalizeLocalGuideFileName(_local.LocalGuideFileName));
+    public string LocalXmltvPath => XmltvPath;
     public string TvtvXmltvPath => Path.Combine(_directory, "tvtv.xml");
     public string GracenoteXmltvPath => Path.Combine(_directory, "gracenote.xml");
 
@@ -194,6 +200,71 @@ public sealed class EpgSettings
         if (text.Length > maxLength || !SafeToken.IsMatch(text))
             throw new HttpError(400, $"Paramètre {label} invalide.");
         return text;
+    }
+
+    // Store only a safe basename for the generated local guide. Imported names are
+    // preserved when possible so they do not collide with the historical epg.xml;
+    // path traversal and other extensions are rejected; reserved TVTV/Gracenote names are prefixed.
+    public static string NormalizeLocalGuideFileName(string? raw)
+    {
+        var value = (raw ?? "").Trim();
+        var cut = value.LastIndexOfAny(new[] { '/', '\\' });
+        if (cut >= 0) value = value[(cut + 1)..].Trim();
+        if (value.Length == 0) return DefaultLocalGuideFileName;
+        var ext = Path.GetExtension(value);
+        if (!ext.Equals(".xml", StringComparison.OrdinalIgnoreCase) &&
+            !ext.Equals(".xmltv", StringComparison.OrdinalIgnoreCase))
+            return DefaultLocalGuideFileName;
+        if (value.Any(c => char.IsControl(c) ||
+                !(char.IsLetterOrDigit(c) || c is '.' or '_' or '-' or ' ')))
+            return DefaultLocalGuideFileName;
+        if (ReservedLocalGuideFileNames.Contains(value))
+            value = "local-" + value.ToLowerInvariant();
+        if (value.Length > MaxLocalGuideFileNameLength)
+        {
+            var stem = Path.GetFileNameWithoutExtension(value);
+            var maxBase = Math.Max(1, MaxLocalGuideFileNameLength - ext.Length);
+            value = stem[..Math.Min(stem.Length, maxBase)] + ext;
+        }
+        return value;
+    }
+
+    public static string ImportedLocalGuideFileName(string? uploadedName)
+    {
+        var value = (uploadedName ?? "").Trim();
+        var cut = value.LastIndexOfAny(new[] { '/', '\\' });
+        if (cut >= 0) value = value[(cut + 1)..].Trim();
+        if (value.Length == 0) return DefaultLocalGuideFileName;
+        var ext = Path.GetExtension(value);
+        if (ext.Equals(".xml", StringComparison.OrdinalIgnoreCase) ||
+            ext.Equals(".xmltv", StringComparison.OrdinalIgnoreCase))
+            return NormalizeLocalGuideFileName(value);
+        var stem = ext.Length > 0 ? value[..^ext.Length] : value;
+        return NormalizeLocalGuideFileName(stem + ".xml");
+    }
+
+    // Derive a safe generated-guide basename from an automatic local file path or
+    // HTTPS URL without persisting or disclosing the location itself. Query strings,
+    // fragments, user info and directories are discarded.
+    public static string DeriveLocalGuideFileName(string mode, string location)
+    {
+        try
+        {
+            var name = "";
+            if (mode == "file")
+            {
+                name = Path.GetFileName(location);
+            }
+            else if (mode == "https" && Uri.TryCreate(location, UriKind.Absolute, out var uri))
+            {
+                name = Path.GetFileName(Uri.UnescapeDataString(uri.AbsolutePath));
+            }
+            return string.IsNullOrWhiteSpace(name) ? "" : ImportedLocalGuideFileName(name);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException or UriFormatException)
+        {
+            return "";
+        }
     }
 
     private static string CleanText(string? value, string label, int maxLength)
@@ -287,10 +358,14 @@ public sealed class EpgSettings
         else if (localLocation.Length > 0) LocalXmltvSource.ValidateLocation(localMode, localLocation);
         if (localMode.Length > 0 && proposed.Enabled && localLocation.Length == 0)
             throw new HttpError(400, "Un emplacement XMLTV autorisé est requis.");
+        var localGuideFileName = source == LocalSource
+            ? NormalizeLocalGuideFileName(proposed.LocalGuideFileName)
+            : "";
         if (tvtv) country = "CA";
         return new EpgOptions(proposed.Enabled, postal, reception, provider, source,
             lineupId, headendId, device, lineupType, lineupName, days, autoTime, autoZone,
-            country, channelMode, selectedChannels.ToArray(), detailDays, localMode, localLocation);
+            country, channelMode, selectedChannels.ToArray(), detailDays, localMode, localLocation,
+            localGuideFileName);
     }
 
     public void RemoveLocalSource()
@@ -331,30 +406,47 @@ public sealed class EpgSettings
     {
         lock (_gate)
         {
-            if (NormalizeSource(proposed.Source) == LocalSource &&
-                proposed.LocalImportMode == _local.LocalImportMode &&
-                string.IsNullOrWhiteSpace(proposed.LocalImportLocation))
-                proposed = proposed with { LocalImportLocation = _local.LocalImportLocation };
-            var validated = Validate(proposed);
-            var path = SettingsPath(validated.Source);
-            Directory.CreateDirectory(_directory);
-            var tmp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            try
+            if (NormalizeSource(proposed.Source) == LocalSource)
             {
-                File.WriteAllText(tmp, JsonSerializer.Serialize(validated), PortalUtil.Utf8NoBom);
-                File.Move(tmp, path, overwrite: true);
-                switch (validated.Source)
+                if (proposed.LocalImportMode == _local.LocalImportMode &&
+                    string.IsNullOrWhiteSpace(proposed.LocalImportLocation))
+                    proposed = proposed with { LocalImportLocation = _local.LocalImportLocation };
+                if (string.IsNullOrWhiteSpace(proposed.LocalGuideFileName))
                 {
-                    case TvtvSource: _tvtv = validated; break;
-                    case GracenoteSource: _gracenote = validated; break;
-                    case LocalSource: _local = validated; break;
+                    var sameSource = _local.LocalImportMode == proposed.LocalImportMode &&
+                        _local.LocalImportLocation == proposed.LocalImportLocation;
+                    var existing = NormalizeLocalGuideFileName(_local.LocalGuideFileName);
+                    var derived = DeriveLocalGuideFileName(
+                        proposed.LocalImportMode, proposed.LocalImportLocation);
+                    // A manually imported or explicitly renamed guide keeps its name;
+                    // automatic sources inherit the safe basename of their configured
+                    // file/URL (falling back to the previous name when unknown).
+                    var keepExisting = sameSource && !string.Equals(existing,
+                        DefaultLocalGuideFileName, StringComparison.OrdinalIgnoreCase);
+                    proposed = proposed with
+                    {
+                        LocalGuideFileName = !keepExisting && derived.Length > 0
+                            ? derived
+                            : existing
+                    };
                 }
-                _lastSource = validated.Source;
             }
-            finally
-            {
-                if (File.Exists(tmp)) File.Delete(tmp);
-            }
+            var validated = Validate(proposed);
+            Persist(validated);
+            _lastSource = validated.Source;
+        }
+    }
+
+    private void Persist(EpgOptions validated)
+    {
+        var path = SettingsPath(validated.Source);
+        WriteFileAtomic(path, tmp => File.WriteAllText(
+            tmp, JsonSerializer.Serialize(validated), PortalUtil.Utf8NoBom));
+        switch (validated.Source)
+        {
+            case TvtvSource: _tvtv = validated; break;
+            case GracenoteSource: _gracenote = validated; break;
+            case LocalSource: _local = validated; break;
         }
     }
 
@@ -404,24 +496,44 @@ public sealed class EpgSettings
         _ => throw new HttpError(400, "Source EPG inconnue.")
     };
 
-    public void WriteXmltv(string xml)
+    public void WriteXmltv(string xml, string? fileName = null)
     {
         lock (_gate)
         {
             if (!_local.Enabled)
                 throw new HttpError(409, "Activez le guide avant d’importer des données.");
-            WriteFileAtomic(XmltvPath, tmp => File.WriteAllText(tmp, xml, PortalUtil.Utf8NoBom));
+            var target = LocalGuideTarget(fileName);
+            WriteFileAtomic(target, tmp => File.WriteAllText(tmp, xml, PortalUtil.Utf8NoBom));
+            AdoptLocalGuideFileName(target);
         }
     }
 
-    public void WriteLocalXmltvBytes(byte[] xml)
+    public void WriteLocalXmltvBytes(byte[] xml, string? fileName = null)
     {
         lock (_gate)
         {
             if (!_local.Enabled)
                 throw new HttpError(409, "Activez le guide local avant d’importer des données.");
-            WriteFileAtomic(XmltvPath, tmp => File.WriteAllBytes(tmp, xml));
+            var target = LocalGuideTarget(fileName);
+            WriteFileAtomic(target, tmp => File.WriteAllBytes(tmp, xml));
+            AdoptLocalGuideFileName(target);
         }
+    }
+
+    private string LocalGuideTarget(string? fileName)
+    {
+        var name = string.IsNullOrWhiteSpace(fileName)
+            ? NormalizeLocalGuideFileName(_local.LocalGuideFileName)
+            : ImportedLocalGuideFileName(fileName);
+        return Path.Combine(_directory, name);
+    }
+
+    private void AdoptLocalGuideFileName(string target)
+    {
+        var name = NormalizeLocalGuideFileName(Path.GetFileName(target));
+        if (string.Equals(NormalizeLocalGuideFileName(_local.LocalGuideFileName), name, StringComparison.Ordinal))
+            return;
+        Persist(_local with { LocalGuideFileName = name });
     }
 
     public void WriteGracenoteXmltv(byte[] xml)

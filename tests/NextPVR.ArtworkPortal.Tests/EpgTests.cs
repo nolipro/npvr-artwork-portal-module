@@ -29,6 +29,7 @@ public static class EpgTests
         tests.Add(("epg.xmltv-fictitious-conversion", Conversion));
         tests.Add(("epg.xmltv-reject-invalid-input", ConversionRejects));
         tests.Add(("epg.api-auth-csrf-readonly-import", ApiSafety));
+        tests.Add(("epg.api-local-import-filename-channels", LocalImportFileNameAndChannels));
         tests.Add(("epg.tvtv-config-validation", TvtvConfigValidation));
         tests.Add(("epg.tvtv-providers-parse", TvtvProvidersParse));
         tests.Add(("epg.tvtv-grid-xmltv", TvtvGridXmltvConversion));
@@ -198,6 +199,47 @@ public static class EpgTests
         }
         await PortalMiddleware.HandleAsync(ctx, runtime);
         return (ctx.Response.StatusCode, Encoding.UTF8.GetString(((MemoryStream)ctx.Response.Body).ToArray()));
+    }
+
+
+    private static async Task LocalImportFileNameAndChannels()
+    {
+        var runtime = new PortalRuntime(TestConfig.Make(TestEnv.PathOf("epg-local-filename")));
+        var enabled = await Send(runtime, "epg/config", "POST",
+            "{\"enabled\":true,\"source\":\"local\",\"postalCode\":\"\",\"reception\":\"\",\"channelMode\":\"all\",\"selectedChannels\":[]}");
+        Check.Equal(200, enabled.status, "local source enabled");
+        var imported = await Send(runtime, "epg/import?source=local&filename=" + Uri.EscapeDataString("Mon guide été.json"), "POST", Fixture);
+        Check.Equal(200, imported.status, "named local import accepted");
+        var importedJson = TestJson.Parse(imported.body);
+        Check.Equal("Mon guide été.xml", importedJson.GetProperty("guideFile").GetString(), "import response returns imported filename");
+        var status = TestJson.Parse((await Send(runtime, "epg/config?source=local")).body);
+        Check.Equal("Mon guide été.xml", status.GetProperty("guideFile").GetString(), "status exposes imported filename");
+        Check.True(status.GetProperty("localXmltvPath").GetString()!.EndsWith(Path.Combine("artwork-portal", "Mon guide été.xml"), StringComparison.Ordinal),
+            "status exposes safe generated guide path");
+        Check.False(status.TryGetProperty("localImportLocation", out _), "status does not expose stored location field");
+        Check.True(File.Exists(runtime.Epg.XmltvPath), "guide written under imported filename");
+        Check.False(File.Exists(Path.Combine(Path.GetDirectoryName(runtime.Epg.XmltvPath)!, "epg.xml")),
+            "imported guide is not forced to epg.xml");
+
+        var channels = TestJson.Parse((await Send(runtime, "epg/channels?source=local")).body);
+        Check.True(channels.GetProperty("available").GetBoolean(), "local guide channels available");
+        Check.Equal(2, channels.GetProperty("channels").GetArrayLength(), "local guide channels listed");
+        Check.Equal("Chaîne exemple & locale", channels.GetProperty("channels")[0].GetProperty("name").GetString(), "local channel name");
+
+        var headerCtx = new DefaultHttpContext();
+        headerCtx.Request.Method = "HEAD";
+        headerCtx.Request.QueryString = new QueryString("?source=local");
+        headerCtx.Response.Body = new MemoryStream();
+        await EpgApi.DownloadAsync(headerCtx, runtime.Epg);
+        Check.Equal("200", headerCtx.Response.StatusCode.ToString(), "local download available");
+        Check.Equal("attachment; filename=\"Mon guide été.xml\"", headerCtx.Response.Headers.ContentDisposition.ToString(),
+            "download keeps imported filename");
+
+        // A reserved name from another provider is neutralized instead of overwriting tvtv.xml.
+        var reserved = await Send(runtime, "epg/import?source=local&filename=tvtv.xml", "POST", Fixture);
+        Check.Equal(200, reserved.status, "reserved-name import accepted");
+        Check.Equal("local-tvtv.xml", TestJson.Parse(reserved.body).GetProperty("guideFile").GetString(), "reserved filename sanitized");
+        Check.False(File.Exists(runtime.Epg.TvtvXmltvPath), "TVTV guide file is untouched");
     }
 
     private static Task TvtvConfigValidation()

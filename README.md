@@ -4,9 +4,20 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.14**.
+> The web interface is available in **French and English**. Module version: **2.5.15**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.15
+
+- **Guide badges**: complementary **LIVE** badge from XMLTV `Live` categories, **Season/Episode** badges and automatic badge refresh, while preserving native LIVE and PREM indicators.
+- **Automatic artwork search**: multi-source history across NextPVR metadata, TMDB, TVmaze and TV guide thumbnails.
+- **Local guide improvements**: imported filenames are preserved and sanitized, shown in status and used for XMLTV downloads; automatic sources derive a safe filename without exposing their stored location or URL tokens.
+- **Guide channel controls**: local guide channels can be listed, selected and associated like TVTV.ca and Gracenote, including NextPVR XMLTV source registration.
+- **Guide artwork orientation**: real image dimensions classify vertical guide thumbnails as **Poster** only and horizontal thumbnails as **Landscape/Fanart** only; vertical guide posters stay first in automatic results while every other source remains listed.
+- **Validation**: 105 automated .NET tests and 7 JavaScript tests passed.
+
+See [Release notes 2.5.15](docs/release-notes/RELEASE-NOTES-2.5.15.en.md) for details.
 
 ### What's new in 2.5.14
 
@@ -49,16 +60,6 @@ See [Release notes 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.en.md) for de
 - **Validation**: 99 .NET tests and 5 JavaScript tests passed.
 
 See [Release notes 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.en.md) for details.
-
-### What's new in 2.5.10
-
-- **EPG buttons fixed**: **Save** (FR: **Enregistrer**) now only saves settings for both TVTV.ca and Gracenote; **Refresh guide** starts the download and works from both the portal dialog and the embedded NextPVR panel (no blocking browser confirmation).
-- **Portal language in embedded EPG**: the NextPVR Guide panel now follows the Artwork Portal FR/EN selection and browser language instead of NextPVR's own language setting.
-- **Artwork search filtering**: vertical TMS posters/key art (`p`, `v`, `b_v`) are offered only for **Poster**; horizontal backgrounds (`b_h`) and episode stills (`e`) are offered only for **Fanart** and **Landscape**.
-- **Guide poster priority**: downloaded-guide artwork is now listed before TVTV.ca website extras, so a poster/key art present in the guide is the first/default choice when available, while the other formats keep their existing logic.
-- **Validation**: 96 automated .NET tests passed.
-
-See [Release notes 2.5.10](docs/release-notes/RELEASE-NOTES-2.5.10.en.md) for details.
 
 ## Demo
 
@@ -144,11 +145,17 @@ shortcut/tile to someone else's instance.
 - **Bilingual interface (FR/EN)**: follows the browser language on first visit, can be switched at
   any time, and remembers the choice. API error and status messages are localized as well.
 - **Smart Artwork Search (TVmaze / optional TMDB / TV Guide)**: search online from a show's detail
-  panel, preview candidate artwork and add or replace it after confirmation. The **TV Guide**
-  source uses images referenced by NextPVR's TV guide (`npvr.db3`, opened read-only) and previews
-  them through the module's internal proxy. TMDB can be configured from the browser with the
-  NextPVR administrator password (see `TMDB-SETUP.en.md`); no `.env` edit or restart is needed.
-  `TMDB_READ_ACCESS_TOKEN` remains supported and takes precedence.
+  panel, preview candidate artwork and add or replace it after confirmation. Guide thumbnails are
+  classified by their actual orientation (vertical for **Poster**, horizontal for
+  **Landscape/Fanart**) and guide results stay ahead of other sources while all fallbacks remain
+  listed. The **TV Guide** source uses images referenced by NextPVR's TV guide (`npvr.db3`,
+  opened read-only) and previews them through the module's internal proxy. TMDB can be configured
+  from the browser with the NextPVR administrator password (see `TMDB-SETUP.en.md`); no `.env`
+  edit or restart is needed. `TMDB_READ_ACCESS_TOKEN` remains supported and takes precedence.
+- **Local TV guide**: manual JSON/XMLTV imports preserve a sanitized imported filename (shown in
+  status and used for XMLTV downloads), automatic file/HTTPS sources derive a safe filename without
+  disclosing stored paths or URL tokens, and local guide channels are listed, selectable and
+  associable like TVTV.ca and Gracenote.
 - **Zero extra runtime dependencies**: uses NextPVR's bundled ASP.NET Core runtime and SkiaSharp
   4.153.1 for image handling; the UI is plain embedded HTML/CSS/JS with no build step.
 
@@ -495,9 +502,10 @@ TV guide programmes:
 - only `md5` values holding a valid URL
   `https://zpmc.tmsimg.com/assets/<name>.(jpg|jpeg|png|webp)` (host, port 443, `/assets/` path, no
   query or fragment, no `..`) are kept;
-- titles are normalized (ID/episode/year suffixes, `_`, accents, case) and matched exactly, then
-  by prefix, then by substring from 3 characters; results are grouped by URL and sorted by
-  descending frequency, then latest airing, then URL, with at most 12 suggestions;
+- titles are normalized (TMS movie/ID/episode/year suffixes such as `_MV01249005`, `_`,
+  accents, case) and matched exactly, then by prefix, then by substring from 3 characters;
+  results are grouped by URL and sorted by descending frequency, then latest airing, then URL,
+  with at most 12 suggestions;
 - previews go through `GET /api/grid/preview?url=…` (internal proxy: redirects disabled, JPEG/PNG/
   WebP only, 5 MB maximum, short timeouts, `400`/`413`/`415`/`502`/`504` statuses);
 - if `npvr.db3` (or the `EPG_EVENT` table) is missing or unreadable, the response is still `200`
@@ -521,7 +529,10 @@ The **TVTV.ca** source in **Search Online** complements **TV Guide** without dep
   configured or every window fails;
 - previews go through `GET /api/tvtv/preview?url=…` with the same restrictions as
   `api/grid/preview` (TMS host only, JPEG/PNG/WebP, 5 MB maximum);
-- generated TVTV.ca XMLTV adds an `<icon src="…">` element to programmes that have a thumbnail.
+- generated TVTV.ca XMLTV adds an `<icon src="…">` element to programmes that have a thumbnail;
+- the browser checks the actual preview dimensions before classifying a guide thumbnail: vertical
+  images are offered only for **Poster** and horizontal images only for **Landscape/Fanart**;
+  guide results remain first in automatic search while all other sources stay listed.
 
 ### Gracenote EPG integration
 
