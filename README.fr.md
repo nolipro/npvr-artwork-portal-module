@@ -4,18 +4,26 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 
 [English README](README.md)
 
-> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.15**.
+> L’interface web est disponible en **français et en anglais**. Version du module : **2.5.16**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### Nouveautés de la 2.5.16
+
+- **Noms du guide local** : le nom importé est conservé et assaini, affiché dans l’état et utilisé pour le téléchargement XMLTV ; les sources automatiques fichier/HTTPS dérivent un nom sûr sans exposer le chemin enregistré ni les jetons d’URL.
+- **Chaînes du guide local** : les chaînes sont listées, sélectionnables et associables comme pour TVTV.ca et Gracenote, avec inscription automatique de la source XMLTV dans NextPVR.
+- **Orientation des artworks du guide** : les dimensions réelles classent les vignettes verticales uniquement en **Affiche** et les horizontales uniquement en **Paysage/Fanart** ; les affiches verticales du guide restent prioritaires dans les résultats automatiques tout en conservant toutes les autres sources.
+- **Correspondance des titres TMS** : les suffixes de films comme `_MV01249005` sont normalisés pour les artworks du guide.
+- **Compatibilité** : les réglages TVTV.ca/Gracenote, les planifications, Retirer la source et les données XMLTV existantes sont préservés.
+- **Validation** : 105 tests automatisés .NET et 7 tests JavaScript réussis.
+
+Voir les [notes de version 2.5.16](docs/release-notes/RELEASE-NOTES-2.5.16.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.15
 
 - **Badges du guide** : badge **LIVE** complémentaire basé sur les catégories XMLTV `Live`, badges **Saison/Épisode** et actualisation automatique, en conservant les indicateurs natifs LIVE et PREM.
 - **Recherche automatique d’artworks** : historique multisources regroupant métadonnées NextPVR, TMDB, TVmaze et vignettes du guide TV.
-- **Améliorations du guide local** : le nom du fichier importé est conservé et assaini, affiché dans l’état et utilisé pour le téléchargement XMLTV ; les sources automatiques dérivent un nom sûr sans exposer le chemin enregistré ni les jetons d’URL.
-- **Chaînes du guide local** : les chaînes du guide local sont listées, sélectionnables et associables comme pour TVTV.ca et Gracenote, avec inscription de la source XMLTV dans NextPVR.
-- **Orientation des artworks du guide** : les dimensions réelles classent les vignettes verticales uniquement en **Affiche** et les horizontales uniquement en **Paysage/Fanart** ; les affiches verticales du guide restent prioritaires dans les résultats automatiques tout en conservant toutes les autres sources.
-- **Validation** : 105 tests automatisés .NET et 7 tests JavaScript réussis.
+- **Validation** : 103 tests automatisés .NET réussis.
 
 Voir les [notes de version 2.5.15](docs/release-notes/RELEASE-NOTES-2.5.15.fr.md) pour les détails.
 
@@ -45,21 +53,6 @@ Voir les [notes de version 2.5.13](docs/release-notes/RELEASE-NOTES-2.5.13.fr.md
 - **Validation** : 99 tests .NET réussis, tests JavaScript réussis et validation Docker linux/amd64 effectuée.
 
 Voir les [notes de version 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.fr.md) pour les détails.
-
-### Nouveautés de la 2.5.11
-
-- **Import XMLTV automatique** : fichier accessible au serveur ou URL HTTPS autorisée.
-- **Planification quotidienne** : heure configurable et fuseau horaire IANA.
-- **Actualiser maintenant** : lancement manuel de l'import automatique configuré.
-- **Suivi des imports** : dernière tentative, dernier succès, prochaine exécution et état.
-- **Import manuel conservé** : compatibilité JSON et XMLTV.
-- **Métadonnées préservées** : conservation des informations et artworks XMLTV.
-- **Sources indépendantes** : TVTV.ca, Gracenote et source locale conservent leurs paramètres.
-- **Sécurité** : limites de 2 Mio pour JSON et 64 Mio pour XMLTV.
-- **Interface bilingue** : traductions FR/EN et affichage des tailles.
-- **Validation** : 99 tests .NET et 5 tests JavaScript réussis.
-
-Voir les [notes de version 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.fr.md) pour les détails.
 
 ## Démonstration
 

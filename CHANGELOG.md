@@ -1,6 +1,6 @@
 # Changelog / Journal des modifications
 
-## Unreleased
+## 2.5.16
 
 ### Local guide and guide artwork improvements
 
@@ -13,7 +13,7 @@
 - Normalized TMS movie suffixes such as `_MV01249005` when matching guide artwork.
 - Validation: 105 automated .NET tests and 7 JavaScript tests passed.
 
-## Non publié (français)
+## 2.5.16 (français)
 
 ### Améliorations du guide local et des artworks du guide
 

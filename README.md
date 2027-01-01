@@ -4,18 +4,26 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 
 [Version française du README](README.fr.md)
 
-> The web interface is available in **French and English**. Module version: **2.5.15**.
+> The web interface is available in **French and English**. Module version: **2.5.16**.
 
 [![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support%20the%20project-ffdd00?style=flat-square&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/nolipro)
+
+### What's new in 2.5.16
+
+- **Local guide filenames**: imported names are preserved and sanitized, shown in status and used for XMLTV downloads; automatic file/HTTPS sources derive a safe filename without exposing stored paths or URL tokens.
+- **Local guide channels**: channels are listed, selectable and associable like TVTV.ca and Gracenote, including automatic NextPVR XMLTV source registration.
+- **Guide artwork orientation**: real image dimensions classify vertical guide thumbnails as **Poster** only and horizontal thumbnails as **Landscape/Fanart** only; vertical guide posters stay first in automatic results while every other source remains listed.
+- **TMS title matching**: movie suffixes such as `_MV01249005` are normalized when matching guide artwork.
+- **Compatibility**: TVTV.ca/Gracenote settings, schedules, Remove source and existing XMLTV data are preserved.
+- **Validation**: 105 automated .NET tests and 7 JavaScript tests passed.
+
+See [Release notes 2.5.16](docs/release-notes/RELEASE-NOTES-2.5.16.en.md) for details.
 
 ### What's new in 2.5.15
 
 - **Guide badges**: complementary **LIVE** badge from XMLTV `Live` categories, **Season/Episode** badges and automatic badge refresh, while preserving native LIVE and PREM indicators.
 - **Automatic artwork search**: multi-source history across NextPVR metadata, TMDB, TVmaze and TV guide thumbnails.
-- **Local guide improvements**: imported filenames are preserved and sanitized, shown in status and used for XMLTV downloads; automatic sources derive a safe filename without exposing their stored location or URL tokens.
-- **Guide channel controls**: local guide channels can be listed, selected and associated like TVTV.ca and Gracenote, including NextPVR XMLTV source registration.
-- **Guide artwork orientation**: real image dimensions classify vertical guide thumbnails as **Poster** only and horizontal thumbnails as **Landscape/Fanart** only; vertical guide posters stay first in automatic results while every other source remains listed.
-- **Validation**: 105 automated .NET tests and 7 JavaScript tests passed.
+- **Validation**: 103 automated .NET tests passed.
 
 See [Release notes 2.5.15](docs/release-notes/RELEASE-NOTES-2.5.15.en.md) for details.
 
@@ -45,21 +53,6 @@ See [Release notes 2.5.13](docs/release-notes/RELEASE-NOTES-2.5.13.en.md) for de
 - **Validation**: 99 .NET tests passed, JavaScript tests passed and Docker linux/amd64 validation succeeded.
 
 See [Release notes 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.en.md) for details.
-
-### What's new in 2.5.11
-
-- **Automatic XMLTV import** from a server-accessible file or an allowlisted HTTPS URL.
-- **Daily scheduling** with configurable time and IANA timezone.
-- **Refresh now** to manually trigger the configured automatic import.
-- **Import tracking** with last attempt, last success, next run and current status.
-- **Manual import preserved** for JSON and XMLTV files.
-- **Metadata preservation** including XMLTV programme information and artwork.
-- **Independent sources** for TVTV.ca, Gracenote and local imports.
-- **Security** with 2 MiB JSON and 64 MiB XMLTV limits.
-- **Bilingual interface** with French and English translations and file-size formatting.
-- **Validation**: 99 .NET tests and 5 JavaScript tests passed.
-
-See [Release notes 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.en.md) for details.
 
 ## Demo
 
