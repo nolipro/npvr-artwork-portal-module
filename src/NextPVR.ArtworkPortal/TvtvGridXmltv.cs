@@ -350,7 +350,7 @@ public static class TvtvGridXmltv
                           p.Filters.Any(f => string.Equals(f, "filter-movie", StringComparison.OrdinalIgnoreCase));
             var isGeneric = p.IsGeneric;
             var isNew = HasToken(p.Flags, "New") || episode?.IsNew == true;
-            var isLive = HasToken(p.Flags, "Live") || episode?.IsLive == true;
+            var isLive = HasToken(p.Flags, "Live");
             var isPremier = HasToken(p.Flags, "Premiere") || HasToken(p.Flags, "Premier") ||
                             episode?.IsPremier == true;
             var isFinale = HasToken(p.Flags, "Finale") || episode?.IsFinale == true;

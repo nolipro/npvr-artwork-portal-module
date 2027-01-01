@@ -33,6 +33,7 @@ public static class EpgTests
         tests.Add(("epg.tvtv-providers-parse", TvtvProvidersParse));
         tests.Add(("epg.tvtv-grid-xmltv", TvtvGridXmltvConversion));
         tests.Add(("epg.tvtv-metadata-enrichment", TvtvMetadataEnrichment));
+        tests.Add(("epg.tvtv-live-airing-flags", TvtvLiveAiringFlags));
         tests.Add(("epg.auto-update-schedule", AutoUpdateSchedule));
         tests.Add(("epg.api-auto-update-config", ApiAutoUpdateConfig));
         tests.Add(("epg.gracenote-manual-refresh-safety", GracenoteManualRefreshSafety));
@@ -497,6 +498,94 @@ public static class EpgTests
         var guideForm = TvtvNativeEpg.BuildMetadataForm(ota, "SH04850946", "4");
         Check.Contains("season=4", guideForm, "episode guide form includes season");
         Check.False(guideForm.Contains("clickstream", StringComparison.Ordinal), "episode guide form has no clickstream");
+        return Task.CompletedTask;
+    }
+
+
+    private static Task TvtvLiveAiringFlags()
+    {
+        const string grid = """
+            {
+              "channels": [{
+                "channelNo": "2.1",
+                "callSign": "TEST",
+                "channelId": "99999",
+                "events": [
+                  {
+                    "startTime": "2027-01-01T14:00:00Z",
+                    "endTime": "2027-01-01T15:00:00Z",
+                    "flag": [],
+                    "seriesId": "SH99999999",
+                    "program": {
+                      "title": "Episode historique LIVE",
+                      "tmsId": "EP999999990001",
+                      "season": "1",
+                      "episode": "1"
+                    }
+                  },
+                  {
+                    "startTime": "2027-01-02T14:00:00Z",
+                    "endTime": "2027-01-02T15:00:00Z",
+                    "flag": ["Live"],
+                    "seriesId": "SH99999999",
+                    "program": {
+                      "title": "Diffusion LIVE explicite",
+                      "tmsId": "EP999999990002",
+                      "season": "1",
+                      "episode": "2"
+                    }
+                  }
+                ]
+              }]
+            }
+            """;
+
+        const string episodeGuide = """
+            {
+              "episodeGuideTab": {
+                "season": {
+                  "number": "1",
+                  "episodes": [
+                    {
+                      "tmsID": "EP999999990001",
+                      "isLive": true,
+                      "isNew": false
+                    },
+                    {
+                      "tmsID": "EP999999990002",
+                      "isLive": false,
+                      "isNew": true
+                    }
+                  ]
+                }
+              }
+            }
+            """;
+
+        var builder = new TvtvGridXmltv.Builder();
+        builder.AddGridJson(grid);
+        builder.AddEpisodeGuide(episodeGuide);
+
+        var programmes = builder.Build().Document.Root!
+            .Elements("programme").ToList();
+
+        Check.Equal(2, programmes.Count, "two test programmes");
+
+        var historical = programmes.First(p =>
+            p.Element("title")?.Value == "Episode historique LIVE");
+
+        var explicitLive = programmes.First(p =>
+            p.Element("title")?.Value == "Diffusion LIVE explicite");
+
+        bool HasLive(XElement p) =>
+            p.Elements("category").Any(c => c.Value == "Live");
+
+        Check.False(HasLive(historical),
+            "historical episode flag must not force LIVE");
+
+        Check.True(HasLive(explicitLive),
+            "airing Live flag must be preserved");
+
         return Task.CompletedTask;
     }
 
