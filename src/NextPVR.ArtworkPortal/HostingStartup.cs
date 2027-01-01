@@ -128,6 +128,8 @@ public sealed class PortalRuntime
         Add(assets, "epg.js", "application/javascript; charset=utf-8");
         Add(assets, "epg-nextpvr.js", "application/javascript; charset=utf-8");
         Add(assets, "epg-nextpvr.css", "text/css; charset=utf-8");
+        Add(assets, "guide-badges.js", "application/javascript; charset=utf-8");
+        Add(assets, "guide-badges.css", "text/css; charset=utf-8");
         Add(assets, "style.css", "text/css; charset=utf-8");
         Add(assets, "theme-nextpvr.css", "text/css; charset=utf-8");
         Add(assets, "favicon.svg", "image/svg+xml");

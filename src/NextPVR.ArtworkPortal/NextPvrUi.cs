@@ -713,7 +713,15 @@ public static class NextPvrUi
                 && MatchesContentType(target, contentType))
             {
                 var transformed = target == Target.Html
-                    ? TransformHtml(captured, injectTheme, themeChoice, themeEnvForced, lang)
+                    ? TransformHtml(
+                        captured,
+                        injectTheme,
+                        themeChoice,
+                        themeEnvForced,
+                        lang,
+                        injectGuideBadges: ctx.Request.Path.Value?.Equals(
+                            "/guide.html",
+                            StringComparison.OrdinalIgnoreCase) == true)
                     : TransformPageHeader(captured);
                 if (!transformed.AsSpan().SequenceEqual(captured))
                 {
@@ -748,7 +756,8 @@ public static class NextPvrUi
         bool themeEnabled = true,
         string? themeChoice = null,
         bool themeEnvForced = false,
-        string? lang = null)
+        string? lang = null,
+        bool injectGuideBadges = false)
     {
         var text = Encoding.UTF8.GetString(body);
         var updated = text;
@@ -893,6 +902,33 @@ public static class NextPvrUi
                 updated = updated.Insert(bodyIdx,
                     $"<script id=\"nextpvr-epg-script\" src=\"artwork-portal/epg-nextpvr.js?v={PortalInfo.Version}\"></script>\n");
                 changed = true;
+            }
+        }
+
+
+        // Complementary badges for the native NextPVR TV guide only.
+        if (injectGuideBadges)
+        {
+            if (!updated.Contains("id=\"ap-guide-badges-style\"", StringComparison.Ordinal))
+            {
+                var headEnd = updated.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+                if (headEnd >= 0)
+                {
+                    updated = updated.Insert(headEnd,
+                        $"<link id=\"ap-guide-badges-style\" rel=\"stylesheet\" href=\"artwork-portal/guide-badges.css?v={PortalInfo.Version}\">\n");
+                    changed = true;
+                }
+            }
+
+            if (!updated.Contains("id=\"ap-guide-badges-script\"", StringComparison.Ordinal))
+            {
+                var bodyEnd = updated.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
+                if (bodyEnd >= 0)
+                {
+                    updated = updated.Insert(bodyEnd,
+                        $"<script id=\"ap-guide-badges-script\" src=\"artwork-portal/guide-badges.js?v={PortalInfo.Version}\"></script>\n");
+                    changed = true;
+                }
             }
         }
 

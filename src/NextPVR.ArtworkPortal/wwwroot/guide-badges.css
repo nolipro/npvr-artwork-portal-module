@@ -1,0 +1,68 @@
+/*
+ * Artwork Portal - NextPVR Guide Badges
+ * Complementary metadata badges for the native TV guide.
+ */
+
+.guide-listing .ap-guide-badges {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: nowrap;
+    gap: 4px;
+    margin-left: 6px;
+    vertical-align: middle;
+    max-width: calc(100% - 12px);
+    overflow: hidden;
+}
+
+.guide-listing .ap-guide-badge {
+    display: inline-block;
+    flex: 0 0 auto;
+    box-sizing: border-box;
+
+    font-size: 9px;
+    font-weight: 500;
+    line-height: 1.4;
+
+    padding: 1px 5px;
+    border-radius: 3px;
+
+    white-space: nowrap;
+    border: 1px solid rgba(255,255,255,.12);
+}
+
+/* Nouveau : vert sauge */
+
+.guide-listing .ap-guide-badge-new {
+    background: #365c4a;
+    color: #d5f0df;
+}
+
+/* Saison / Episode : gris ardoise */
+
+.guide-listing .ap-guide-badge-episode {
+    background: #414b59;
+    color: #e2e8f0;
+}
+
+/* Preserve native guide interactions */
+
+.guide-listing .ap-guide-badges,
+.guide-listing .ap-guide-badge {
+    pointer-events: none;
+}
+
+/* Narrow programme blocks */
+
+@media (max-width: 768px) {
+    .guide-listing .ap-guide-badge {
+        font-size: 8px;
+        padding: 1px 4px;
+    }
+}
+
+
+/* LIVE: muted burgundy, complementary to native NextPVR indicators. */
+.guide-listing .ap-guide-badge-live {
+    background: #713b42;
+    color: #ffe1e1;
+}
