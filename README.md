@@ -15,7 +15,7 @@ An in-process module for **NextPVR v7.2** (catalog.xml 1.2) providing a web port
 - **Compatibility**: existing Artwork Portal 2.5.13 features and settings are preserved.
 - **Validation**: 102 automated .NET tests passed and the version verification script succeeded.
 
-See `RELEASE-NOTES-2.5.14.en.md` for details.
+See [Release notes 2.5.14](docs/release-notes/RELEASE-NOTES-2.5.14.en.md) for details.
 
 ### What's new in 2.5.13
 
@@ -25,7 +25,7 @@ See `RELEASE-NOTES-2.5.14.en.md` for details.
 - **Configuration protection**: clears the local import path, mode and schedule while preserving XMLTV files, channel associations, TVTV.ca and Gracenote settings.
 - **Validation**: 102 automated .NET tests passed.
 
-See `RELEASE-NOTES-2.5.13.en.md` for details.
+See [Release notes 2.5.13](docs/release-notes/RELEASE-NOTES-2.5.13.en.md) for details.
 
 ### What's new in 2.5.12
 
@@ -33,7 +33,7 @@ See `RELEASE-NOTES-2.5.13.en.md` for details.
 - **Cache-busting**: corrected CSS and JavaScript resource versions.
 - **Validation**: 99 .NET tests passed, JavaScript tests passed and Docker linux/amd64 validation succeeded.
 
-See `RELEASE-NOTES-2.5.12.en.md` for details.
+See [Release notes 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.en.md) for details.
 
 ### What's new in 2.5.11
 
@@ -48,7 +48,7 @@ See `RELEASE-NOTES-2.5.12.en.md` for details.
 - **Bilingual interface** with French and English translations and file-size formatting.
 - **Validation**: 99 .NET tests and 5 JavaScript tests passed.
 
-See `RELEASE-NOTES-2.5.11.en.md` for details.
+See [Release notes 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.en.md) for details.
 
 ### What's new in 2.5.10
 
@@ -58,7 +58,7 @@ See `RELEASE-NOTES-2.5.11.en.md` for details.
 - **Guide poster priority**: downloaded-guide artwork is now listed before TVTV.ca website extras, so a poster/key art present in the guide is the first/default choice when available, while the other formats keep their existing logic.
 - **Validation**: 96 automated .NET tests passed.
 
-See `RELEASE-NOTES-2.5.10.en.md` for details.
+See [Release notes 2.5.10](docs/release-notes/RELEASE-NOTES-2.5.10.en.md) for details.
 
 ## Demo
 

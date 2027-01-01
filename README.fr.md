@@ -15,7 +15,7 @@ Module intégré à **NextPVR v7.2** (catalog.xml 1.2) qui propose un portail we
 - **Compatibilité** : les fonctionnalités et paramètres d'Artwork Portal 2.5.13 sont conservés.
 - **Validation** : 102 tests automatisés .NET réussis et vérificateur de version validé.
 
-Voir `RELEASE-NOTES-2.5.14.fr.md` pour les détails.
+Voir les [notes de version 2.5.14](docs/release-notes/RELEASE-NOTES-2.5.14.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.13
 
@@ -25,7 +25,7 @@ Voir `RELEASE-NOTES-2.5.14.fr.md` pour les détails.
 - **Protection de la configuration** : effacement du chemin, du mode et de la planification locale tout en conservant les fichiers XMLTV, les associations de chaînes et les paramètres TVTV.ca et Gracenote.
 - **Validation** : 102 tests automatisés .NET réussis.
 
-Voir `RELEASE-NOTES-2.5.13.fr.md` pour les détails.
+Voir les [notes de version 2.5.13](docs/release-notes/RELEASE-NOTES-2.5.13.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.12
 
@@ -33,7 +33,7 @@ Voir `RELEASE-NOTES-2.5.13.fr.md` pour les détails.
 - **Ressources Web** : correction des versions CSS et JavaScript.
 - **Validation** : 99 tests .NET réussis, tests JavaScript réussis et validation Docker linux/amd64 effectuée.
 
-Voir `RELEASE-NOTES-2.5.12.fr.md` pour les détails.
+Voir les [notes de version 2.5.12](docs/release-notes/RELEASE-NOTES-2.5.12.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.11
 
@@ -48,7 +48,7 @@ Voir `RELEASE-NOTES-2.5.12.fr.md` pour les détails.
 - **Interface bilingue** : traductions FR/EN et affichage des tailles.
 - **Validation** : 99 tests .NET et 5 tests JavaScript réussis.
 
-Voir `RELEASE-NOTES-2.5.11.fr.md` pour les détails.
+Voir les [notes de version 2.5.11](docs/release-notes/RELEASE-NOTES-2.5.11.fr.md) pour les détails.
 
 ### Nouveautés de la 2.5.10
 
@@ -58,7 +58,7 @@ Voir `RELEASE-NOTES-2.5.11.fr.md` pour les détails.
 - **Priorité à l’affiche du guide** : les artworks du guide téléchargé passent avant les extras du site TVTV.ca, afin que l’affiche présente dans le guide soit le premier choix par défaut ; la logique des autres formats est conservée.
 - **Validation** : 96 tests automatisés .NET réussis.
 
-Voir `RELEASE-NOTES-2.5.10.fr.md` pour les détails.
+Voir les [notes de version 2.5.10](docs/release-notes/RELEASE-NOTES-2.5.10.fr.md) pour les détails.
 
 ## Démonstration
 
